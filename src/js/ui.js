@@ -82,6 +82,9 @@ function paintCanvases(root) {
   });
 }
 
+// The DOM's small drawn icons, painted again after the browser lost and restored its canvases (main.js, render.js watchContext).
+export const repaintIcons = () => paintCanvases(document.body);
+
 function write(el, html, key) {
   if (!el) return false;
   if (last[key] === html) return false;
@@ -632,7 +635,7 @@ function recordHTML() {
 
 // ---------- achievement toasts ----------
 // A short banner that never takes focus or blocks a tap; several at once show one after another.
-let toastQueue = [], toastBusy = false;
+let toastQueue = [], toastBusy = false, toastTimer = 0, toastNow = null;
 export function toastAchievements(ids) {
   const list = ids.map((i) => ACH[i]).filter(Boolean).map((a) => ({ k: 'Achievement', name: a.name, text: a.text })); if (!list.length) return;
   toastQueue.push(...list);
@@ -642,10 +645,19 @@ export function toastAchievements(ids) {
 }
 function nextToast() {
   const el = $('#toast'); if (!el || toastBusy || !toastQueue.length) return;
-  const a = toastQueue.shift(); toastBusy = true;
-  el.innerHTML = `<div class="toast-i"><span class="toast-k">${esc(a.k)}</span><strong>${esc(a.name)}</strong><span>${esc(a.text)}</span></div>`;
+  const a = toastQueue.shift(); toastBusy = true; toastNow = a;
+  el.innerHTML = `<div class="toast-i">${a.k ? `<span class="toast-k">${esc(a.k)}</span>` : ''}<strong>${esc(a.name)}</strong>${a.text ? `<span>${esc(a.text)}</span>` : ''}</div>`;
   el.classList.add('on');
-  setTimeout(() => { el.classList.remove('on'); setTimeout(() => { toastBusy = false; nextToast(); }, 350); }, a.ms || 4200);
+  toastTimer = setTimeout(() => { el.classList.remove('on'); toastTimer = setTimeout(() => { toastBusy = false; toastNow = null; nextToast(); }, 350); }, a.ms || 4200);
+}
+// A one-line notice (the Android Back guard's "Go back again to leave…") goes up at once; a banner it interrupts shows again after it.
+export function notice(text, ms = 3200) {
+  clearTimeout(toastTimer); toastTimer = 0;
+  if (toastNow && toastNow.notice !== true) toastQueue.unshift(toastNow);
+  toastBusy = false; toastNow = null;
+  toastQueue.unshift({ k: '', name: text, text: '', ms, notice: true });
+  announce(text);
+  nextToast();
 }
 
 // The departure card (S4-07): a short banner as a new trip begins. It takes no focus and no taps, and goes by itself (the trip is announced by its first log line already).

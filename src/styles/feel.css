@@ -144,3 +144,18 @@ body.scene-game #modal.dock { padding-left: 12px; padding-right: calc(12px + var
   body.scene-game #modal.dock { padding-left: calc(8px + var(--sal)); padding-right: calc(8px + var(--sar)); padding-bottom: calc(8px + var(--sab)); }
   #board-tools { left: calc(6px + var(--sal)); }
 }
+
+/* Android reads a swipe in from either side edge (24 dp by default, ~32 dp at its highest sensitivity; a CSS px is a dp there) as Back,
+   and a tap that drifts inside that strip leaves the page. On Android (html.android, set from the user agent in main.js) no button
+   starts in it: the bars and sheets still reach the edge, only their contents move in. The board keeps its spaces clear in render.js.
+   iOS and desktop keep their layout. This block is last so it wins over the safe-area padding above, which it keeps inside max(). */
+html.android { --edge-guard: 32px; }
+html.android #topbar { padding-left: max(calc(8px + var(--sal)), var(--edge-guard)); padding-right: max(calc(8px + var(--sar)), var(--edge-guard)); }
+html.android #panel { padding-right: max(calc(12px + var(--sar)), var(--edge-guard)); }
+html.android body.scene-game #modal.dock { padding-right: max(calc(12px + var(--sar)), calc(var(--edge-guard) - 14px)); } /* + a card's 2 px edge and 12-14 px padding */
+@media (max-width: 760px) {
+  html.android .page { padding-left: max(10px, calc(var(--edge-guard) - 14px)); padding-right: max(10px, calc(var(--edge-guard) - 14px)); } /* + a card's 2 px edge and 12-16 px padding */
+  html.android body.scene-game #panel { padding-left: max(calc(10px + var(--sal)), var(--edge-guard)); padding-right: max(calc(10px + var(--sar)), var(--edge-guard)); }
+  html.android body.scene-game #modal, html.android body.scene-game #modal.dock { padding-left: max(calc(8px + var(--sal)), calc(var(--edge-guard) - 14px)); padding-right: max(calc(8px + var(--sar)), calc(var(--edge-guard) - 14px)); }
+  html.android #board-tools { left: max(calc(6px + var(--sal)), var(--edge-guard)); }
+}
