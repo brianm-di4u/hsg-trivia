@@ -19,6 +19,7 @@ export const view = {
   canvas: null, ctx: null, w: 0, h: 0, dpr: 1, theme: 'light', T: THEMES.light, fontsReady: false,
   cache: null, cacheKey: '', cacheBase: '', cacheBuilds: 0, resizedAt: -1e9, settleMs: 150, settleTimer: 0, cam: { x: BW / 2, y: BH / 2, z: 1 }, camTarget: { x: BW / 2, y: BH / 2, z: 1 },
   duskOn: false, duskA: 0, duskStep: 0, mode: 'fit', backdrop: true, reduced: false, tok: {}, anims: [], particles: [], fx: { slump: 0, chill: 0 }, drag: null, manual: false, time: 0,
+  edge: 0, gl: 0, gr: 0, lost: false, recoveries: 0, onRestore: null,
 };
 
 // Edge polylines by node pair, for path previews that follow the baked route.
@@ -42,8 +43,15 @@ export function resize() {
   view.w = Math.max(1, r.width); view.h = Math.max(1, r.height);
   view.canvas.width = Math.round(view.w * view.dpr); view.canvas.height = Math.round(view.h * view.dpr);
   view.canvas.style.width = view.w + 'px'; view.canvas.style.height = view.h + 'px';
+  // Android edge guard (setEdgeGuard): the board's own spaces stay view.edge CSS px clear of a side of the screen. Only the sides of the
+  // stage that touch the screen's edge need it (on a wide screen the side panel is on the right).
+  const vw = document.documentElement.clientWidth || window.innerWidth || view.w;
+  view.gl = Math.max(0, view.edge - r.left); view.gr = Math.max(0, view.edge - (vw - r.right));
   view.dirty = true; snapCamera();
 }
+// Android reads a swipe in from either side edge (~24 dp, a dp is a CSS px there) as Back. On Android the board in play keeps its
+// spaces this far in from the screen's side edges: the fitted board is a little narrower and a followed one stops short of the edge.
+export function setEdgeGuard(px) { if (view.edge !== px) { view.edge = px; if (view.canvas) resize(); } }
 
 export function setTheme(name) { view.theme = name; view.T = THEMES[name]; view.cacheKey = ''; }
 
@@ -65,7 +73,10 @@ function stepDusk(st, dt) {
   if (step !== view.duskStep) { view.duskStep = step; view.dirty = true; }
 }
 
-const baseScale = () => (view.backdrop ? Math.max(view.w / BW, view.h / BH) * 1.08 : Math.min(view.w / BW, view.h / BH) * 0.985);
+// The edge guard applies in play only: the title backdrop is not touched.
+const guardL = () => (view.backdrop ? 0 : view.gl), guardR = () => (view.backdrop ? 0 : view.gr);
+const midX = () => view.w / 2 + (guardL() - guardR()) / 2; // the screen x the camera looks at: the middle of the stage, less the guarded strips
+const baseScale = () => (view.backdrop ? Math.max(view.w / BW, view.h / BH) * 1.08 : Math.min((view.w - view.gl - view.gr) / BW, view.h / BH) * 0.985);
 const followZoom = () => (view.w < 600 ? 1.9 : 1.6);
 export const isZoomed = () => view.mode === 'follow';
 
@@ -290,7 +301,7 @@ function camGoal(focus) {
   if (view.backdrop) return { ...backdropCenter(), z: 1 };
   if (view.mode === 'follow' && focus) {
     const z = followZoom();
-    const s = baseScale() * z; const hw = view.w / 2 / s, hh = view.h / 2 / s;
+    const s = baseScale() * z; const hw = (view.w - guardL() - guardR()) / 2 / s, hh = view.h / 2 / s;
     const cx = hw * 2 >= BW ? BW / 2 : Math.min(Math.max(focus.x, hw), BW - hw);
     const cy = hh * 2 >= BH ? BH / 2 : Math.min(Math.max(focus.y, hh), BH - hh);
     return { x: cx, y: cy, z };
@@ -300,8 +311,8 @@ function camGoal(focus) {
 export function snapCamera(focus) { const g = camGoal(focus || view.focus); Object.assign(view.cam, g); Object.assign(view.camTarget, g); }
 export const camSettled = () => view.backdrop || Math.abs(view.cam.x - view.camTarget.x) < 0.5 && Math.abs(view.cam.y - view.camTarget.y) < 0.5 && Math.abs(view.cam.z - view.camTarget.z) < 0.003;
 
-export function worldToScreen(x, y) { const s = baseScale() * view.cam.z; return [(x - view.cam.x) * s + view.w / 2, (y - view.cam.y) * s + view.h / 2]; }
-export function screenToWorld(x, y) { const s = baseScale() * view.cam.z; return [(x - view.w / 2) / s + view.cam.x, (y - view.h / 2) / s + view.cam.y]; }
+export function worldToScreen(x, y) { const s = baseScale() * view.cam.z; return [(x - view.cam.x) * s + midX(), (y - view.cam.y) * s + view.h / 2]; }
+export function screenToWorld(x, y) { const s = baseScale() * view.cam.z; return [(x - midX()) / s + view.cam.x, (y - view.h / 2) / s + view.cam.y]; }
 
 export function panBy(dx, dy) {
   const s = baseScale() * view.cam.z; view.manual = true;
@@ -410,7 +421,7 @@ export function frame(dt, st) {
   const t = st && st.trail; const pulsing = t && st.mode === 'trail' && !view.backdrop && ['choose', 'warp'].includes(t.phase);
   const busy = view.anims.length || view.particles.length || !camSettled() || pulsing || view.dirty || view.bubble || view.tip || view.nudge;
   view.odd = !view.odd;
-  if (document.hidden) return; // a hidden tab draws nothing (the browser stops its frames too); the state above still steps
+  if (document.hidden || view.lost) return; // a hidden tab draws nothing (the browser stops its frames too); the state above still steps. A lost canvas waits for its context (recoverCanvas)
   if (view.reduced && !busy) { view.idleFor = (view.idleFor || 0) + dt; if (view.idleFor < IDLE_REDRAW_S) return; }
   view.idleFor = 0;
   if (busy || view.odd || view.reduced) { view.dirty = false; view.draws = (view.draws | 0) + 1; draw(st, dt + (busy ? 0 : view.lastSkip || 0)); view.lastSkip = 0; } else view.lastSkip = dt;
@@ -428,7 +439,7 @@ function draw(st, dt) {
     for (let i = 4; i >= 1; i--) { ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(x0 - i * 2, y0 - i * 1.5 + 6, x1 - x0 + i * 4, y1 - y0 + i * 3 + 4); }
     ctx.fillStyle = view.theme === 'dark' ? '#1d1a14' : '#5a4630'; ctx.fillRect(x0 - 4, y0 - 4, x1 - x0 + 8, y1 - y0 + 12);
   }
-  ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (view.w / 2 - view.cam.x * s), dpr * (view.h / 2 - view.cam.y * s));
+  ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (midX() - view.cam.x * s), dpr * (view.h / 2 - view.cam.y * s));
   ctx.imageSmoothingQuality = 'low';
   ctx.drawImage(view.cache, 0, 0, BW, BH);
   const trail = st && st.mode === 'trail' && !view.backdrop ? st.trail : null;
@@ -756,3 +767,27 @@ function drawTip(ctx, dpr) {
 }
 export const towerTop = () => { const t = towerTopY(); return t ? { x: t[0], y: t[1] } : { x: NODES[TOWER].x, y: NODES[TOWER].y - 40 }; };
 export { START, ADJ };
+
+// ---------- canvas context loss ----------
+// When the browser's GPU process restarts (memory pressure, a driver reset, a long stay in the background) an accelerated canvas comes back
+// blank, and so do the cached ones drawn into it: the board cache, the table pattern, the cloud and steam sprites. Nothing redrew the board
+// cache until the theme or the size changed. While the context is lost nothing is drawn; once it is back every cache is thrown away and the
+// next frame rebuilds them from the source art.
+let recoverTimer = 0;
+function recoverCanvas() {
+  recoverTimer = 0;
+  if (view.ctx && view.ctx.isContextLost && view.ctx.isContextLost()) return; // still lost: contextrestored brings us back here
+  view.lost = false; view.recoveries++;
+  view.cache = null; view.cacheKey = ''; TABLE = null; SKY = null; PUFF = null;
+  view.dirty = true;
+  if (view.onRestore) view.onRestore();
+}
+const queueRecover = () => { if (!recoverTimer) recoverTimer = setTimeout(recoverCanvas, 0); };
+export function watchContext() {
+  const c = view.canvas;
+  c.addEventListener('contextlost', () => { view.lost = true; });
+  c.addEventListener('contextrestored', queueRecover);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (view.lost || (view.ctx.isContextLost && view.ctx.isContextLost()))) { view.lost = true; queueRecover(); }
+  });
+}

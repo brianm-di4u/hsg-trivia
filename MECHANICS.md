@@ -162,3 +162,8 @@ The trail game autosaves at each `endTurn`; the title screen offers Continue whe
 
 `seed(n)`, `getState()`, `setState(s)`, `isIdle()`, `scene(name)`, `newGame(opts)`,
 `act(name, ...args)`; full spec in `DEV-PLAN.md` §3.
+
+(2026-12 Android fix) `backGuard(opts)` returns the Android Back guard `{android, armed, onEntry, live, arms, caught}`;
+`opts.android` turns the Android behaviour (the guard, the `html.android` edge insets and the board's edge margin) on or off,
+`opts.arm` arms it now if a trip or a quiz is in progress. `canvasLoss()` returns the board canvas's context-loss state
+`{lost, recoveries, cache}`.

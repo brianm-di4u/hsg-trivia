@@ -2,6 +2,49 @@
 
 > **Visual pass (2026-10-29).** The board, tokens, cards, passport and win screen were rebuilt. See [VISUAL-PLAN.md](VISUAL-PLAN.md) and [VISUAL-REPORT.md](VISUAL-REPORT.md). The rules and the question bank are unchanged, except for district space names and two outer-loop links. The game now loads its art from `assets/` (4.8 MB of WebP, 41 files) beside `index.html` (534 KB), and works from `file://` (`tools/check-file-url.mjs`). Final run: 70/70 tests at both viewports; 59–60 fps in the busiest scene.
 
+## Fix: Android Back gesture could leave the game (2026-12-10, branch `fix/android-edge-back`)
+
+**Cause.** Android's gesture navigation reads a touch that starts in the outer ~24 dp of the left or right screen edge and
+moves inward as Back (a CSS px is a dp in Android Chrome). A sloppy tap on a control inside that strip, or a drag on the board
+that starts there, left the page; when the game was the tab's first page Back closed the tab, which looks like the browser
+exiting. iPhone Chrome has no side-edge Back gesture. A scan in Chromium emulating Android at 412x915, 915x412 and 863x256 (the
+site player on a phone held sideways) found the top bar's Home ("Trivia Trail") button 8 px from the left edge and Settings 8 px
+from the right, on the title and in play; in play on a phone the turn panel's buttons sat 10 px from the edges and Close-up 6 px,
+the sheets' buttons 22-24 px, and on a phone on its side the side panel's buttons 12 px from the right edge.
+
+**Changes (all in `src/`, rebuilt).**
+- **Android flag.** `IS_ANDROID` from the user agent sets `html.android` at boot (`main.js`). Every layout change is scoped to it,
+  so iOS and desktop pixels (and the screenshot baselines) do not move.
+- **Edge insets, Android only** (`feel.css`, last block): `--edge-guard: 32px`. The top bar and the turn panel keep 32 px of padding
+  at a screen edge, Close-up moves to 32 px, pages, sheets and the docked question keep their cards' buttons at least 32 px in
+  (`max()` with the existing safe-area padding, which still wins where it is larger). Bars, the panel and sheets still reach the edge.
+- **Board spaces, Android only** (`render.js`, `setEdgeGuard`): in play the board keeps 32 px clear at each side of the stage that
+  touches a screen edge. A fitted board is a little narrower and a followed one stops short of the board's end (a 32 px strip of the
+  table shows there), so the westmost and eastmost spaces stay at least 24 px from the edge; before, the outer loop's spaces sat inside
+  the strip. In the middle of a zoomed board spaces still pass under the edge as it scrolls; panning is a drag surface the Back
+  guard covers.
+- **Back guard, Android only, while a trip or a quiz is in progress** (`main.js`). The first press arms one history entry
+  (`history.pushState({hsgGuard: 1})`, from `pointerup`/`click`/`keydown`, so Chrome does not skip it). A Back that lands on it closes
+  what is open over the play (pause menu, Passport, trolley sheet, a confirm, the save-conflict notice, or the How to play / Settings
+  page opened from the trip) and stops there; otherwise it saves an open question with its time left (as when the page is hidden),
+  pauses a running answer timer (the trip's pause menu opens; in a quiz the "Quit this quiz?" question opens, Cancel resumes), and a
+  notice says "Go back again to leave the trail." (or "...the quiz."). It is never put back on its own, so the next Back leaves.
+  The title, a quiz's results and the winner's page step off an armed entry; a press there never arms. A Back within 700 ms of a sheet
+  closing is ignored (the swipe's first touch closed it). Inside the site player the entry belongs to the game's frame.
+- **Canvas context loss** (`render.js`, `watchContext`). The board cached its painted layer (and the table pattern, cloud and steam
+  sprites) in offscreen canvases and nothing redrew that cache after the GPU process dropped it. `contextlost` on the board stops
+  drawing; `contextrestored` (or the tab becoming visible with `ctx.isContextLost()`) throws every cache away, rebuilds the board on
+  the next frame and repaints the small drawn icons in the panel and sheets.
+- **Notice toast** (`ui.js`, `notice()`): a one-line toast that goes up at once; a banner it interrupts shows again after it.
+
+**Tests.** New `tests/android-edge.test.mjs` (android-01..06): control insets on the title, setup, settings, a trip (roll, question,
+feedback, pause menu, Passport) and a quiz at the three sizes with `html.android`; board spaces at least 24 px from the edges in
+follow and fit modes; no control cut off at the three sizes without Android; the guard (caught once with the timer paused and the
+trip untouched, Back closes the Passport without a notice, the next Back leaves the page); the quiz case; not armed on the title and
+stepping aside at the title, a quiz's results and a win; the repaint after a context restore. New hooks `backGuard()`, `canvasLoss()`
+(MECHANICS §11). Run through the test queue: android-edge 6/6; the files most exposed to the toast, timer and camera changes,
+council-w2-c 37/37, council-w3-d 37/37, council-w1-a2 35/35, art 9/9, trail 10/10, modes 6/6.
+
 ## What was built
 
 An original trivia board game about Hot Springs, Arkansas, shipped as one self-contained

@@ -13,6 +13,8 @@ import { ART } from './assets.js';
 import { createSaveStore, validTrail, validOpenQuestion, SEEN_MAX } from './save.js';
 
 const SAVE_KEY = 'hs-trivia-v1';
+// Android browsers turn a swipe in from either side edge into Back (see --edge-guard in feel.css and the Back guard below).
+const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
 const DEFAULT_SETTINGS = { sound: true, effects: true, music: true, ambience: true, softSteam: false, haptics: true, volume: 0.7, timer: 30, motion: 'auto', textScale: 1, theme: 'auto', passScreen: true, aiSpeed: 'normal', seenCoach: true }; // aiSpeed 'normal' is what a save from before the setting existed meant; a new profile starts at Brisk (see baseSettings)
 // What a setting is when the save does not name it: a new profile gets the Brisk AI speed, an older save keeps Normal. An unknown speed falls back to Brisk.
 // seenCoach: only a brand-new profile is a newcomer who gets the first-run tips; a save that has no such key is an older player's.
@@ -125,6 +127,7 @@ function scene(name) {
   UI.showScene(name);
   R.resize(); R.snapCamera(); R.requestArt();
   if (name === 'game') Game.resume();
+  if (BG.armed && !backGuardLive()) disarmBackGuard(); // the title, the results and the winner's page leave the history as it was
 }
 let prevScene = 'title';
 function goto(name) { if (['help', 'settings'].includes(name)) prevScene = G.state.scene === 'help' || G.state.scene === 'settings' ? prevScene : G.state.scene; scene(name); }
@@ -330,6 +333,7 @@ function wireInput() {
   const here = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const showTip = (id) => R.setTip(id, UI.spaceLabel(id));
   const endPress = () => { if (down && down.timer) clearTimeout(down.timer); down = null; };
+  cancelBoardPress = () => { endPress(); R.setTip(null); }; // a Back caught mid-drag ends the drag (see the Back guard)
   cv.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return; // a right or middle click is not a tap
     endPress(); clearTimeout(tipTimer); R.setTip(null);
@@ -368,6 +372,8 @@ function wireInput() {
   window.addEventListener('pagehide', saveOnLeave);
   document.addEventListener('visibilitychange', () => { syncPause(); if (document.visibilityState === 'hidden') saveOnLeave(); });
 }
+
+let cancelBoardPress = () => {};
 
 // S1-04: a habitual double press must not do two things. A held key does nothing after its first press, and Enter, Space or R (roll, confirm,
 // re-roll, answer a focused button) is ignored for KEY_GUARD_MS after the last one in a game or quiz, so the second tap of a double tap cannot
@@ -564,12 +570,11 @@ function frameStep(ts) {
   // time (capped at 0.5 s for a backgrounded tab), so a 10 s timer is 10 s even on a slow device.
   const raw = lastT ? (ts - lastT) / 1000 : 0.016; const dt = Math.min(0.05, raw); const tdt = Math.min(0.5, raw); lastT = ts; fpsFrames++;
   pollPad(); syncPause(); syncSoundscape(); UI.coachTick();
+  noteOverlay();
   const st = G.state;
   // question timer (humans only in the Trail Game)
   const q = st.question;
-  const human = st.mode !== 'trail' || (st.trail && Game.cur().kind === 'human');
-  const open = q && q.chosen === null && q.timeMax > 0 && human && !ui.modal && !ui.menuOpen && !ui.confirm && !ui.saveConflict && !ui.crash && (st.scene === 'quiz' || (st.scene === 'game' && st.trail.phase === 'question'));
-  if (open) {
+  if (timerRunning()) {
     q.timeLeft -= tdt;
     const sec = Math.ceil(q.timeLeft);
     if (sec !== tickSec && sec <= 5 && sec > 0) { tickSec = sec; sfx('tick', { sec }); }
@@ -578,6 +583,76 @@ function frameStep(ts) {
     UI.updateTimerBar();
   }
   R.frame(dt, st);
+}
+
+// Whether a question's answer timer is counting down now.
+function timerRunning() {
+  const st = G.state, q = st.question;
+  const human = st.mode !== 'trail' || (st.trail && Game.cur().kind === 'human');
+  return !!(q && q.chosen === null && q.timeMax > 0 && human && !ui.modal && !ui.menuOpen && !ui.confirm && !ui.saveConflict && !ui.crash && (st.scene === 'quiz' || (st.scene === 'game' && st.trail.phase === 'question')));
+}
+
+// ---------- Android Back guard ----------
+// Android's Back (an edge swipe or the Back key) leaves the page, and on a tab's first page it closes the tab, so a stray swipe would end a
+// trip or a quiz in progress. While one is in progress the game keeps one extra history entry: the first Back lands on it, closes what is
+// open over the play (the pause menu, the Passport, a confirm, the help or settings page) or pauses a running answer timer and says how to
+// leave, and the next Back leaves as usual. The entry is pushed from a press (Chrome skips entries pushed without one) and is never put back
+// on its own, so the guard costs at most one extra Back. Inside the site's player frame the entry is the frame's own.
+const BG = { android: IS_ANDROID, armed: false, skip: 0, arms: 0, caught: 0 };
+const onGuardEntry = () => { try { return !!(history.state && history.state.hsgGuard); } catch (e) { return false; } };
+// In progress: a Trail Game that is not over, or a quiz that has not reached its results; also while its help or settings page is open over it.
+function backGuardLive() {
+  const st = G.state; if (!BG.android || !st || ui.crash) return false;
+  const sc = st.scene === 'help' || st.scene === 'settings' ? prevScene : st.scene;
+  if (sc === 'game') return st.mode === 'trail' && !!st.trail && st.trail.phase !== 'over';
+  if (sc === 'quiz') return !!st.quiz && !st.quiz.done && st.mode !== 'trail';
+  return false;
+}
+function armBackGuard() {
+  if (BG.armed || !backGuardLive()) return;
+  try { history.pushState({ hsgGuard: 1 }, ''); BG.armed = true; BG.arms++; } catch (e) { /* history locked (a sandboxed frame) */ }
+}
+function disarmBackGuard() {
+  if (!BG.armed) return;
+  BG.armed = false;
+  // Step off the entry, so the next Back leaves at once instead of landing on a guard that no longer guards anything.
+  if (onGuardEntry()) { BG.skip++; try { history.back(); } catch (e) { BG.skip--; } }
+}
+// Something open over the play that Back closes, the way Escape does.
+const overlayOpen = () => !!(ui.saveConflict || ui.confirm || ui.menuOpen || ui.modal || G.state.scene === 'help' || G.state.scene === 'settings');
+function closeOverlay() {
+  if (ui.saveConflict) act('save-conflict-dismiss');
+  else if (ui.confirm) act('confirm-no');
+  else if (ui.menuOpen || ui.modal) act('close-modal');
+  else if (G.state.scene === 'help' || G.state.scene === 'settings') act('back');
+  else return false;
+  return true;
+}
+let overlayWas = false, overlayClosedAt = -1e9;
+function noteOverlay() { const on = overlayOpen(); if (overlayWas && !on) overlayClosedAt = performance.now(); overlayWas = on; }
+for (const ev of ['pointerup', 'click', 'keydown']) document.addEventListener(ev, () => { if (BG.android && !BG.armed) setTimeout(armBackGuard, 0); }, { passive: true, capture: true }); // after the press's own handler, so the press that starts a trip arms it
+window.addEventListener('popstate', () => {
+  const was = BG.armed;
+  BG.armed = onGuardEntry();
+  if (BG.skip) { BG.skip--; return; }
+  if (!was || BG.armed) return;
+  BG.caught++;
+  cancelBoardPress();
+  noteOverlay();
+  if (closeOverlay()) return;
+  if (performance.now() - overlayClosedAt < 700) return; // a press just closed something: that press was the start of this Back swipe
+  if (!backGuardLive()) return;
+  const quiz = G.state.scene === 'quiz';
+  if (!quiz) saveOnLeave(); // an open question is kept with its time left, as when the page is hidden
+  if (timerRunning()) { if (quiz) ui.confirm = { kind: 'quit-quiz' }; else ui.menuOpen = true; UI.update(); } // the clock stops while the pause menu (or the quit question) is open
+  UI.notice(quiz ? 'Go back again to leave the quiz.' : 'Go back again to leave the trail.');
+});
+window.addEventListener('pageshow', () => { BG.armed = onGuardEntry(); BG.skip = 0; });
+// The CSS px kept clear at each side edge on Android (feel.css --edge-guard; 0 without the android class).
+const edgeGuardPx = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--edge-guard')) || 0;
+function setAndroid(on) {
+  document.documentElement.classList.toggle('android', on); // keeps buttons out of the Back-gesture edge strips (feel.css)
+  R.setEdgeGuard(on ? edgeGuardPx() : 0); // and the board's spaces (render.js)
 }
 
 // ---------- test hooks ----------
@@ -667,6 +742,14 @@ window.__game = {
     }
   },
   fpsFrames: () => fpsFrames,
+  // Android Back guard (see armBackGuard). {android: true|false} turns the Android behaviour (the guard and the edge insets) on or off; {arm: true} arms it now if play is live.
+  backGuard(o) {
+    if (o && typeof o.android === 'boolean') { BG.android = o.android; setAndroid(o.android); if (!o.android) disarmBackGuard(); }
+    if (o && o.arm) armBackGuard();
+    return { android: BG.android, armed: BG.armed, onEntry: onGuardEntry(), live: backGuardLive(), arms: BG.arms, caught: BG.caught };
+  },
+  // Canvas context-loss recovery (render.js watchContext): whether the board's context is lost, how many times it was recovered, whether the board cache exists.
+  canvasLoss() { return { lost: R.view.lost, recoveries: R.view.recoveries, cache: !!R.view.cache }; },
 };
 
 // ---------- boot ----------
@@ -678,6 +761,8 @@ function boot() {
   G.rng = makeRng((Date.now() ^ 0x5eed) >>> 0);
   ui.finishCoach = () => changeSettings({ seenCoach: true });
   R.initView(document.querySelector('#board'));
+  R.watchContext(); R.view.onRestore = () => UI.repaintIcons();
+  setAndroid(IS_ANDROID);
   G.view = R.view;
   applySettings();
   if (window.matchMedia) {
