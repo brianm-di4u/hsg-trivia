@@ -211,3 +211,7 @@ Trimming was already done by design:
 `tools/` (timeline subset, audit merge, audit log) · `tests/` (7 test files + helpers, 59 runs) · `research/town-content.md` ·
 `research/question-audit.md` · `research/audit-records/` · `SAMPLES.md` · `MECHANICS.md` · `PRD.md` ·
 `DEV-PLAN.md` · `REPORT.md`. Nothing outside `games/trivia/` was modified; nothing was committed.
+
+## Mobile landscape player, 2026-12-11
+
+The map and questions share the screen side by side on short landscape frames. The active turn and actions come first. Tips, history and other details remain available by scrolling the panel. A narrow-frame test checks the map and Roll button together.
