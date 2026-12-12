@@ -58,6 +58,24 @@ const spaces = (t) => t.page.evaluate(() => {
 
 export const tests = [
   {
+    name: 'rail-01 narrow phone landscape keeps the board and Roll button visible',
+    viewports: ['mobile'],
+    async run(t) {
+      await soloGame(t, { settings: { seenCoach: false } });
+      for (const [width, height] of [[587, 275], [720, 360], [783, 304]]) {
+        await t.page.setViewportSize({ width, height });
+        await t.waitForStable();
+        const fits = await t.page.evaluate(() => {
+          const board = document.querySelector('#stage').getBoundingClientRect();
+          const roll = document.querySelector('.action button').getBoundingClientRect();
+          return board.height >= innerHeight * .7 && board.right <= roll.left &&
+            roll.height >= 44 && roll.bottom <= innerHeight;
+        });
+        t.expect(fits, width + 'px: Roll is beside the board');
+      }
+    },
+  },
+  {
     name: 'android-01 controls stay out of the Back-gesture strips on the title and in play',
     viewports: ['mobile'],
     async run(t) {

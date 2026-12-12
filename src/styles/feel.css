@@ -159,3 +159,21 @@ html.android body.scene-game #modal.dock { padding-right: max(calc(12px + var(--
   html.android body.scene-game #modal, html.android body.scene-game #modal.dock { padding-left: max(calc(8px + var(--sal)), calc(var(--edge-guard) - 14px)); padding-right: max(calc(8px + var(--sar)), calc(var(--edge-guard) - 14px)); }
   html.android #board-tools { left: max(calc(6px + var(--sal)), var(--edge-guard)); }
 }
+
+/* In a landscape player the stacked panel left as little as 90px of map.
+   Questions reuse the same right-hand column as the turn controls. */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root { --panel-w: clamp(276px, 46vw, 400px); }
+  body.scene-game #stage { right: var(--panel-w); bottom: 0; height: auto; }
+  body.scene-game #panel, body.scene-game #modal.dock {
+    inset: var(--top) 0 0 auto; width: var(--panel-w); height: auto; border-top: 0;
+    border-left: 2px solid var(--color-border); padding-block: 6px; gap: 6px;
+  }
+  body.scene-game #panel > * { flex-shrink: 0; }
+  body.scene-game #panel .turn { order: -2; padding: 3px 6px; }
+  body.scene-game #panel .action { order: -1; gap: 4px; }
+  body.scene-game #panel .action .btn { min-height: 44px; padding: 3px 6px; font-size: .94rem; line-height: 1.16; }
+  body.scene-game #panel .turn .tsub { font-size: .8rem; }
+  html.android body.scene-game #panel { padding-left: 8px; }
+  body.scene-game #modal.dock .sheet { max-height: 100%; }
+}
