@@ -152,9 +152,9 @@ export function tokenPath(ctx, shape, x, y, r) {
   else { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); }
 }
 
-export function drawToken(ctx, shape, color, x, y, r, { lift = 0, active = false, T } = {}) {
+export function drawToken(ctx, shape, color, x, y, r, { lift = 0, active = false, shadow = true, T } = {}) {
   ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.7, r * 0.9, r * 0.35, 0, 0, 7); ctx.fill();
+  if (shadow) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.7, r * 0.9, r * 0.35, 0, 0, 7); ctx.fill(); }
   const yy = y - lift;
   tokenPath(ctx, shape, x, yy, r);
   const g = ctx.createLinearGradient(x, yy - r, x, yy + r);

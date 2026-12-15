@@ -113,6 +113,7 @@ export function showScene(name) {
 
 export function update() {
   const st = G.state; const sc = st.scene;
+  if (G.view && sc === 'game') G.view.dirty = true;
   if (sc === 'title') write($('#scene-title'), titleHTML(), 'title');
   if (sc === 'setup') write($('#scene-setup'), setupHTML(), 'setup');
   if (sc === 'era') write($('#scene-era'), eraHTML(), 'era');

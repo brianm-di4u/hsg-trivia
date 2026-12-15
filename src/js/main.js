@@ -95,8 +95,14 @@ function applySettings() {
   if (R.view.duskOn !== (s.theme === 'dusk')) { R.setDusk(s.theme === 'dusk'); R.requestArt(); }
   // setTheme throws the board cache away, so only call it when the resolved theme really changes (not on volume or mute).
   if (appliedTheme !== (dark ? 'dark' : 'light')) { appliedTheme = dark ? 'dark' : 'light'; R.setTheme(appliedTheme); R.requestArt(); }
-  R.view.reduced = s.motion === 'reduced' || (s.motion === 'auto' && mq('(prefers-reduced-motion: reduce)'));
-  document.body.classList.toggle('reduced', R.view.reduced);
+  const reduced = s.motion === 'reduced' || (s.motion === 'auto' && mq('(prefers-reduced-motion: reduce)'));
+  if (reduced && !R.view.reduced && pulsing) {
+    try { navigator.vibrate(0); } catch (e) { /* a device may refuse cancellation */ }
+    pulsing = false;
+  }
+  R.setReduced(reduced);
+  document.body.classList.toggle('motion-full', s.motion === 'full');
+  document.body.classList.toggle('reduced', reduced);
   document.documentElement.style.fontSize = (16 * s.textScale) + 'px';
 
 }
@@ -165,9 +171,10 @@ G.hooks.moveToken = (p, path, done, mode = 'walk') => {
 // A short pulse of the phone's motor on a wrong answer, a stamp and the win (S4-23): where the browser can vibrate, when the Vibration setting is on
 // (it is, by default) and not when the player has asked for reduced motion. A person with a touch screen sees the switch in Settings.
 const HAPTICS = { miss: 20, stamp: 20, win: [20, 50, 20, 50, 25] };
+let pulsing = false;
 function haptic(kind) {
   if (!G.state.settings.haptics || R.view.reduced || typeof navigator.vibrate !== 'function') return;
-  try { navigator.vibrate(HAPTICS[kind]); } catch (e) { /* a device that refuses a pulse is not an error */ }
+  try { pulsing = navigator.vibrate(HAPTICS[kind]) !== false; } catch (e) { /* a device that refuses a pulse is not an error */ }
 }
 G.hooks.effect = (kind, p, purpose) => {
   if (HAPTICS[kind]) haptic(kind);
@@ -309,7 +316,7 @@ function wireInput() {
     const rows = [...document.querySelectorAll('#panel .dest')];
     const index = rows.indexOf(e.target);
     if (index < 0 || t.phase !== 'choose' || index === t.sel) return;
-    t.sel = index;
+    t.sel = index; R.view.dirty = true;
     rows.forEach((row, i) => {
       row.classList.toggle('sel', i === index);
       row.setAttribute('aria-current', String(i === index));
@@ -611,7 +618,7 @@ function frameStep(ts) {
     if (q.timeLeft <= 0) { q.timeLeft = 0; UI.announce('Time is up.'); Game.answer('timeout'); if (st.mode !== 'trail') Quiz.settle(); }
     UI.updateTimerBar();
   }
-  R.frame(dt, st);
+  R.frame(dt, st, G.paused);
 }
 
 // Whether a question's answer timer is counting down now.
@@ -698,7 +705,10 @@ function publicState() {
       types: NODES.map((n) => n.type), cats: NODES.map((n) => n.cat || null), costs: NODES.map((n) => n.cost) },
     coach: { step: ui.coachStep, tip: ui.coachSaid, input: ui.input },
     say: G.say,
-    ui: { ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
+    ui: {
+      motion: { poses: R.view.tok, particles: R.view.particles.length, rings: R.view.particles.filter(p => p.kind === 'ring').length,
+        animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, cam: R.view.cam },
+      ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
     art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok) },
   }));
@@ -729,7 +739,7 @@ window.__game = {
     UI.update(); return true;
   },
   // Idle = no tween, camera settled, board art decoded, and the modal's 0.22 s rise transition has finished.
-  isIdle() { const now = performance.now(); return !R.isAnimating() && R.camSettled() && !R.artBusy() && (R.view.reduced || (now - ui.modalAt > 300 && now - ui.revealAt > 760 && now - (ui.answerAt || 0) > 1000)); },
+  isIdle() { const now = performance.now(); return !R.view.dirty && !R.view.lost && !R.isAnimating() && R.camSettled() && !R.artBusy() && (R.view.reduced || (now - ui.modalAt > 300 && now - ui.revealAt > 760 && now - (ui.answerAt || 0) > 1000)); },
   scene(name) { scene(name); return G.state.scene; },
   newGame(opts = {}) {
     if (opts.seed !== undefined) this.seed(opts.seed);

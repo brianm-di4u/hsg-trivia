@@ -542,7 +542,16 @@ tests.push(
       t.equal(s.say && s.say.event, 'summitMiss', 'a miss at the Tower is its own event'); t.expect(/^The Professor: “.+”$/.test(s.trail.log[0]), 'quip logged: ' + s.trail.log[0]);
       t.equal(s.ui.bubble, s.say.text, 'and shown over the pawn');
       await t.game('act', 'continue');
+      // A held return must stay at the Tower. Let this one play after release,
+      // then hold the next scene again so the cast can be exercised manually.
+      const held = await phase(t, 'moving');
+      const paused = await waitFor(t, x => x.ui.frames > held.ui.frames, 4000, 'held frame');
+      t.expect(paused.ui.menu && paused.trail.turn === 0 && paused.trail.players[0].node === tower, 'held return preserves actor and position');
+      t.equal(paused.ui.motion.poses, held.ui.motion.poses, 'no movement under pause');
+      await t.game('act', 'ui', 'close-modal');
       await waitFor(t, (x) => x.trail.turn === 1, 4000, 'next turn');
+      await t.game('act', 'ui', 'menu');
+      await waitFor(t, x => x.ui.menu, 2000, 'paused again');
       // now The Professor wins
       await t.game('act', 'stopAI');
       await t.game('setState', { trail: { turn: 0 } });

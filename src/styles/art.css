@@ -96,9 +96,6 @@ body[data-theme="dark"] .mcard.passport { background: repeating-linear-gradient(
 }
 body.reduced .qcard.reveal .qart, body.reduced .qcard.reveal .qhead .ico, body.reduced .qcard.reveal .qcat, body.reduced .ans.right,
 body.reduced .ans.wrong, body.reduced .slam .stampimg, body.reduced .slam::before, body.reduced .qcard.slammed { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  .qcard.reveal .qart, .qcard.reveal .qhead .ico, .qcard.reveal .qcat, .ans.right, .ans.wrong, .slam .stampimg, .slam::before, .qcard.slammed { animation: none; }
-}
 
 /* Steam gauge for the roll (brass rim, cream face, needle swings to the number). */
 .status.rolled { display: flex; align-items: center; gap: 10px; }
@@ -194,7 +191,7 @@ body[data-theme="dark"] .star.on { color: #F2C94C; }
 .journal-done.ceremony::before { content: ""; position: absolute; inset: -60% -10%; pointer-events: none; background: repeating-conic-gradient(from 0deg, rgba(255,226,140,0.55) 0 7deg, rgba(255,226,140,0) 7deg 18deg); -webkit-mask: radial-gradient(closest-side, #000 40%, transparent 100%); mask: radial-gradient(closest-side, #000 40%, transparent 100%); animation: rays 1.4s ease-out both; }
 .journal.ceremony .jpage.got { animation: deal 0.45s calc(var(--i, 0) * 0.12s) cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 body.reduced .journal-done.ceremony::before, body.reduced .journal.ceremony .jpage.got { animation: none; }
-@media (prefers-reduced-motion: reduce) { .journal-done.ceremony::before, .journal.ceremony .jpage.got { animation: none; } }
+body.reduced .journal-done.ceremony::before { content: none; }
 .ach-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ach-list li { display: grid; grid-template-columns: 24px 1fr; gap: 8px; padding: 6px 8px; border-radius: var(--radius-md); border: 1px solid var(--color-border); }
 .ach-list li.got { background: var(--color-bg); border-color: var(--color-success); } .ach-list li.lock { opacity: 0.75; }

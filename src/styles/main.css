@@ -278,7 +278,13 @@ textarea#share { width: 100%; font-family: var(--font-mono); border: 2px solid v
   .pc-text { margin-right: 0; }
   .brand-text { font-size: 1rem; }
 }
-@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } .timer .bar { transition: none; } }
+/* Before boot the system preference is the fallback. Explicit Full wins once resolved. */
+@media (prefers-reduced-motion: reduce) {
+  body:not(.motion-full) *, body:not(.motion-full) *::before, body:not(.motion-full) *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
 .era-best { font-size: 0.82rem; font-weight: 700; }
 .pname small.lead { color: var(--color-text); font-weight: 700; font-size: 0.68rem; letter-spacing: 0.04em; text-transform: uppercase; border: 1.5px solid var(--color-highlight); border-radius: 8px; padding: 0 5px; margin-left: 4px; }
 .pl.ahead { box-shadow: inset 3px 0 0 var(--color-highlight); }

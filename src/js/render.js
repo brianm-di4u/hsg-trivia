@@ -296,7 +296,7 @@ function backdropCenter() {
   const cl = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(Math.max(v, lo), hi));
   return { x: cl(f.x, hw, BW - hw), y: cl(f.y - ((f.at ?? 0.5) - 0.5) * view.h / s, hh, BH - hh) };
 }
-export function setCameraMode(mode) { view.mode = mode; view.manual = false; }
+export function setCameraMode(mode) { view.dirty = true; view.mode = mode; view.manual = false; }
 function camGoal(focus) {
   if (view.backdrop) return { ...backdropCenter(), z: 1 };
   if (view.mode === 'follow' && focus) {
@@ -308,60 +308,97 @@ function camGoal(focus) {
   }
   return { x: BW / 2, y: BH / 2, z: 1 };
 }
-export function snapCamera(focus) { const g = camGoal(focus || view.focus); Object.assign(view.cam, g); Object.assign(view.camTarget, g); }
+export function snapCamera(focus) { view.dirty = true; const g = camGoal(focus || view.focus); Object.assign(view.cam, g); Object.assign(view.camTarget, g); }
 export const camSettled = () => view.backdrop || Math.abs(view.cam.x - view.camTarget.x) < 0.5 && Math.abs(view.cam.y - view.camTarget.y) < 0.5 && Math.abs(view.cam.z - view.camTarget.z) < 0.003;
 
 export function worldToScreen(x, y) { const s = baseScale() * view.cam.z; return [(x - view.cam.x) * s + midX(), (y - view.cam.y) * s + view.h / 2]; }
 export function screenToWorld(x, y) { const s = baseScale() * view.cam.z; return [(x - midX()) / s + view.cam.x, (y - view.h / 2) / s + view.cam.y]; }
 
 export function panBy(dx, dy) {
-  const s = baseScale() * view.cam.z; view.manual = true;
+  const s = baseScale() * view.cam.z; view.manual = true; view.dirty = true;
   view.camTarget.x = view.cam.x = Math.min(BW, Math.max(0, view.cam.x - dx / s));
   view.camTarget.y = view.cam.y = Math.min(BH, Math.max(0, view.cam.y - dy / s));
 }
 
 // ---------- tokens and animation ----------
 export function tokenPos(p) { if (!view.tok[p.id]) { const n = NODES[p.node]; view.tok[p.id] = { x: n.x, y: n.y, lift: 0, sq: 0 }; } return view.tok[p.id]; }
-export function resetTokens() { view.tok = {}; view.anims = []; view.particles = []; view.bubble = null; view.nudge = null; view.tip = null; }
-
-export function animate(dur, update, done) {
+export function resetTokens() {
+  view.tok = {}; view.anims = []; view.journey = null; view.particles = [];
+  view.bubble = null; view.nudge = null; view.tip = null; view.dirty = true;
+}
+function plant(tp, node) {
+  tp.lift = tp.sq = tp.lean = 0;
+  if (node) { tp.x = node.x; tp.y = node.y; }
+  view.dirty = true;
+}
+export function setReduced(on) {
+  if (view.reduced === on) return;
+  view.reduced = on; view.dirty = true;
+  if (!on) return;
+  view.particles = []; view.anims = [];
+  for (const tp of Object.values(view.tok)) plant(tp);
+  // Keep just the contracted arrival. Held moves must wait for the next active frame.
+  if (view.journey) view.journey.settle = true;
+}
+export function animate(dur, update, done, owner) {
   if (view.reduced || dur <= 0) { update(1); done && done(); return; }
-  view.anims.push({ t: 0, dur, update, done });
+  view.anims.push({ t: 0, dur, update, done, owner });
 }
 export function finishAnims() {
-  for (let guard = 0; view.anims.length && guard < 500; guard++) { const a = view.anims; view.anims = []; for (const x of a) { x.update(1); x.done && x.done(); } }
+  view.anims = [];
+  for (const tp of Object.values(view.tok)) plant(tp);
+  view.journey?.finish();
   Object.assign(view.cam, view.camTarget);
 }
-export const isAnimating = () => view.anims.length > 0;
+export const isAnimating = () => !!view.journey || view.anims.length > 0;
 
 // Hop along the baked route (following each edge's curve), or one arcing jump.
-export function moveAlong(p, path, done, { mode = 'walk', onHop, speed = 1 } = {}) { // speed scales each hop's time (an AI at Brisk or Fast hops quicker)
+export function moveAlong(p, path, done, { mode = 'walk', onHop, speed = 1 } = {}) {
   const tp = tokenPos(p);
-  if (view.reduced) { const n = NODES[path[path.length - 1]]; tp.x = n.x; tp.y = n.y; tp.lift = 0; done(); return; }
+  view.anims = view.anims.filter(a => a.owner !== p.id);
+  plant(tp, NODES[path[0]]);
   const steps = mode === 'jump' ? [path[path.length - 1]] : path.slice(1);
-  let i = 0; let prev = path[0];
+  let i = 0, prev = path[0], landed = -1;
+  function contact(index) {
+    if (landed === index) return;
+    landed = index;
+    dust(tp.x, tp.y); ring(tp.x, tp.y);
+    onHop?.(steps[index]);
+  }
+  const journey = view.journey = {
+    finish() {
+      if (view.journey !== journey) return;
+      view.journey = null;
+      plant(tp, NODES[path[path.length - 1]]);
+      if (steps.length) contact(steps.length - 1);
+      done();
+    },
+  };
+  if (view.reduced) return journey.finish();
   const hop = () => {
-    if (i >= steps.length) { done(); return; }
+    if (i >= steps.length) return journey.finish();
     const to = steps[i]; const from = { x: tp.x, y: tp.y };
     const pts = mode === 'jump' ? [[from.x, from.y], [NODES[to].x, NODES[to].y]] : edgePts(prev, to);
     const seg = []; let L = 0; for (let k = 1; k < pts.length; k++) { const d = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); seg.push(d); L += d; }
     const dur = (mode === 'jump' ? 700 : Math.max(170, Math.min(320, L * 4.2))) * speed;
     const height = mode === 'jump' ? 64 : 8 + Math.min(10, L * 0.12);
     const dir = Math.sign(NODES[to].x - from.x) || 1;
-    animate(dur, (k) => {
+    animate(dur, (phase) => {
+      // Load and release only on support. A planted foot owns the contact cue.
+      const k = Math.max(0, Math.min(1, (phase - 0.1) / 0.78));
       const e = easeInOut(k); let s = e * L, j = 0;
       while (j < seg.length - 1 && s > seg[j]) { s -= seg[j]; j++; }
       const f = seg[j] ? Math.min(1, s / seg[j]) : 1;
       tp.x = lerp(pts[j][0], pts[j + 1][0], f); tp.y = lerp(pts[j][1], pts[j + 1][1], f);
-      tp.lift = Math.sin(Math.PI * k) * height;
-      // a little crouch before take-off, a stretch in the air, a squash on landing (negative sq = stretch)
-      tp.sq = k < 0.1 ? (0.1 - k) * 4 : k > 0.88 ? (1 - k) * 2.2 : -Math.sin(Math.PI * k) * 0.45;
-      tp.lean = Math.sin(Math.PI * k) * dir * (mode === 'jump' ? 0.22 : 0.14);
+      const air = k > 0 && k < 1 ? Math.sin(Math.PI * k) : 0;
+      tp.lift = air * height;
+      tp.sq = k === 0 ? 0.4 * Math.sin(Math.PI * phase / 0.1)
+        : k === 1 ? 0.3 * Math.sin(Math.PI * (1 - phase) / 0.12) : -air * 0.45;
+      tp.lean = air * dir * (mode === 'jump' ? 0.22 : 0.14);
+      if (k === 1) contact(i);
     }, () => {
-      tp.lift = 0; tp.sq = 0; tp.lean = 0; const n = NODES[to]; tp.x = n.x; tp.y = n.y;
-      dust(tp.x, tp.y); ring(tp.x, tp.y);
-      onHop && onHop(to); prev = to; i++; hop();
-    });
+      plant(tp, NODES[to]); prev = to; i++; hop();
+    }, p.id);
   };
   hop();
 }
@@ -377,13 +414,13 @@ function dust(x, y) {
   }
 }
 
-// S1-08: a missed answer. The token sinks and leans for a moment (skipped under reduced motion); at the Summit and the Grand Jury
+// S1-08: a missed answer. The token leans on its foot (skipped under reduced motion). At the Summit and the Grand Jury
 // a few puffs of cold steam rise from it as well. view.fx counts them so a test can see them.
 export function slump(p, cold = false) {
   view.fx.slump++; if (cold) view.fx.chill++;
   if (view.reduced) return;
   const tp = tokenPos(p);
-  animate(420, (k) => { const w = Math.sin(Math.PI * k); tp.lift = -3 * w; tp.sq = 1.1 * w; tp.lean = -0.3 * w; }, () => { tp.lift = 0; tp.sq = 0; tp.lean = 0; });
+  animate(420, (k) => { const w = Math.sin(Math.PI * k); tp.sq = 0.8 * w; tp.lean = -0.2 * w; }, () => plant(tp), p.id);
   if (!cold) return;
   for (let i = 0; i < 9; i++) view.particles.push({ x: tp.x + (i - 4) * 2.2, y: tp.y - 8, vx: (i - 4) * 5, vy: -22 - (i % 3) * 8, life: 0, max: 0.8 + (i % 3) * 0.15, c: i % 2 ? 'rgba(176,206,232,0.9)' : 'rgba(214,228,240,0.85)', kind: 'puff', s: 2.6, rot: 0, g: -30 });
 }
@@ -401,10 +438,12 @@ export function burst(x, y, colors, n = 26, kind = 'spark') {
 // S6-11: with reduced motion nothing on the board moves by itself, so an idle screen is not redrawn every other frame. It is redrawn at once when anything
 // animates, is shown or changes (busy, dirty), and otherwise every IDLE_REDRAW_S as a safety net for a change that did not say so (was: every other frame, 30 a second).
 export const IDLE_REDRAW_S = 0.5;
-export function frame(dt, st) {
-  view.time += dt;
-  stepDusk(st, dt);
-  for (const a of view.anims.slice()) {
+export function frame(dt, st, held = false) {
+  if (document.hidden || view.lost) return;
+  if (!held && view.journey?.settle) view.journey.finish();
+  if (!held) view.time += dt;
+  stepDusk(st, held ? 0 : dt);
+  if (!held) for (const a of view.anims.slice()) {
     a.t += dt * 1000;
     const k = Math.min(1, a.t / a.dur); a.update(k);
     if (k >= 1) { view.anims.splice(view.anims.indexOf(a), 1); a.done && a.done(); }
@@ -413,15 +452,14 @@ export function frame(dt, st) {
   const active = trail && st.mode === 'trail' && !view.backdrop ? trail.players[trail.turn] : null;
   view.focus = active ? tokenPos(active) : null;
   if (!view.manual) Object.assign(view.camTarget, camGoal(view.focus));
-  const k = view.reduced ? 1 : Math.min(1, dt * 5);
+  const k = view.reduced ? 1 : held ? 0 : Math.min(1, dt * 5);
   view.cam.x = lerp(view.cam.x, view.camTarget.x, k); view.cam.y = lerp(view.cam.y, view.camTarget.y, k); view.cam.z = lerp(view.cam.z, view.camTarget.z, k);
   if (view.backdrop && !view.reduced) { const f = backdropCenter(); view.cam.x = f.x + Math.sin(view.time * 0.05) * 16; view.cam.y = f.y + Math.cos(view.time * 0.04) * 10; }
   // With only ambient motion (steam, backdrop drift, the active token's bob) a 30 fps redraw is enough;
   // tweens, particles, camera moves and destination pulses draw every frame.
   const t = st && st.trail; const pulsing = t && st.mode === 'trail' && !view.backdrop && ['choose', 'warp'].includes(t.phase);
-  const busy = view.anims.length || view.particles.length || !camSettled() || pulsing || view.dirty || view.bubble || view.tip || view.nudge;
+  const busy = view.anims.length || view.particles.length || !camSettled() || (pulsing && !view.reduced) || view.dirty || view.bubble || view.tip || view.nudge;
   view.odd = !view.odd;
-  if (document.hidden || view.lost) return; // a hidden tab draws nothing (the browser stops its frames too); the state above still steps. A lost canvas waits for its context (recoverCanvas)
   if (view.reduced && !busy) { view.idleFor = (view.idleFor || 0) + dt; if (view.idleFor < IDLE_REDRAW_S) return; }
   view.idleFor = 0;
   if (busy || view.odd || view.reduced) { view.dirty = false; view.draws = (view.draws | 0) + 1; draw(st, dt + (busy ? 0 : view.lastSkip || 0)); view.lastSkip = 0; } else view.lastSkip = dt;
@@ -578,8 +616,9 @@ function drawTokens(ctx, trail, T) {
   for (const it of list) {
     const act = it.p.id === activeId;
     // the active pawn bounces gently in place, with a small squash each time it touches down
-    const ph = view.time * 3, bob = act && !view.reduced && !it.lift ? Math.abs(Math.sin(ph)) * 2.6 : 0;
-    if (act && !view.reduced && !it.lift) it.sq = Math.max(0, 0.35 - Math.abs(Math.sin(ph)) * 2) * 0.9;
+    const idle = act && !view.reduced && !view.anims.some(a => a.owner === it.p.id);
+    const ph = view.time * 3, bob = idle ? Math.abs(Math.sin(ph)) * 2.6 : 0;
+    if (idle && bob < 0.01) it.sq = 0.3;
     const lift = it.lift + bob;
     // contact shadow shrinks as the token rises
     const sh = Math.max(0.45, 1 - lift / 70);
@@ -596,7 +635,10 @@ function drawTokens(ctx, trail, T) {
       ctx.save(); ctx.translate(it.x, it.y - lift); ctx.rotate(it.lean);   // leans into the hop, about its foot
       ctx.drawImage(spr, -TOK.fx * k * sx, -TOK.fy * k * sy, w, h); ctx.restore();
     } else {
-      drawVectorToken(ctx, it.p.shape, it.p.color, it.x, it.y, 8.5, { lift: lift + 6, active: false, T });
+      ctx.save(); ctx.translate(it.x, it.y - lift); ctx.rotate(it.lean);
+      ctx.scale(1 + it.sq * 0.12, 1 - it.sq * 0.14);
+      drawVectorToken(ctx, it.p.shape, it.p.color, 0, 0, 8.5, { lift: 8.5, shadow: false, T });
+      ctx.restore();
     }
   }
 }
