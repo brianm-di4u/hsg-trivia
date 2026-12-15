@@ -131,14 +131,29 @@ export const isAI = (p = cur()) => p.kind === 'ai';
 // The Trail record only counts what a human seat does (a computer traveler earns nothing for the player).
 const record = (p, intent) => (p.kind === 'human' ? G.hooks.record({ kind: 'event', ...intent }) : null);
 
-let beats = []; // the timers `later` has armed with what they will run, so skipBeat can run one early
-function clearTimers() { for (const id of G.timers) clearTimeout(id); G.timers = []; beats = []; }
+// Keep the already chosen action and only its unspent delay across interruptions.
+let beats = [];
+function clearTimers() {
+  for (const b of beats) clearTimeout(b.id);
+  beats = []; G.timers = [];
+}
+function arm(b) {
+  b.at = performance.now() + b.left;
+  const id = b.id = setTimeout(() => {
+    if (G.paused || b.id !== id || !beats.includes(b)) return;
+    G.timers = G.timers.filter(x => x !== id);
+    beats = beats.filter(x => x !== b);
+    b.fn();
+  }, b.left);
+  G.timers.push(id);
+}
 function later(ms, fn) {
-  if (G.paused) return;
-  ms *= globalThis.__TEST_BEAT_STRETCH || 1; // (a test stretches every wait so that only a skip, never the timer, can end it)
-  const b = { at: Date.now() + ms, fn };
-  b.id = setTimeout(() => { G.timers = G.timers.filter((x) => x !== b.id); beats = beats.filter((x) => x !== b); fn(); }, ms);
-  G.timers.push(b.id); beats.push(b);
+  const b = { left: ms * (globalThis.__TEST_BEAT_STRETCH || 1), fn };
+  beats.push(b);
+  if (!G.paused) arm(b);
+}
+export function waits() {
+  return beats.map(b => G.paused ? b.left : Math.max(0, b.at - performance.now()));
 }
 const pace = () => AI_PACE[G.state.settings.aiSpeed] || AI_PACE[DEFAULT_AI_SPEED];
 const aiDelay = (base) => Math.min(pace().cap, Math.round(base * pace().factor));
@@ -611,15 +626,21 @@ export function aiMaybe() {
 }
 
 export function stopAI() { clearTimers(); }
-// One owner for paused: while paused nothing is armed (see later); leaving it re-arms what the current phase needs.
 export function setPaused(on) {
   if (G.paused === on) return;
   G.paused = on;
-  if (on) clearTimers(); else resume();
+  if (on) {
+    const now = performance.now();
+    for (const b of beats) {
+      clearTimeout(b.id); b.id = null;
+      b.left = Math.max(0, b.at - now);
+    }
+    G.timers = [];
+  } else for (const b of beats) arm(b);
 }
-// Back on the board after Help or Settings: stopAI cleared every pending timer, so re-arm the one this phase needs.
+// Only a fresh board may need to select its first action.
 export function resume() {
-  const t = T(); if (!t || G.state.mode !== 'trail' || G.state.scene !== 'game') return;
+  const t = T(); if (beats.length || !t || G.state.mode !== 'trail' || G.state.scene !== 'game') return;
   if (AUTO_END[t.phase]) armAutoEnd(t);
   aiMaybe();
 }

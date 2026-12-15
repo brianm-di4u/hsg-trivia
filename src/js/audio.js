@@ -54,8 +54,12 @@ function ensure() {
     applyGains(true);
     noiseBuf = makeNoise(ac);
     kit = makeAudioKit(ac, master, { seed: (Date.now() & 0xffffff) | 1, music: MUSIC_LEVEL, ambience: AMB_LEVEL });
-    kit.start();
-    ac.onstatechange = () => { if (!held && ac.state !== 'running' && ac.state !== 'closed' && document.visibilityState !== 'hidden') unlockAudio(); };
+    syncHold();
+    ac.onstatechange = () => {
+      if (held) { if (ac.state === 'running') ac.suspend().catch(() => {}); return; }
+      if (ac.state === 'running') syncHold();
+      else if (ac.state !== 'closed' && !document.hidden) unlockAudio();
+    };
     audioStats.ctx = true;
     applyLayers();
   } catch (e) { ac = null; kit = null; }
@@ -75,7 +79,7 @@ function applyGains(now) {
 // ---- music and ambience: what the game asks for, and what the settings allow ----
 let want = { music: null, ambience: null, wind: 0, tension: 0 };
 function applyLayers() {
-  if (!kit) return;
+  if (!kit || kit.held || ac.state !== 'running') return;
   const m = opts.on && opts.music, a = opts.on && opts.ambience;
   kit.music.level(m ? MUSIC_LEVEL : 0); kit.amb.level(a ? AMB_LEVEL : 0);
   if (m && want.music && SCORES[want.music]) kit.music.play(SCORES[want.music], { fade: 1.8 }); else kit.music.stop(0.6);
@@ -97,34 +101,68 @@ export function setAudio({ on, volume, effects, music, ambience, softSteam }) {
   if (music !== undefined) opts.music = music !== false;
   if (ambience !== undefined) opts.ambience = ambience !== false;
   if (softSteam !== undefined) opts.softSteam = softSteam === true;
+  if (!opts.on || !opts.effects) cancelCues();
   applyGains();
-  applyLayers();
+  syncHold();
 }
 
 // Call from a user gesture (browsers keep audio suspended until then). resume() settles later than the gesture's own
 // cue, so sfx() holds one cue (the latest) while a resume is pending and plays it when the context is running.
 let resuming = null, pending = null;
+let pageAway = false, held = typeof document !== 'undefined' && document.visibilityState === 'hidden', paused = false;
+const liveCues = new Set();
+function track(source) {
+  if (source.context !== ac || typeof ac.startRendering === 'function') return;
+  liveCues.add(source);
+  source.onended = () => liveCues.delete(source);
+}
+export function cancelCues() {
+  pending = null;
+  for (const source of liveCues) {
+    try { source.stop(); source.disconnect(); } catch (e) { /* already retired */ }
+  }
+  liveCues.clear();
+}
 export function unlockAudio() {
-  const c = ensure(); if (!c) return Promise.resolve();
-  if (c.state === 'running' || held) return Promise.resolve();
+  if (held) return Promise.resolve();
+  const c = ensure(); if (!c || c.state === 'running') return Promise.resolve();
   if (!resuming) {
-    resuming = c.resume().catch(() => {}).then(() => { resuming = null; const name = pending; pending = null; if (name) sfx(name); applyLayers(); });
+    resuming = c.resume().catch(() => {}).then(() => {
+      resuming = null;
+      const cue = pending; pending = null;
+      if (held) { if (c.state === 'running') return c.suspend().catch(() => {}); return; }
+      syncHold();
+      if (cue && c.state === 'running') sfx(cue.name, cue.options);
+    });
   }
   return resuming;
 }
-
-// A hidden tab must be silent (AI timers keep running there) and a context the system interrupted (iOS call, lock
-// screen) must come back: suspend on hidden or pagehide, resume on return and on the next gesture. The pause card
-// does not suspend the context (its buttons still click) but fades the music and ambience out and schedules nothing.
-let held = false, paused = false;
-function syncHold() { if (!kit) return; if (held || paused) kit.hold(); else kit.release(); }
-function hold() { held = true; pending = null; syncHold(); if (ac && ac.state === 'running') ac.suspend().catch(() => {}); }
-function release() { held = false; syncHold(); if (ac && ac.state !== 'running') unlockAudio(); }
-export function setAudioPaused(on) { if (paused === on) return; paused = on; syncHold(); }
+function syncHold() {
+  if (!kit) return;
+  if (held || paused || !opts.on) return kit.hold();
+  if (ac.state !== 'running') return;
+  kit.release(); applyLayers(); kit.start();
+}
+function visibility() {
+  held = pageAway || document.visibilityState === 'hidden';
+  if (held) {
+    cancelCues(); syncHold();
+    if (ac?.state === 'running') ac.suspend().catch(() => {});
+  } else {
+    syncHold();
+    if (ac && ac.state !== 'running') unlockAudio();
+  }
+}
+export function setAudioPaused(on) {
+  if (paused === on) return;
+  paused = on;
+  if (on) cancelCues();
+  syncHold();
+}
 if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? hold() : release()));
-  window.addEventListener('pagehide', hold);
-  window.addEventListener('pageshow', release);
+  document.addEventListener('visibilitychange', visibility);
+  window.addEventListener('pagehide', () => { pageAway = true; visibility(); });
+  window.addEventListener('pageshow', () => { pageAway = false; visibility(); });
 }
 
 // ---- cues ----
@@ -146,7 +184,7 @@ function tone({ type = 'sine', f = 440, f2 = null, t = 0, a = 0.005, d = 0.15, v
   for (const c of pair ? [pair, -pair] : [0]) {
     const o = ac.createOscillator(); o.type = type; o.detune.value = c; o.frequency.setValueAtTime(f, now);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, now + a + d);
-    o.connect(node); o.start(now); o.stop(now + a + d + 0.05);
+    o.connect(node); track(o); o.start(now); o.stop(now + a + d + 0.05);
   }
 }
 
@@ -157,7 +195,7 @@ function noise({ t = 0, d = 0.3, v = 0.25, type = 'bandpass', f = 1200, f2 = nul
   if (f2) fl.frequency.exponentialRampToValueAtTime(f2, now + d);
   const g = ac.createGain(); g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(v, now + d * 0.2); g.gain.exponentialRampToValueAtTime(0.0001, now + d);
   s.connect(fl); fl.connect(g); g.connect(panned(pan, sfxIn)); const at = rand(0, NOISE_SECONDS - 1); audioStats.noiseStarts.push(at); if (audioStats.noiseStarts.length > 40) audioStats.noiseStarts.shift();
-  s.start(now, at); s.stop(now + d + 0.05);
+  track(s); s.start(now, at); s.stop(now + d + 0.05);
 }
 
 // o: { i: step along a walk, pan: screen position -1..1, streak: right answers in a row, tier: 0 easy, 1 medium, 2 hard, n: the roll or the run,
@@ -249,9 +287,10 @@ const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, stamp: 5 };
 // It is judged on the page's own clock, not the audio clock, which stands still while the context is slow to start.
 const MIN_GAP = { hop: 40 }, DEFAULT_GAP = 80, lastAt = {};
 export function sfx(name, o = {}) {
-  if (!opts.on || !opts.effects || !PRESETS[name]) return;
+  if (held || !opts.on || !opts.effects || !PRESETS[name]) return;
+  if (paused && !['click', 'page', 'coin', 'steam'].includes(name)) return;
   const c = ensure(); if (!c) return;
-  if (c.state !== 'running') { if (resuming) pending = name; return; }
+  if (c.state !== 'running') { if (resuming) pending = { name, options: { ...o } }; return; }
   const at = performance.now();
   if (at - (lastAt[name] === undefined ? -1 : lastAt[name]) < (MIN_GAP[name] || DEFAULT_GAP)) return;
   lastAt[name] = at;
@@ -263,6 +302,7 @@ export const SOUND_NAMES = Object.keys(PRESETS);
 // ---- test hooks: what pieces exist, and a render of one on its own ----
 export const audioList = () => ({ music: Object.keys(SCORES), ambience: Object.keys(SCENES), cues: SOUND_NAMES });
 export const audioInfo = () => ({
+  scheduling: !!kit?.running, retiring: kit?.retiring || 0, pending: pending?.name || null,
   held: held || paused, music: kit && kit.music.score ? Object.keys(SCORES).find((k) => SCORES[k] === kit.music.score) : null,
   ambience: kit && kit.amb.scene ? Object.keys(SCENES).find((k) => SCENES[k] === kit.amb.scene) : null,
   gains: { master: master ? master.gain.value : null, sfx: sfxIn ? sfxIn.gain.value : null },
@@ -283,7 +323,7 @@ export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAUL
     if (SCORES[name]) { k.music.play(SCORES[name], { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); return () => k.music.info(); }
     if (SCENES[name]) { k.amb.play(SCENES[name], { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); return () => ({ scene: name }); }
     if (name === 'mix') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); cue('win', 5, { tier: 2 }); return () => k.music.info(); }
-    if (name === 'busy') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); for (const n of ['stamp', 'correct']) cue(n, 5, { streak: 3, i: 2 }); cue('coin', 5.3); return () => k.music.info(); }
+    if (name === 'busy' || name === 'final-lap') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); for (const n of ['stamp', 'correct']) cue(n, 5, { streak: 3, i: 2 }); if (name === 'final-lap') cue('bell', 5); cue('coin', 5.34); return () => k.music.info(); }
     if (name.startsWith('cue:') && PRESETS[name.slice(4)]) { cue(name.slice(4), 0, o); return () => ({ cue: name.slice(4) }); }
     throw new Error('unknown audio piece: ' + name);
   };

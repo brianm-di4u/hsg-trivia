@@ -258,7 +258,11 @@ export function makeAudioKit(ctx, out, opt = {}) {
         }
       }
     }
-    for (let i = dead.length - 1; i >= 0; i--) if (dead[i].at < now) { for (const n of dead[i].nodes) { try { if (n.stop) n.stop(); } catch (e) { /* already stopped */ } try { n.disconnect(); } catch (e) { /* already gone */ } } dead.splice(i, 1); }
+    drain(false);
+  }
+  function drain(all) {
+    const now = ctx.currentTime;
+    for (let i = dead.length - 1; i >= 0; i--) if (all || dead[i].at < now) { for (const n of dead[i].nodes) { try { if (n.stop) n.stop(); } catch (e) { /* already stopped */ } try { n.disconnect(); } catch (e) { /* already gone */ } } dead.splice(i, 1); }
   }
 
   return {
@@ -266,11 +270,29 @@ export function makeAudioKit(ctx, out, opt = {}) {
     // Cue variation for the game's own tone() and noise(): multiply the frequency by f and the gain by g, start
     // a noise buffer at offset o (seconds), so no two repeats of a cue are sample-identical.
     jit(cents = 25, db = 1.5) { return { f: 2 ** (rr(-cents, cents) / 1200), g: 10 ** (rr(-db, 0) / 20), o: rr(0, 1.5) }; },
-    start() { if (!timer) timer = setInterval(() => { if (ctx.state === 'running') scheduleUntil(ctx.currentTime + 0.25); }, 25); },
+    start() { if (!held && !timer) timer = setInterval(() => { if (ctx.state === 'running') scheduleUntil(ctx.currentTime + 0.25); }, 25); },
     stop() { if (timer) clearInterval(timer); timer = 0; },
-    // Pause card or hidden tab: fade both buses out and schedule nothing until release().
-    hold(tc = 0.08) { held = true; const t = ctx.currentTime; musicBus.gain.cancelScheduledValues(t); musicBus.gain.setTargetAtTime(0, t, tc); ambBus.gain.setTargetAtTime(0, t, tc); },
-    release(tc = 0.3) { held = false; const t = ctx.currentTime; musicBus.gain.setTargetAtTime(mLevel, t, tc); ambBus.gain.setTargetAtTime(aLevel, t, tc); },
+    // A suspended audio clock cannot complete a fade. Disconnect every obsolete
+    // bus, including infinite beds and LFOs, before parking the scheduler.
+    hold() {
+      if (held) return;
+      held = true;
+      music.stop(0); amb.stop(0); drain(true);
+      this.stop();
+      for (const bus of [musicBus, ambBus]) {
+        bus.gain.cancelScheduledValues(ctx.currentTime);
+        bus.gain.setValueAtTime(0, ctx.currentTime);
+      }
+    },
+    release(tc = 0.3) {
+      if (!held) return;
+      held = false;
+      const t = ctx.currentTime;
+      musicBus.gain.setTargetAtTime(mLevel, t, tc);
+      ambBus.gain.setTargetAtTime(aLevel, t, tc);
+    },
+    get running() { return !!timer; },
+    get retiring() { return dead.length; },
     get held() { return held; },
   };
 }

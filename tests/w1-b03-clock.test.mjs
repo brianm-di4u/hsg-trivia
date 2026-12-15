@@ -66,6 +66,7 @@ export const tests = ['quick', 'era'].map(kind => ({
           await t.game('act', 'ui', 'goto', 'help');
           await step(t, 500);
           await t.game('act', 'ui', 'back');
+          await step(t, 0); // release frame, before charging active time
           const after = await sample(t);
           t.equal(after.timeLeft, before.timeLeft, 'advice, menu and Help preserve allowance');
           t.equal(after.removed.length, 2, 'advice applied');

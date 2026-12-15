@@ -8,7 +8,7 @@ import * as Quiz from './quiz.js';
 import * as R from './render.js';
 import * as UI from './ui.js';
 import { ui } from './ui.js';
-import { sfx, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, audioList, audioRender, audioInfo } from './audio.js';
+import { sfx, cancelCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, audioList, audioRender, audioInfo } from './audio.js';
 import { ART } from './assets.js';
 import { createSaveStore, validTrail, validOpenQuestion, SEEN_MAX } from './save.js';
 
@@ -124,7 +124,13 @@ function changeSettings(changes) {
 
 // ---------- scenes ----------
 function scene(name) {
-  if (name !== 'game') Game.stopAI();
+  const detour = name === 'settings' || name === 'help';
+  if (name !== 'game' && !detour) {
+    Game.stopAI();
+    if (name !== 'win' && name !== 'results') cancelCues();
+    if (R.view.journey || R.view.anims.length) R.resetTokens();
+  }
+  if (!detour && name !== 'game' && name !== 'quiz') hostHeld = false;
   const backdrop = name !== 'game';
   R.view.backdrop = backdrop;
   if (backdrop) { R.view.mode = 'fit'; const tw = R.towerTop(); R.view.backdropFocus = name === 'win' ? { x: tw.x - 40, y: tw.y + 20, at: 0.72 } : null; }
@@ -139,6 +145,9 @@ let prevScene = 'title';
 function goto(name) { if (['help', 'settings'].includes(name)) prevScene = G.state.scene === 'help' || G.state.scene === 'settings' ? prevScene : G.state.scene; scene(name); }
 
 // ---------- game hooks used by the rules engine ----------
+G.hooks.syncPause = syncPause;
+// The same-origin scores adapter owns this hold, after validating the parent.
+G.hooks.hostHold = on => { hostHeld = !!on; syncPause(); };
 G.hooks.update = () => UI.update();
 G.hooks.announce = (m) => UI.announce(m);
 G.hooks.save = saveTrail;
@@ -194,13 +203,14 @@ function startTrail(opts = {}) {
   const reserved = G.save.reserveTrail();
   if (!reserved.ok && reserved.reason === 'trail-conflict') return;
   ui.saveConflict = false;
+  cancelCues();
   R.resetTokens();
   Game.newTrail(opts);
   scene('game');
   UI.departure(G.state.trail);
 }
 function askConfirm(c) { ui.confirm = c; UI.update(); }
-function startQuiz(kind, opts) { Quiz.newQuiz(kind, opts); scene('quiz'); }
+function startQuiz(kind, opts) { cancelCues(); Quiz.newQuiz(kind, opts); scene('quiz'); }
 
 const ACTIONS = {
   goto: (a) => goto(a),
@@ -269,11 +279,11 @@ const ACTIONS = {
   wager: (a) => Game.setWager(+a),
   'order-pick': (a) => Game.orderPick(+a),
   warp: (a) => Game.warp(+a),
-  'trolley-open': () => { if (Game.canTrolley()) { ui.modal = 'trolley'; sfx('page'); UI.update(); } },
-  trolley: (a) => { ui.modal = null; Game.trolley(+a); },
-  passport: () => { ui.modal = 'passport'; sfx('page'); UI.update(); },
+  'trolley-open': () => { if (Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
+  trolley: (a) => { ui.modal = null; syncPause(); Game.trolley(+a); },
+  passport: () => { ui.modal = 'passport'; UI.update(); sfx('page'); },
   'close-modal': () => { if (ui.modal === 'trolley') sfx('page'); ui.modal = null; ui.menuOpen = false; UI.update(); },
-  menu: () => { ui.menuOpen = true; UI.update(); },
+  menu: () => { ui.menuOpen = true; UI.update(); sfx('page'); },
   zoom: () => { R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); },
   wear: (a) => {
     const [kind, id] = a.split(':'); const r = G.save.commitProgress({ kind: 'profile', title: kind === 'title' ? id || null : G.save.data.profile.title, cover: kind === 'cover' ? id || null : G.save.data.profile.cover });
@@ -390,8 +400,9 @@ function wireInput() {
   document.addEventListener('keydown', onKey);
   window.addEventListener('error', () => UI.showCrash());
   window.addEventListener('unhandledrejection', () => UI.showCrash());
-  window.addEventListener('pagehide', saveOnLeave);
-  document.addEventListener('visibilitychange', () => { syncPause(); if (document.visibilityState === 'hidden') saveOnLeave(); });
+  window.addEventListener('pagehide', () => { pageAway = true; visibility(); });
+  window.addEventListener('pageshow', () => { pageAway = false; visibility(); });
+  document.addEventListener('visibilitychange', visibility);
 }
 
 let cancelBoardPress = () => {};
@@ -404,6 +415,7 @@ let lastActKey = -1e9;
 const keyGuardMs = () => (typeof window.__TEST_KEY_GUARD_MS === 'number' ? window.__TEST_KEY_GUARD_MS : KEY_GUARD_MS); // (a test widens the moment so that a slow machine cannot separate two presses)
 const keyGuardLeft = () => Math.max(0, Math.round(keyGuardMs() - (performance.now() - lastActKey)));
 function onKey(e) {
+  if (hostHeld || hidden()) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   unlockAudio();
   if (/^(Arrow|Enter$|[a-zA-Z0-9 ]$)/.test(e.key)) ui.input = 'keys';
@@ -566,11 +578,31 @@ function trapFocus(e) {
 }
 
 // ---------- loop ----------
-// The AI and the auto-advancing phases hold while the tab is hidden or anything is open over the board (the pause menu, the Passport,
-// the trolley sheet, the save-conflict notice), and pick up again after.
+let pageAway = false, checkpointed = false, hostHeld = false, frameId = null;
+const hidden = () => pageAway || document.visibilityState === 'hidden';
+function requestFrame() {
+  if (!hidden() && frameId === null) frameId = requestAnimationFrame(loop);
+}
+function visibility() {
+  syncPause();
+  if (hidden()) {
+    if (frameId !== null) cancelAnimationFrame(frameId);
+    frameId = null;
+    if (!checkpointed) { checkpointed = true; if (!ui.crash) saveOnLeave(); }
+  } else {
+    checkpointed = false;
+    requestFrame();
+  }
+}
+// Overlay entry and frame polling share this boundary. A release cannot charge time
+// spent behind an earlier layer, or choose an AI response a second time.
 function syncPause() {
-  Game.setPaused(document.visibilityState === 'hidden' || (G.state.scene === 'game' && (ui.menuOpen || !!ui.modal || ui.saveConflict)));
-  setAudioPaused(G.state.scene === 'game' && ui.menuOpen);
+  const detour = ['help', 'settings'].includes(G.state.scene) && ['game', 'quiz'].includes(prevScene);
+  const blocked = !!(detour || ui.menuOpen || ui.modal || ui.confirm || ui.saveConflict || ui.crash || hostHeld);
+  const on = hidden() || blocked;
+  if (G.paused !== on) lastT = null;
+  Game.setPaused(on);
+  setAudioPaused(blocked);
 }
 
 // Which music and which place the sound should be in: the title's rag in menus, the board's swing in play, the ticking piece
@@ -591,18 +623,28 @@ function syncSoundscape() {
   const key = [music, ambience, wind.toFixed(2), tension].join('|');
   if (key !== soundKey) { soundKey = key; setSoundscape({ music, ambience, wind, tension }); }
 }
-let lastT = 0, fpsFrames = 0;
+let lastT = null, fpsFrames = 0;
 let clockCard = null, tickSec = -1, warned = new Set();
 // One bad frame must not end the loop for good: the next frame is always scheduled, and the player gets a way out.
 function loop(ts) {
-  try { frameStep(ts); } catch (e) { UI.showCrash(); } finally { requestAnimationFrame(loop); }
+  frameId = null;
+  if (hidden()) return;
+  try { frameStep(ts); } catch (e) { UI.showCrash(); } finally { requestFrame(); }
 }
 function frameStep(ts) {
   // Animation steps are capped at 50 ms so a stall never teleports tokens; the answer timer runs on wall-clock
   // time (capped at 0.5 s for a backgrounded tab), so a 10 s timer is 10 s even on a slow device.
-  const raw = lastT ? (ts - lastT) / 1000 : 0.016; const dt = Math.min(0.05, raw); const tdt = Math.min(0.5, raw); lastT = ts; fpsFrames++;
-  pollPad(); syncPause(); syncSoundscape(); UI.coachTick();
-  noteOverlay();
+  if (!hostHeld) pollPad();
+  syncPause(); noteOverlay();
+  const raw = lastT === null || G.paused ? 0 : Math.max(0, (ts - lastT) / 1000);
+  const dt = Math.min(0.05, raw), tdt = Math.min(0.5, raw);
+  lastT = G.paused ? null : ts;
+  fpsFrames++;
+  if (G.paused) {
+    if (R.view.dirty && !ui.crash) R.frame(0, G.state, true);
+    return;
+  }
+  syncSoundscape(); UI.coachTick();
   const st = G.state;
   // question timer (humans only in the Trail Game)
   const q = st.question;
@@ -625,7 +667,7 @@ function frameStep(ts) {
 function timerRunning() {
   const st = G.state, q = st.question;
   const human = st.mode !== 'trail' || (st.trail && Game.cur().kind === 'human');
-  return !!(q && q.chosen === null && q.timeMax > 0 && human && !ui.modal && !ui.menuOpen && !ui.confirm && !ui.saveConflict && !ui.crash && (st.scene === 'quiz' || (st.scene === 'game' && st.trail.phase === 'question')));
+  return !!(!G.paused && q && q.chosen === null && q.timeMax > 0 && human && !ui.modal && !ui.menuOpen && !ui.confirm && !ui.saveConflict && !ui.crash && (st.scene === 'quiz' || (st.scene === 'game' && st.trail.phase === 'question')));
 }
 
 // ---------- Android Back guard ----------
@@ -706,6 +748,7 @@ function publicState() {
     coach: { step: ui.coachStep, tip: ui.coachSaid, input: ui.input },
     say: G.say,
     ui: {
+      held: G.paused, waits: Game.waits(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, cam: R.view.cam },
       ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
@@ -771,6 +814,7 @@ window.__game = {
       case 'finishAnim': R.finishAnims(); return true;
       case 'ui': act(args[0], args[1]); return true;
       case 'stopAI': Game.stopAI(); return true;
+      case 'hostHold': G.hooks.hostHold(args[0]); return true;
       case 'adj': return ADJ[args[0]].slice();
       case 'aiSample': return Game.aiAccuracySample(args[0], args[1], args[2]);
       // board geometry for tests: node positions and radii (board units), and a node's position on screen (CSS px)
@@ -810,6 +854,6 @@ function boot() {
   }
   wireInput();
   scene('title');
-  requestAnimationFrame(loop);
+  requestFrame();
 }
 boot();

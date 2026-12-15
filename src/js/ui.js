@@ -112,6 +112,7 @@ export function showScene(name) {
 }
 
 export function update() {
+  G.hooks.syncPause?.();
   const st = G.state; const sc = st.scene;
   if (G.view && sc === 'game') G.view.dirty = true;
   if (sc === 'title') write($('#scene-title'), titleHTML(), 'title');
@@ -487,7 +488,7 @@ function trolleyHTML() {
 // Drawn straight into the dialog layer: update() may be the very thing that is failing.
 export function showCrash() {
   if (ui.crash) return;
-  ui.crash = true;
+  ui.crash = true; G.hooks.syncPause?.();
   const modal = $('#modal');
   modal.innerHTML = `<div class="sheet enter" role="dialog" aria-modal="true" aria-labelledby="mtitle">${crashHTML()}</div>`;
   modal.hidden = false; document.body.classList.add('modal-open');
