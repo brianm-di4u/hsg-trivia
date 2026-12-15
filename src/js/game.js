@@ -274,7 +274,7 @@ function ask(category, purpose, extra = {}) {
   const t = T(); const p = cur();
   const forceDiff = purpose === 'summit' || (purpose === 'expressLandmark' && ECON.EXPRESS_HARD) ? 'hard' : undefined;
   const landmark = ['landmark', 'warpLandmark', 'expressLandmark'].includes(purpose) ? DISTRICTS.find((x) => x.cat === category) : null;
-  const q = pickQuestion(G.rng, G.state.asked, { category, skill: questionSkill(p), difficulty: forceDiff, place: landmark && landmark.key });
+  const q = pickQuestion(G.rng, G.state.asked, { category, skill: questionSkill(p), difficulty: forceDiff, strict: purpose === 'summit', place: landmark && landmark.key });
   G.hooks.seen();
   G.state.question = makeQuestion(q, G.rng, purpose);
   Object.assign(G.state.question, { hadStamp: p.stamps.includes(category) }, extra);
@@ -375,7 +375,11 @@ export function answer(choice) {
       break;
     case 'summit':
       if (q.correct) { t.winner = p.id; out.push('You conquered the Mountain Tower!'); }
-      else { p.tickets = Math.max(0, p.tickets - 1); out.push('Back down to the Grand Promenade trailhead (−1 ticket)'); }
+      else {
+        const lost = Math.min(1, p.tickets);
+        p.tickets -= lost;
+        out.push(`${lost ? '−1 ticket' : 'No ticket lost'} · Back to Grand Promenade (6)`);
+      }
       break;
     default:
   }

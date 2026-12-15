@@ -82,9 +82,10 @@ export function updateSkill(s, diff, correct) {
 }
 
 // Pick a question. `asked` is the session's used-id array (mutated). Filters: category, eras[],
-// difficulty (forced) or skill (adaptive). Never repeats until the filtered pool is exhausted.
-export function pickQuestion(rng, asked, { category, eras, difficulty, skill = 0.35, pool, place } = {}) {
-  const base = pool || BANK.filter((q) => (!category || q.category === category) && (!eras || eras.includes(q.era)));
+// Difficulty is a preference unless strict. At the Summit only the chosen hard deck can recycle.
+export function pickQuestion(rng, asked, { category, eras, difficulty, strict = false, skill = 0.35, pool, place } = {}) {
+  const eligible = pool || BANK.filter((q) => (!category || q.category === category) && (!eras || eras.includes(q.era)));
+  const base = strict ? eligible.filter((q) => q.difficulty === difficulty) : eligible;
   if (!base.length) return null;
   const used = new Set(asked);
   let fresh = base.filter((q) => !used.has(q.id));

@@ -2,7 +2,7 @@
 // Rendering is "compute HTML → write only if changed" per region, preserving focus by data-key.
 import { esc, hash32 } from './util.js';
 import { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } from './data.js';
-import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TOWER } from './board.js';
+import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TOWER, hops } from './board.js';
 import { drawIcon, drawStamp, tokenPath, THEMES, TOKEN_NAMES } from './art.js';
 import * as Game from './game.js';
 import { G, ECON } from './game.js';
@@ -91,7 +91,7 @@ function write(el, html, key) {
   const ae = document.activeElement; const fk = ae && el.contains(ae) ? ae.dataset.key : null;
   el.innerHTML = html; last[key] = html;
   paintCanvases(el);
-  const again = fk && el.querySelector(`[data-key="${CSS.escape(fk)}"]`);
+  const again = fk && (fk.startsWith('dest') ? el.querySelector('.dest.sel:enabled') : el.querySelector(`[data-key="${CSS.escape(fk)}"]:not(:disabled)`));
   if (again) again.focus({ preventScroll: true });
   return true;
 }
@@ -120,29 +120,54 @@ export function update() {
   if (sc === 'win') write($('#scene-win'), winHTML(), 'win');
   if (sc === 'record') { const ceremony = ui.journalCeremony; write($('#scene-record'), recordHTML(), 'record'); if (ceremony) { ui.journalCeremony = false; G.hooks.journalDone(); } }
   if (sc === 'quiz') write($('#scene-quiz'), quizHTML(), 'quiz');
-  if (sc === 'game') write($('#panel'), panelHTML(), 'panel');
+  const panelChanged = sc === 'game' && write($('#panel'), panelHTML(), 'panel');
   const m = ui.crash ? crashHTML() : ui.saveConflict ? saveConflictHTML() : ui.confirm ? confirmHTML() : sc === 'game' ? modalHTML() : '';
   const modal = $('#modal');
   const was = !modal.hidden;
   if (m) {
     let sheet = modal.firstElementChild;
     if (!sheet) { modal.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mtitle"></div>'; sheet = modal.firstElementChild; last.modal = ''; }
-    if (!was) { modal.hidden = false; sheet.classList.remove('enter'); void sheet.offsetWidth; sheet.classList.add('enter'); ui.modalAt = performance.now(); }
-    if (write(sheet, m, 'modal') && !modal.contains(document.activeElement)) focusFirst(modal);
+    if (!was) {
+      ui.caller = (ui.modal || ui.menuOpen) && $('#panel').contains(document.activeElement) ? document.activeElement.dataset.key : null;
+      modal.hidden = false; sheet.classList.remove('enter'); void sheet.offsetWidth; sheet.classList.add('enter'); ui.modalAt = performance.now();
+    }
+    const changed = write(sheet, m, 'modal');
     // A question dialog is named by its category; the question itself is its description, so it is read on entering.
     if (sheet.querySelector('#qtext')) sheet.setAttribute('aria-describedby', 'qtext'); else if (sheet.querySelector('#jury-line')) sheet.setAttribute('aria-describedby', 'jury-rule jury-line'); else sheet.removeAttribute('aria-describedby');
     // S4-13: a question takes the panel's place, so the board and the token stay in view while it is open.
     modal.classList.toggle('dock', sc === 'game' && !!sheet.querySelector('.qcard'));
-  } else if (was) { modal.classList.remove('dock'); modal.hidden = true; last.modal = ''; modal.innerHTML = ''; focusFirst(sc === 'game' ? $('#panel') : $('#scene-' + sc)); }
+    if (changed) {
+      if (sheet.querySelector('.fb')) sheet.scrollTop = 0;
+      if (!modal.contains(document.activeElement)) focusFirst(modal);
+      if (st.question?.removed.length && document.activeElement.matches('.ans:enabled')) revealControl(document.activeElement);
+    }
+  } else if (was) {
+    modal.classList.remove('dock'); modal.hidden = true; last.modal = ''; modal.innerHTML = '';
+    const caller = sc === 'game' && ui.caller && $('#panel').querySelector(`[data-key="${CSS.escape(ui.caller)}"]:enabled`);
+    ui.caller = null;
+    if (caller) revealControl(caller);
+    else focusFirst(sc === 'game' ? $('#panel') : $('#scene-' + sc));
+  } else if (panelChanged && document.activeElement === document.body && Game.cur().kind === 'human') {
+    // The temporary movement status disappears on arrival. A tool the player
+    // deliberately focused survives write() and keeps its native activation.
+    const next = $('#panel .action [data-autofocus], #panel .dest.sel:enabled');
+    if (next) revealControl(next);
+  }
   document.body.classList.toggle('modal-open', !!m);
   if (ui.focusNext === 'scene') { ui.focusNext = null; const root = sc === 'game' ? (m ? modal : $('#panel')) : $('#scene-' + sc); focusFirst(root); }
   updateTopbar();
 }
 
+export function revealControl(el) {
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
 function focusFirst(root) {
   if (!root) return;
-  const el = root.querySelector('[data-autofocus]') || root.querySelector('button:not([disabled]), input, select');
-  if (el) el.focus({ preventScroll: true });
+  const el = root.querySelector('[data-autofocus]:not(:disabled)') || root.querySelector('button:enabled, input:enabled, select:enabled');
+  if (el && (root.id === 'panel' || el.matches('.chip'))) revealControl(el);
+  else if (el) el.focus({ preventScroll: true });
 }
 
 function updateTopbar() {
@@ -284,7 +309,7 @@ function panelHTML() {
         ${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${nearestLine(p)}`;
       break;
     }
-    case 'moving': action = `<p class="status">${who} is on the move…</p>`; break;
+    case 'moving': action = `<p class="status" tabindex="-1" data-key="moving" data-autofocus>${who} is on the move…</p>`; break;
     case 'skipped': action = `<p class="status">${who} sits out this turn.</p>${ai ? '' : btn('proceed', 'Continue', { cls: 'primary', hint: 'Enter', auto: true })}`; break;
     case 'stuck': action = `<p class="status">No space is exactly ${t.roll} away — ${who} waits in the steam.</p>${ai ? '' : btn('proceed', 'Continue', { cls: 'primary', hint: 'Enter', auto: true })}`; break;
     case 'landed': action = `<p class="status">${who} stops at ${esc(NODES[p.node].name)}.</p>`; break;
@@ -328,12 +353,12 @@ export function questionCardHTML(q, { purposeLine = '', allowLifeline = false, t
     if (gone) cls += ' gone';
     const mark = answered && i === q.correctIndex ? '<span class="mark" aria-label="correct answer">✔</span>' : answered && i === q.chosen ? '<span class="mark" aria-label="your answer">✘</span>' : '';
     if (answered && i === q.correctIndex && q.correct) cls += ' burst';
-    return `<button class="${cls}" data-act="answer" data-arg="${i}" data-key="ans${i}"${answered || gone || !canAnswer ? ' disabled' : ''}${!answered && i === 0 && canAnswer ? ' data-autofocus' : ''}><span class="key" aria-hidden="true">${'ABCD'[i]}</span><span class="atext">${esc(txt)}</span>${mark}</button>`;
+    return `<button class="${cls}" data-act="answer" data-arg="${i}" data-key="ans${i}"${answered || gone || !canAnswer ? ' disabled' : ''}${!answered && !gone && canAnswer && i === q.choices.findIndex((_, j) => !q.removed.includes(j)) ? ' data-autofocus' : ''}><span class="key" aria-hidden="true">${'ABCD'[i]}</span><span class="atext">${esc(txt)}</span>${mark}</button>`;
   }).join('');
   const dist = DIST_OF[q.category];
   const art = cardArt(q); const banner = art && art.src;
   const fresh = !answered;
-  if (fresh && ui.revealQ !== q.id) { ui.revealQ = q.id; ui.revealAt = performance.now(); }
+  if (fresh && ui.revealQ !== q) { ui.revealQ = q; ui.revealAt = performance.now(); }
   if (answered && ui.answeredQ !== q.id) { ui.answeredQ = q.id; ui.answerAt = performance.now(); }
   const slam = answered && dist && (q.outcome || []).some((o) => o.startsWith('Stamp earned')) ? `<div class="slam" aria-hidden="true">${stampImg(dist, true, 104)}</div>` : '';
   const gain = answered && q.correct ? (q.outcome || []).find((o) => /^\+\d|^Won \d/.test(o)) : null;
@@ -343,7 +368,9 @@ export function questionCardHTML(q, { purposeLine = '', allowLifeline = false, t
       ${!q.correct ? `<p class="ansline">Answer: <strong>${esc(q.choices[q.correctIndex])}</strong></p>` : ''}
       <p class="expl">${esc(q.explanation)}</p>
       <p class="src">Source: ${esc(q.source)}</p></div>` : '';
+  const descent = answered && !q.correct && q.purpose === 'summit';
   return `<div class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">
+    ${descent ? fb : ''}
     ${banner ? `<div class="qbanner" data-era="${ERA[q.era] ? q.era : 'any'}"><img class="qart" src="${banner}" alt="" aria-hidden="true">${eraTag(q.era) ? `<span class="qera">${esc(eraTag(q.era))}</span>` : ''}<span class="qcap">Illustration · ${esc(art.name)}</span></div>` : ''}
     <div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="mtitle">${esc(q.category)}</div><div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${esc(eraName(q.era))}</div></div>${badge}</div>
     ${purposeLine ? `<p class="purpose">${purposeLine}</p>` : ''}
@@ -351,7 +378,7 @@ export function questionCardHTML(q, { purposeLine = '', allowLifeline = false, t
     <h2 class="qtext" id="qtext">${esc(q.text)}</h2>
     <div class="answers">${answers}</div>
     ${!answered && allowLifeline ? `<div class="qtools">${btn('lifeline', `${q.purpose === 'summit' ? 'Summit hint' : 'Ask the bellhop · 50/50'} · ${plural(Game.lifelineCost(q), 'ticket')}`, { cls: 'ghost small', hint: 'F', dis: tickets < Game.lifelineCost(q) || q.removed.length > 0 })}</div>` : ''}
-    ${fb}
+    ${descent ? '' : fb}
   </div>`;
 }
 
@@ -423,7 +450,7 @@ function modalHTML() {
     case 'summit': {
       const c = CAT[pd.cat];
       const tw = artSrc('land-tower');
-      return `<div class="mcard center summit">${tw ? `<div class="mbanner"><img src="${tw}" alt="" aria-hidden="true"></div>` : ''}<div class="mhead">${ico('tower', '#8C877C', '#FFFFFF', 44)}<h2 id="mtitle">The Summit question</h2></div><p>You climbed to the 216-ft Mountain Tower. The weather vane swings to…</p><p class="vane">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">A hard question. Get it right to win; miss and you head back to the trailhead.</p>${!ai && Game.canRedraw() ? btn('summit-redraw', 'Spin the vane again · once', { cls: 'ghost small', hint: 'S' }) : ''}<div class="mfoot">${cont('Take the question')}</div></div>`;
+      return `<div class="mcard center summit">${tw ? `<div class="mbanner"><img src="${tw}" alt="" aria-hidden="true"></div>` : ''}<div class="mhead">${ico('tower', '#8C877C', '#FFFFFF', 44)}<h2 id="mtitle">The Summit question</h2></div><p>You climbed to the 216-ft Mountain Tower. The weather vane swings to…</p><p class="vane">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">Win with a hard question in this category. Miss and you return to the Grand Promenade trailhead (6), losing up to one ticket. You keep your stamps.</p>${!ai && Game.canRedraw() ? btn('summit-redraw', 'Spin the vane again · once', { cls: 'ghost small', hint: 'S' }) : ''}<div class="mfoot">${cont('Take the question')}</div></div>`;
     }
     default: return '';
   }
@@ -681,7 +708,11 @@ const COACH = [
 ];
 // Test hook: the words of every tip for an input kind ('touch', 'mouse' or 'keys').
 export const coachTexts = (input = ui.input, target = 6) => { const was = ui.input; ui.input = input; try { return COACH.map((c) => c.text({ target })); } finally { ui.input = was; } };
-export const objective = (t) => `Collect ${t.target} stamps, then climb to the Mountain Tower.`;
+export const objective = (t) => {
+  const p = t.players[t.turn];
+  if (p.node === TRAILHEAD && p.stamps.length >= t.target) return `Grand Promenade · ${hops(TRAILHEAD, TOWER)} movement points to the Mountain Tower.`;
+  return `Collect ${t.target} stamps, then climb to the Mountain Tower.`;
+};
 // Moves the tips along with the game and returns the one to show now (or null). A tip that was shown is over once its moment has passed;
 // one that never came is passed over if the next one's moment is here.
 function coachNow() {

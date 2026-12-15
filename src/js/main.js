@@ -301,6 +301,20 @@ function act(name, arg) { const f = ACTIONS[name]; if (f) f(arg); }
 // ---------- input ----------
 function wireInput() {
   document.addEventListener('pointerdown', (e) => { ui.input = e.pointerType === 'touch' ? 'touch' : 'mouse'; }, true);
+  document.addEventListener('focusin', (e) => {
+    // Tab and clicks also preview a stop. Leave the focused DOM node in place
+    // until native activation completes (including pointerup on touch).
+    if (!e.target.matches('.dest:enabled')) return;
+    const t = G.state.trail;
+    const rows = [...document.querySelectorAll('#panel .dest')];
+    const index = rows.indexOf(e.target);
+    if (index < 0 || t.phase !== 'choose' || index === t.sel) return;
+    t.sel = index;
+    rows.forEach((row, i) => {
+      row.classList.toggle('sel', i === index);
+      row.setAttribute('aria-current', String(i === index));
+    });
+  });
   document.addEventListener('click', (e) => {
     unlockAudio();
     const b = e.target.closest('[data-act]');
@@ -396,8 +410,10 @@ function onKey(e) {
   }
   // S1-04: the first answer of a question that has just appeared is focused, and so is the first place of a list: an Enter or Space meant
   // for the card before it must not answer or choose. They are ignored for the same moment after a question or a list is shown.
-  if ((k === 'Enter' || k === ' ') && G.state.scene === 'game' && G.state.trail && !ui.modal && !ui.menuOpen) {
-    const ph = G.state.trail.phase, shown = ph === 'question' ? ui.revealAt : ph === 'choose' ? ui.listAt : -1e9;
+  if ((k === 'Enter' || k === ' ') && !ui.modal && !ui.menuOpen && !ui.confirm) {
+    const ph = G.state.scene === 'game' ? G.state.trail?.phase : null;
+    const solo = G.state.scene === 'quiz' && G.state.question?.chosen === null && ae?.matches('[data-act=answer]');
+    const shown = solo || ph === 'question' ? ui.revealAt : ph === 'choose' ? ui.listAt : -1e9;
     if (performance.now() - shown < keyGuardMs()) return e.preventDefault();
   }
   if (k.startsWith('Arrow') && G.state.scene === 'game') ui.listAt = -1e9; // a player who moves the choice knows what is under it
@@ -457,8 +473,12 @@ function onKey(e) {
       if (lower === 'e') { act('express'); return done(); }
       break;
     case 'choose':
-      if (k === 'ArrowRight' || k === 'ArrowDown') { Game.selectDest(1); return done(); }
-      if (k === 'ArrowLeft' || k === 'ArrowUp') { Game.selectDest(-1); return done(); }
+      if (k.startsWith('Arrow')) {
+        Game.selectDest(k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1);
+        const row = document.querySelector('#panel .dest.sel:enabled');
+        if (row) UI.revealControl(row);
+        return done();
+      }
       if (k === 'Enter' || k === ' ') { Game.choose(); return done(); }
       if (lower === 'r') { act('reroll'); return done(); }
       if (/^[1-9]$/.test(k) && +k <= t.dests.length) { Game.choose(t.dests[+k - 1].node); return done(); }
@@ -475,6 +495,7 @@ function onKey(e) {
       break;
     case 'vent': if (lower === 'y') { act('vent', '1'); return done(); } if (lower === 'n') { act('vent', '0'); return done(); } break;
     case 'wager':
+      if (k.startsWith('Arrow')) { stepControl($modalEl(), k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1); return done(); }
       if (/^[0-9]$/.test(k) && +k <= Game.usualWagerCap(p)) { act('wager', k); return done(); }
       if (lower === 'a' && Game.wagerCap(p) > Game.usualWagerCap(p)) { act('wager', String(Game.wagerCap(p))); return done(); } // all in on a Grand Tour (S3-14)
       break;
@@ -488,6 +509,12 @@ function onKey(e) {
 // In a menu, a sheet or a page the D-pad moves the focus from button to button and A presses it. A press is acted on once, when the button goes down.
 const PAD_KEYS = { 0: 'Enter', 1: 'Escape', 2: 'r', 4: 'f', 5: 'f', 8: 'p', 9: 'Escape', 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight' };
 let padHeld = {};
+function stepControl(root, dir) {
+  const items = [...root.querySelectorAll('button:enabled')].filter((b) => b.offsetParent !== null);
+  if (!items.length) return;
+  const at = items.indexOf(document.activeElement);
+  UI.revealControl(items[(at + dir + items.length) % items.length]);
+}
 function padPress(i) {
   unlockAudio(); ui.input = 'keys';
   const st = G.state, q = st.question;
@@ -500,12 +527,9 @@ function padPress(i) {
   if (!over && i === 0 && st.scene === 'game' && st.trail && st.trail.phase === 'choose' && now - ui.listAt < keyGuardMs()) return;
   if (asking && i <= 3) return onKey({ key: 'abcd'[i], preventDefault() {} });
   const menuLike = over || (st.scene !== 'game' && st.scene !== 'quiz');
-  if (menuLike && i >= 12 && i <= 15) {
-    const root = !$modalEl().hidden ? $modalEl() : document.querySelector('#scene-' + st.scene);
-    const items = root ? [...root.querySelectorAll('button:not([disabled])')].filter((b) => b.offsetParent !== null) : [];
-    if (!items.length) return;
-    const at = items.indexOf(document.activeElement);
-    items[(at + (i === 12 || i === 14 ? -1 : 1) + items.length) % items.length].focus({ preventScroll: true });
+  if (i >= 12 && i <= 15 && (menuLike || !$modalEl().hidden || (st.scene === 'game' && st.trail?.phase !== 'choose'))) {
+    const root = !$modalEl().hidden ? $modalEl() : document.querySelector(st.scene === 'game' ? '#panel' : '#scene-' + st.scene);
+    if (root) stepControl(root, i === 12 || i === 14 ? -1 : 1);
     return;
   }
   const ae = document.activeElement;

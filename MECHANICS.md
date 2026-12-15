@@ -86,9 +86,11 @@ pass? → roll ──(roll gauge 1–6)──▶ choose ──(pick dest)──�
   (order three events; success → choose a missing landmark, then answer its question), `postcard`
   (+1 ticket and a timeline fact), `jury` (Legends question; wrong → skip next turn), `trolley`/`start`
   (nothing on landing; next turn may ride for 2 tickets), `trail` (nothing), `tower` (Summit question).
-- Summit: hard question (falls back to medium), category from a vane spin (random 8). Correct → win.
-  Wrong → back to the Grand Promenade trailhead, −1 ticket.
-- Lifeline (50/50): 2 tickets, removes two wrong choices, once per question. Re-roll: 1 ticket, once
+- Summit: the vane picks one of eight categories. A human may spin once more for a different category.
+  Draw a hard question in that category. Recycle only that category’s hard cards when all have appeared.
+  Correct → win. Wrong or out of time → keep all stamps, return to Grand Promenade (6) and lose one
+  ticket if any remain after the hint. The climb from the trailhead costs eight movement points.
+- Lifeline (50/50): 2 tickets (4 at the Summit), removes two wrong choices, once per question. Re-roll: 1 ticket, once
   per turn, only in `choose` before moving.
 
 ## 5. Questions and adaptive difficulty (`data.js`)
