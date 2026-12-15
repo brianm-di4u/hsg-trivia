@@ -218,9 +218,13 @@ body[data-theme="dark"] .badge.claim { color: #FFB38A; } body[data-theme="dark"]
 .quiz-top { display: flex; gap: 12px; align-items: center; background: var(--page-bg); border: 2px solid var(--color-border); border-radius: var(--radius-lg); padding: 8px 14px; margin-bottom: 8px; font-weight: 700; }
 .practice { margin: 0 0 8px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--color-bg); border: 2px dashed var(--color-border); font-weight: 700; font-size: 0.9rem; }
 .qt-title { flex: 1; font-family: var(--font-serif-victorian); } .qt-prog, .qt-score { font-family: var(--font-mono); }
-.dots { display: flex; gap: 6px; justify-content: center; margin: 0 auto 10px; width: max-content; padding: 6px 10px; border-radius: var(--radius-pill); background: rgba(31, 42, 36, 0.55); }
-.dots span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; background: rgba(255,255,255,0.3); }
-.dots span.y { background: var(--color-success); } .dots span.n { background: var(--color-danger); } .dots span.cur { background: #fff; }
+.dots { display: flex; gap: 4px; justify-content: center; margin: 0 auto 10px; width: max-content; padding: 6px 9px; border-radius: var(--radius-pill); background: #1f2a24; }
+.dots span { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; color: white; font: bold 15px/1 system-ui, sans-serif; }
+.dots .upcoming { border: 2px solid #becac5; transform: scale(.68); }
+.dots .correct { background: #216444; }
+.dots .wrong { background: #96332a; }
+.dots .cur { background: white; color: #1f2a24; border-radius: 3px; }
+.earned { display: inline-flex; flex: none; }
 .quiz-wrap > .mfoot { background: var(--card-bg); border: 2px solid var(--card-edge); border-radius: var(--radius-lg); padding: 8px 12px; margin-top: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); }
 /* S4-16: six cards of one height and one lightness range: each era keeps its own accent on a light card, instead of near-black and pale grey cards. */
 .eras { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 10px; }

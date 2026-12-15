@@ -245,10 +245,16 @@ function gaugeHTML(t) {
   return `<svg class="gauge${spin ? ' spin' : ''}" viewBox="0 0 60 60" style="--a:${ang(t.roll)}deg" aria-hidden="true"><circle cx="30" cy="30" r="28" class="g-rim"/><circle cx="30" cy="30" r="24.5" class="g-face"/><path class="g-arc" d="M11.6 48.4 A26 26 0 1 1 48.4 48.4"/>${marks}<g class="g-needle"><path d="M30 32 L30 10"/><circle cx="30" cy="30" r="3.4"/></g></svg>`;
 }
 // One circle for each stamp the trip needs (the target: 4, 6 or 8): a stamp held fills one in, and a trip gone past its target shows the extra ones too.
-function stampPips(p, target) {
-  const held = DISTRICTS.filter((d) => p.stamps.includes(d.cat)).map((d) => { const c = CAT[d.cat]; return ico(c.icon, c.color, c.ink, 16, 'pip'); });
+function stampPips(p, target = null) {
+  const podium = target === null;
+  const held = DISTRICTS.filter((d) => p.stamps.includes(d.cat)).map((d) => {
+    const c = CAT[d.cat];
+    const name = d.name === d.stamp ? d.name : `${d.name} · ${d.stamp}`;
+    return `<span class="earned" role="img" aria-label="${esc(name)}">${ico(c.icon, c.color, c.ink, podium ? 24 : 16, 'pip')}</span>`;
+  });
+  if (podium) return `<span class="pstamps">${held.join('')}</span>`;
   const empty = Array.from({ length: Math.max(0, target - held.length) }, () => '<span class="pip empty"></span>');
-  return `<span class="pips" aria-label="${p.stamps.length} of ${target} stamps">${held.concat(empty).join('')}</span>`;
+  return `<span class="pips" role="group" aria-label="${p.stamps.length} of ${target} stamps">${held.concat(empty).join('')}</span>`;
 }
 
 // The Express ticket, shown from the roll until the stamp target is met: where it goes and what it costs, before anything is spent.
@@ -507,6 +513,18 @@ function menuHTML() {
 }
 
 // ---------- quiz scene ----------
+function quizHistory(qz) {
+  const names = [];
+  const marks = Array.from({ length: qz.total }, (_, i) => {
+    const result = qz.results[i];
+    const current = i === qz.idx;
+    const state = result ? (result.correct ? 'correct' : 'wrong') : current ? 'current' : 'upcoming';
+    names.push(`${i + 1} ${state}${current && result ? ', current' : ''}`);
+    return `<span class="${state}${current ? ' cur' : ''}" aria-hidden="true">${result ? (result.correct ? '✔' : '✘') : ''}</span>`;
+  });
+  return `<div class="dots" role="img" aria-label="Questions · ${names.join(' · ')}">${marks.join('')}</div>`;
+}
+
 function quizHTML() {
   const qz = G.state.quiz; const q = G.state.question; if (!qz || !q) return '';
   const title = qz.kind === 'daily' ? `Daily Challenge · ${dayWords(qz.date)}` : qz.kind === 'era' ? `Era Express · ${esc((ERA_MODES.find((m) => m.id === qz.era) || {}).label || '')}` : 'Quick 10';
@@ -514,7 +532,7 @@ function quizHTML() {
   return `<div class="quiz-wrap" data-era="${tint}">
     <div class="quiz-top"><span class="qt-title">${title}</span><span class="qt-prog" aria-label="Question ${qz.idx + 1} of ${qz.total}">${qz.idx + 1} / ${qz.total}</span><span class="qt-score">${qz.score} pts${qz.streak > 1 ? ` · streak ${qz.streak}` : ''}</span></div>
     ${qz.practice ? '<p class="practice">Practice (not counted)</p>' : ''}
-    <div class="dots" aria-hidden="true">${Array.from({ length: qz.total }, (_, i) => `<span class="${i < qz.results.length ? (qz.results[i].correct ? 'y' : 'n') : i === qz.idx ? 'cur' : ''}"></span>`).join('')}</div>
+    ${quizHistory(qz)}
     ${questionCardHTML(q)}
     ${q.chosen !== null ? `<div class="mfoot">${btn('quiz-next', qz.idx + 1 >= qz.total ? 'See results' : 'Next question', { cls: 'primary', hint: 'Enter', auto: true })}</div>` : `<div class="mfoot">${btn('quiz-quit', 'Quit', { cls: 'ghost small' })}</div>`}
   </div>`;
@@ -527,7 +545,7 @@ function resultsHTML() {
   const right = qz.results.filter((r) => r.correct).length;
   const best = qz.kind === 'quick' ? G.save.data.best.quick : qz.kind === 'era' ? (G.save.data.best.era || {})[qz.era] : null;
   const bm = G.save.data.bestMeta; const bestMeta = bm ? (qz.kind === 'quick' ? bm.quick : bm.era && bm.era[qz.era]) : null;
-  const rows = qz.results.map((r) => { const b = BANK.find((x) => x.id === r.id); return `<li class="${r.correct ? 'y' : 'n'}"><span aria-label="${r.correct ? 'correct' : 'wrong'}">${r.correct ? '✔' : '✘'}</span> ${esc(b.question)} <small>— ${esc(b.answer)}</small></li>`; }).join('');
+  const rows = qz.results.map((r) => { const b = BANK.find((x) => x.id === r.id); return `<li class="${r.correct ? 'y' : 'n'}"><span role="img" aria-label="${r.correct ? 'correct' : 'wrong'}">${r.correct ? '✔' : '✘'}</span> ${esc(b.question)} <small>— ${esc(b.answer)}</small></li>`; }).join('');
   const title = qz.kind === 'daily' ? `Daily Challenge · ${dayWords(qz.date)}` : qz.kind === 'era' ? `Era Express · ${esc((ERA_MODES.find((m) => m.id === qz.era) || {}).label || '')}` : 'Quick 10';
   return `<div class="page-card results-card"><p class="eyebrow">${title}${qz.practice ? ' · Practice' : ''}</p>
     <div class="rc-head"><span class="pc-stamp" aria-hidden="true">${right}/${qz.total}</span><p class="pc-greet">Greetings from Hot Springs</p><p class="rc-tier">${esc(quizTier(right, qz.total))}</p></div>
@@ -553,7 +571,7 @@ function winHTML() {
   const w = t.players[t.winner];
   const order = t.players.slice().sort((a, b) => (b.id === t.winner) - (a.id === t.winner) || b.stamps.length - a.stamps.length || b.tickets - a.tickets);
   const tw = artSrc('land-tower');
-  const podium = order.slice(0, 3).map((p, i) => `<li class="pod p${i + 1}"><span class="place">${['1st', '2nd', '3rd'][i]}</span>${tokenIco(p, 30)}<strong>${esc(p.name)}</strong><span class="pstamps">${DISTRICTS.map((d) => (p.stamps.includes(d.cat) ? `<span class="mini" style="--c:${CAT[d.cat].color}" title="${esc(d.stamp)}"></span>` : '')).join('')}</span><small>${plural(p.stamps.length, 'stamp')} · ${plural(p.tickets, 'ticket')}</small></li>`).join('');
+  const podium = order.slice(0, 3).map((p, i) => `<li class="pod p${i + 1}"><span class="place">${['1st', '2nd', '3rd'][i]}</span>${tokenIco(p, 30)}<strong>${esc(p.name)}</strong>${stampPips(p)}<small>${plural(p.stamps.length, 'stamp')} · ${plural(p.tickets, 'ticket')}</small></li>`).join('');
   return `<div class="page-card win-card">${tw ? `<div class="win-art"><img src="${tw}" alt="" aria-hidden="true"></div>` : ''}<p class="eyebrow">Summit reached · round ${t.round}</p><div class="plinth" aria-hidden="true">${tokenIco(w, 96)}<span class="plinth-top"></span></div><div class="win-stamps" aria-hidden="true">${DISTRICTS.filter((d) => w.stamps.includes(d.cat)).map((d, i) => `<span style="--i:${i}">${stampImg(d, true, 46)}</span>`).join('')}</div><h2>${esc(w.name)} ${w.kind === 'ai' && t.players.some((x) => x.kind === 'human') ? 'reached the Mountain Tower first!' : 'conquered the Mountain Tower!'}</h2>
     ${winLine(t) ? `<p class="win-line">${esc(winLine(t))}</p>` : ''}
     <p>Three towers have stood on Hot Springs Mountain since 1877; today’s rises 216 feet.</p>
