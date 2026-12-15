@@ -104,6 +104,8 @@ export function showScene(name) {
   G.state.scene = name;
   document.body.className = document.body.className.replace(/\bscene-\S+/g, '').trim() + ' scene-' + name;
   for (const s of SCENES) { const el = $('#scene-' + s); if (el) el.hidden = s !== name; }
+  // Retire the abandoned card and its cached HTML together, including on a Help detour.
+  if (name !== 'quiz') { $('#scene-quiz').replaceChildren(); last.quiz = ''; }
   ui.modal = null; ui.menuOpen = false; ui.confirm = null;
   ui.focusNext = 'scene';
   update();
@@ -363,9 +365,10 @@ export function questionCardHTML(q, { purposeLine = '', allowLifeline = false, t
   }).join('');
   const dist = DIST_OF[q.category];
   const art = cardArt(q); const banner = art && art.src;
-  const fresh = !answered;
-  if (fresh && ui.revealQ !== q) { ui.revealQ = q; ui.revealAt = performance.now(); }
-  if (answered && ui.answeredQ !== q.id) { ui.answeredQ = q.id; ui.answerAt = performance.now(); }
+  const fresh = !answered && ui.revealQ !== q;
+  if (fresh) { ui.revealQ = q; ui.revealAt = performance.now(); }
+  if (answered && ui.answeredQ !== q) { ui.answeredQ = q; ui.answerAt = performance.now(); }
+  const prefix = q.purpose === 'quiz' ? 'solo-' : '';
   const slam = answered && dist && (q.outcome || []).some((o) => o.startsWith('Stamp earned')) ? `<div class="slam" aria-hidden="true">${stampImg(dist, true, 104)}</div>` : '';
   const gain = answered && q.correct ? (q.outcome || []).find((o) => /^\+\d|^Won \d/.test(o)) : null;
   const fly = gain ? `<span class="flyup" aria-hidden="true">${esc(gain.replace(/^Won /, '+'))}</span>` : '';
@@ -378,10 +381,10 @@ export function questionCardHTML(q, { purposeLine = '', allowLifeline = false, t
   return `<div class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">
     ${descent ? fb : ''}
     ${banner ? `<div class="qbanner" data-era="${ERA[q.era] ? q.era : 'any'}"><img class="qart" src="${banner}" alt="" aria-hidden="true">${eraTag(q.era) ? `<span class="qera">${esc(eraTag(q.era))}</span>` : ''}<span class="qcap">Illustration · ${esc(art.name)}</span></div>` : ''}
-    <div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="mtitle">${esc(q.category)}</div><div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${esc(eraName(q.era))}</div></div>${badge}</div>
+    <div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${prefix}mtitle">${esc(q.category)}</div><div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${esc(eraName(q.era))}</div></div>${badge}</div>
     ${purposeLine ? `<p class="purpose">${purposeLine}</p>` : ''}
     ${q.timeMax && !answered ? `<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" aria-hidden="true">${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>` : ''}
-    <h2 class="qtext" id="qtext">${esc(q.text)}</h2>
+    <h2 class="qtext" id="${prefix}qtext">${esc(q.text)}</h2>
     <div class="answers">${answers}</div>
     ${!answered && allowLifeline ? `<div class="qtools">${btn('lifeline', `${q.purpose === 'summit' ? 'Summit hint' : 'Ask the bellhop · 50/50'} · ${plural(Game.lifelineCost(q), 'ticket')}`, { cls: 'ghost small', hint: 'F', dis: tickets < Game.lifelineCost(q) || q.removed.length > 0 })}</div>` : ''}
     ${descent ? '' : fb}
@@ -815,7 +818,9 @@ function settingsHTML() {
 }
 
 export function updateTimerBar() {
-  const q = G.state.question; const bar = document.querySelector('.qcard .timer .bar');
+  const q = G.state.question;
+  const root = G.state.scene === 'quiz' ? $('#scene-quiz') : $('#modal');
+  const bar = !root.hidden && root.querySelector('.qcard .timer .bar');
   if (bar && q && q.timeMax) {
     const left = Math.ceil(Math.max(0, q.timeLeft)), label = `Time left: ${left} seconds`, timer = bar.closest('.timer'), num = timer.querySelector('.tnum');
     if (timer.getAttribute('aria-label') !== label) timer.setAttribute('aria-label', label);

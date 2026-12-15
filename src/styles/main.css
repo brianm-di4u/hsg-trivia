@@ -169,7 +169,7 @@ body[data-theme="dark"] .badge.claim { color: #FFB38A; } body[data-theme="dark"]
 .timer .track { flex: 1; height: 8px; border-radius: 4px; background: rgba(0, 0, 0, 0.12); overflow: hidden; }
 .timer .tnum { min-width: 3.1em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 .timer .tnum.low { color: var(--color-danger); }
-.timer .bar { height: 100%; background: var(--cat); transition: width 0.1s linear; }
+.timer .bar { height: 100%; background: var(--cat); }
 .timer .bar.low { background: var(--color-danger); }
 .qtext { font-family: var(--font-serif-victorian); font-size: 1.32rem; line-height: 1.3; margin: 14px 0; font-weight: 700; }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
