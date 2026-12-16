@@ -57,6 +57,12 @@ export function cleanRecord(raw) {
   for (const k of ['games', 'wins', 'bestStreak', 'stamps', 'summits']) out.stats[k] = cnt(s[k]);
   for (const l of LEVELS) { const a = isObj(s.byLevel) && Array.isArray(s.byLevel[l]) ? s.byLevel[l] : []; out.stats.byLevel[l] = [cnt(a[0]), Math.max(cnt(a[0]), cnt(a[1]))]; }
   if (isObj(s.cat)) for (const [k, a] of Object.entries(s.cat).slice(0, 40)) if (Array.isArray(a)) out.stats.cat[String(k).slice(0, 40)] = [cnt(a[0]), Math.max(cnt(a[0]), cnt(a[1]))];
+  if (Object.hasOwn(r, 'quizCat')) {
+    out.quizCat = {};
+    if (isObj(r.quizCat)) for (const [k, pair] of Object.entries(r.quizCat).slice(0, 40)) {
+      if (k !== '__proto__' && Array.isArray(pair)) out.quizCat[k.slice(0, 40)] = [cnt(pair[0]), Math.max(cnt(pair[0]), cnt(pair[1]))];
+    }
+  }
   if (isObj(s.fastest)) for (const n of TARGET_SIZES) if (cnt(s.fastest[n]) > 0) out.stats.fastest[n] = cnt(s.fastest[n]);
   if (isObj(s.stars)) for (const n of TARGET_SIZES) for (const l of LEVELS) if (s.stars[n + ':' + l] === true) out.stats.stars[n + ':' + l] = true;
   if (isObj(r.ach)) for (const a of ACHIEVEMENTS) if (typeof r.ach[a.id] === 'string' && DAY.test(r.ach[a.id])) out.ach[a.id] = r.ach[a.id];
@@ -126,6 +132,11 @@ export function applyIntent(data, intent) {
     if (st.wins >= 10) earn('old-hand');
     if (Object.values(st.cat).filter((a) => a[0] >= 10).length >= 8) earn('well-rounded');
   } else if (intent.kind === 'quiz') {
+    for (const [cat, pair] of Object.entries(intent.cats || {})) {
+      const counts = data.quizCat || (data.quizCat = {});
+      const prev = counts[cat] || [0, 0];
+      counts[cat] = [cnt(prev[0] + pair[0]), cnt(prev[1] + pair[1])];
+    }
     if (intent.mode !== 'daily' && intent.total >= 10 && intent.right >= intent.total) earn('perfect-ten');
     if (intent.dailyStreak >= 7) earn('daily-7');
   } else if (intent.kind === 'profile') {

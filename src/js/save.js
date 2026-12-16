@@ -238,31 +238,63 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     trailBase = group(current); conflictNotified = false; store.pending.reservation = null; store.pending.trail = null;
     return clone(group(current));
   };
+  const claims = new Map();
   store.commitQuiz = (intent) => {
     // Only newly completed (including failed, still pending) results, never cached record snapshots.
     store.pending.quiz.push(clone(intent));
     const current = readOrNull(); if (!current) return unavailable();
     const next = clone(current);
-    let dailyChanged = false;
+    const earned = [];
+    let dailyConflict = false;
     for (const q of store.pending.quiz) {
+      if (q.kind === 'daily') {
+        const claim = claims.get(q.date);
+        // Preserve legacy direct score intents on unused dates. A live quiz
+        // must still own the date reserved before the first question.
+        if (!validDay(q.date) || own(next.daily.results, q.date) ||
+            (claim ? next.daily.claims?.[q.date] !== claim || !next.daily.started?.[q.date]
+              : q.cats || dailyTaken(next.daily, q.date))) {
+          if (q === store.pending.quiz.at(-1)) dailyConflict = true;
+          continue;
+        }
+        next.daily.results[q.date] = { score: q.score, right: q.right, marks: q.marks };
+        refreshStreak(next.daily, completedDays(next.daily.results));
+      }
       const meta = int(q.right, 0, 99) && int(q.total, 1, 99) && int(q.timer, 0, 600) ? { right: q.right, total: q.total, timer: q.timer } : null;
       if (q.kind === 'quick') { if (q.score > (next.best.quick || 0)) { next.best.quick = q.score; if (meta) next.bestMeta = { ...cleanBestMeta(next.bestMeta), quick: meta }; } }
       if (q.kind === 'era') { if (q.score > (next.best.era[q.era] || 0)) { next.best.era[q.era] = q.score; if (meta) { const bm = cleanBestMeta(next.bestMeta); bm.era[q.era] = meta; next.bestMeta = bm; } } }
-      if (q.kind === 'daily' && validDay(q.date) && !own(next.daily.results, q.date)) { next.daily.results[q.date] = { score: q.score, right: q.right, marks: q.marks }; dailyChanged = true; }
+      if (q.cats) earned.push(...applyIntent(next, { kind: 'quiz', mode: q.kind, right: q.right, total: q.total,
+        cats: q.cats, today: q.today, dailyStreak: next.daily.streak }).earned);
     }
-    if (dailyChanged) refreshStreak(next.daily, completedDays(next.daily.results));
-    if (!write(next)) return unavailable();
+    if (dailyConflict && store.pending.quiz.length === 1) store.data.daily = current.daily;
+    else if (!write(next)) return { ...unavailable(), dailyConflict };
     store.pending.quiz = [];
-    return { ok: true };
+    return { ok: true, earned, dailyConflict };
   };
   // The first question of a counted Daily was shown: today's Daily is taken from now on, so another run is practice (S6-18).
   store.commitDailyStart = (date) => {
-    if (!validDay(date)) return { ok: true };
-    const current = readOrNull(); if (!current) return unavailable();
-    if (dailyTaken(current.daily, date)) return { ok: true };
-    const next = clone(current); next.daily.started = cleanStarted({ ...(next.daily.started || {}), [date]: true });
-    if (!write(next)) return unavailable();
-    return { ok: true };
+    if (!validDay(date) || claims.has(date)) return { ok: true, reserved: false };
+    const current = readOrNull();
+    if (current && dailyTaken(current.daily, date)) {
+      store.data.daily = current.daily;
+      return { ok: true, reserved: false };
+    }
+    const local = () => {
+      // Lock this visit without acquiring a later healthy slot on retry.
+      claims.set(date, null);
+      store.data.daily.started = cleanStarted({ ...store.data.daily.started, [date]: true });
+      return { ...unavailable(), reserved: true };
+    };
+    if (!current) return local();
+    const next = clone(current);
+    next.daily.started = cleanStarted({ ...next.daily.started, [date]: true });
+    const token = newGeneration();
+    next.daily.claims = Object.fromEntries(Object.keys(next.daily.started)
+      .filter(d => typeof current.daily.claims?.[d] === 'string').map(d => [d, current.daily.claims[d]]));
+    if (next.daily.started[date]) next.daily.claims[date] = token;
+    if (!write(next)) return local();
+    claims.set(date, token);
+    return { ok: true, reserved: true };
   };
   // The questions asked lately (S3-06): its own key, outside the trip's conflict group, so a quiz can record it and no other tab's trip is touched.
   store.commitSeen = (ids) => {

@@ -53,7 +53,7 @@ export function next() {
   // The daily uses its own RNG for choice order so every replay that day looks the same.
   const r = q.kind === 'daily' ? makeRng(hash32(q.date + src.id)) : G.rng;
   G.state.question = makeQuestion(src, r, 'quiz');
-  if (q.kind === 'daily' && q.idx === 0 && !q.practice) G.hooks.dailyStart(q.date); // the date is taken from the first question on, even if this run is left unfinished
+  if (q.kind === 'daily' && q.idx === 0 && !q.practice) q.practice = G.hooks.dailyStart(q.date)?.reserved === false; // the date is taken from the first question on, even if this run is left unfinished
   const tm = G.state.settings.timer;
   G.state.question.timeMax = tm; G.state.question.timeLeft = tm;
   G.hooks.update();
@@ -79,6 +79,7 @@ export function settle() {
 
 function finish() {
   const q = G.state.quiz;
+  if (q.done) return;
   q.done = true; G.state.question = null;
   const share = q.results.filter((r) => r.correct).length / q.total;
   if (share < 0.7) sfx('consolation'); else sfx('win', { tier: share >= 1 ? 2 : share >= 0.9 ? 1 : 0 }); // good, great, perfect (S5-20)

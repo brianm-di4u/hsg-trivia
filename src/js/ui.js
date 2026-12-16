@@ -646,7 +646,14 @@ function recordHTML() {
   const fastest = TARGET_SIZES.map((n) => `<li><span>${TARGET_NAMES[n]} <small>${n} stamps</small></span><strong>${st.fastest[n] ? plural(st.fastest[n], 'round') : '—'}</strong></li>`).join('');
   const star = (n, l) => (st.stars[n + ':' + l] ? `<span class="star on" role="img" aria-label="${TARGET_NAMES[n]} against ${LEVEL_NAMES[l]}: earned">★</span>` : `<span class="star" role="img" aria-label="${TARGET_NAMES[n]} against ${LEVEL_NAMES[l]}: not yet">☆</span>`);
   const stars = TARGET_SIZES.map((n) => `<tr><th scope="row">${TARGET_NAMES[n]}</th>${LEVELS.map((l) => `<td>${star(n, l)}</td>`).join('')}</tr>`).join('');
-  const cats = CATS.map((c) => { const a = st.cat[c.id] || [0, 0]; return `<li><span class="cat-n">${ico(c.icon, c.color, c.ink, 22)} ${esc(c.id)}</span><span class="cat-bar" aria-hidden="true"><i style="width:${a[1] ? Math.round((100 * a[0]) / a[1]) : 0}%;background:${c.color}"></i></span><span class="cat-v">${a[1] ? `${pct(a[0], a[1])} <small>${a[0]}/${a[1]}</small>` : '<small>no answers yet</small>'}</span></li>`; }).join('');
+  const scope = [['all', 'All modes'], ['trail', 'Trail only']].map(([id, label]) => {
+    const on = id === (ui.allModes ? 'all' : 'trail');
+    return `<button class="btn ${on ? 'primary' : 'ghost'}" data-act="accuracy" data-key="accuracy-${id}" data-arg="${id}" aria-pressed="${on}">${label}</button>`;
+  }).join('');
+  const cats = CATS.map((c) => {
+    const trip = st.cat[c.id] || [0, 0], quiz = ui.allModes && d.quizCat?.[c.id] || [0, 0];
+    const a = [trip[0] + quiz[0], trip[1] + quiz[1]];
+    return `<li><span class="cat-n">${ico(c.icon, c.color, c.ink, 22)} ${esc(c.id)}</span><span class="cat-bar" aria-hidden="true"><i style="width:${a[1] ? Math.round((100 * a[0]) / a[1]) : 0}%;background:${c.color}"></i></span><span class="cat-v">${a[1] ? `${pct(a[0], a[1])} <small>${a[0]}/${a[1]}</small>` : '<small>no answers yet</small>'}</span></li>`; }).join('');
   // The passport journal: one page per district, opened by the first stamp won there (S3-20).
   const jr = d.journal || {};
   const opened = DISTRICTS.filter((x) => jr[x.key]).length;
@@ -678,7 +685,10 @@ function recordHTML() {
     <h3>Against the computer</h3><table class="rec-table"><thead><tr><th scope="col">Level</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th></tr></thead><tbody>${levels}</tbody></table>
     <h3>Fastest wins</h3><ul class="rec-list">${fastest}</ul>
     <h3>Summit stars</h3><table class="rec-table stars"><thead><tr><th scope="col">Trip</th>${LEVELS.map((l) => `<th scope="col">vs ${LEVEL_NAMES[l]}</th>`).join('')}</tr></thead><tbody>${stars}</tbody></table>
-    <h3>Accuracy by category</h3><ul class="rec-cats">${cats}</ul>
+    <h3>Accuracy by category</h3>
+    <div class="row" role="group" aria-label="Accuracy by category">${scope}</div>
+    ${ui.allModes ? '<p class="hint">Includes completed quizzes since tracking began. Practice is excluded.</p>' : ''}
+    <ul class="rec-cats">${cats}</ul>
     <h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><strong>${d.best.quick || '—'}</strong></li><li><span>Era Express chapters scored</span><strong>${eraBest} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, G.today())}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>
     ${dailyCalendarHTML(dh)}
     <h3>Passport journal <small>${opened} of ${DISTRICTS.length} pages</small></h3>${opened === DISTRICTS.length ? `<p class="journal-done${ceremony ? ' ceremony' : ''}" role="status">All eight pages are open. Your passport journal is complete.</p>` : ''}<ul class="journal${ceremony ? ' ceremony' : ''}">${pages}</ul>

@@ -90,11 +90,20 @@ function retryUnsavedTrail() {
   if (turnSnap && (G.save.pending.trail || G.save.pending.reservation)) commitSnapshot();
 }
 function saveQuiz(q) {
-  if (q.practice) return { ok: true }; // a practice Daily is not counted: nothing is saved (S6-18)
+  if (q.practice || q.results.length !== q.total) return { ok: true }; // a practice Daily is not counted: nothing is saved (S6-18)
   const right = q.results.filter((r) => r.correct).length;
-  const result = noted(applyCommittedSettings(G.save.commitQuiz({ kind: q.kind, era: q.era, date: q.date, score: q.score, total: q.total, timer: q.timer,
+  const cats = {};
+  for (const answer of q.results) {
+    const category = getQ(answer.id)?.category;
+    if (!category) continue;
+    const pair = cats[category] || (cats[category] = [0, 0]);
+    pair[1]++;
+    if (answer.correct) pair[0]++;
+  }
+  const result = noted(applyCommittedSettings(G.save.commitQuiz({ cats, today: G.today(), kind: q.kind, era: q.era, date: q.date, score: q.score, total: q.total, timer: q.timer,
     right, marks: q.results.map((r) => r.correct ? '1' : '0').join('') })));
-  if (result.ok) G.hooks.record({ kind: 'quiz', mode: q.kind, right, total: q.results.length, dailyStreak: (G.save.data.daily && G.save.data.daily.streak) || 0 });
+  if (result.dailyConflict) q.practice = true;
+  if (result.ok) UI.toastAchievements(result.earned);
   return result;
 }
 
@@ -311,6 +320,7 @@ const ACTIONS = {
     const [kind, id] = a.split(':'); const r = G.save.commitProgress({ kind: 'profile', title: kind === 'title' ? id || null : G.save.data.profile.title, cover: kind === 'cover' ? id || null : G.save.data.profile.cover });
     noted(r); sfx('click'); UI.update();
   },
+  accuracy: a => { ui.allModes = a === 'all'; UI.update(); },
   'journal-facts': (a) => { ui.journalFacts[a] = !ui.journalFacts[a]; sfx('page'); UI.update(); },
   'summit-redraw': () => { if (Game.cur().kind === 'human') Game.summitRedraw(); },
   'coach-next': () => UI.coachAction('next'),
