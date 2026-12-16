@@ -13,8 +13,7 @@ img.tok.pawn { display: block; object-fit: contain; filter: drop-shadow(0 2px 1.
 
 /* Category identity: a bold colour band under the art and a bigger category name. */
 .qcard.has-art .qbanner::after { height: 9px; }
-.qcat { font-size: 1.32rem; color: var(--cat); filter: brightness(0.82) saturate(1.1); }
-body[data-theme="dark"] .qcat { filter: brightness(1.25); }
+.qcat { font-size: 1.32rem; color: var(--card-text); }
 
 /* Keep the rays outside the solid ink field and lift only the printed gain. */
 .ans.burst { position: relative; overflow: visible; z-index: 1; }
@@ -157,7 +156,7 @@ html.android body.scene-game #modal.dock { padding-right: max(calc(12px + var(--
   body.scene-game #stage { right: var(--panel-w); bottom: 0; height: auto; }
   body.scene-game #panel, body.scene-game #modal.dock {
     inset: var(--top) 0 0 auto; width: var(--panel-w); height: auto; border-top: 0;
-    border-left: 2px solid var(--color-border); padding-block: 6px; gap: 6px;
+    border-left: 2px solid var(--color-border); padding-block: 6px calc(6px + var(--sab)); gap: 6px;
   }
   body.scene-game #panel > * { flex-shrink: 0; }
   body.scene-game #panel .turn { order: -2; padding: 3px 6px; }

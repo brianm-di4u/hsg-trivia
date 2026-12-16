@@ -2,8 +2,8 @@
    booklet, title hero, summit and win art. Every rule degrades to the plain card when the art is off. */
 
 /* Question card: the district painting slides open, then the category badge flips in. */
-.qcard.has-art { border-top: 0; padding-top: 0; overflow: hidden; }
-.qbanner { position: relative; margin: 0 -20px 12px; height: 112px; background: var(--cat); overflow: hidden; }
+.qcard.has-art { border-top: 0; padding-top: 0; }
+.qbanner { border-radius: 10px 10px 0 0; position: relative; margin: 0 -20px 12px; height: 112px; background: var(--cat); overflow: hidden; }
 .qbanner .qart { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* The painting takes the colour of the question's era (S4-04): sepia for the old days, a cooler grey for the twenties, bright for midcentury, as painted for today. */
 .qbanner[data-era="frontier"] .qart { filter: sepia(0.8) saturate(0.85); }
@@ -11,6 +11,8 @@
 .qbanner[data-era="roaring"] .qart { filter: grayscale(0.55) contrast(1.06); }
 .qbanner[data-era="midcentury"] .qart { filter: saturate(1.4) contrast(1.05); }
 .qbanner[data-era="revival"] .qart { filter: sepia(0.25) saturate(0.95); }
+.qera, .qcap { padding: 1px 6px; border-radius: 3px; line-height: 1.16; background: #1a2539; text-align: right; }
+.qcap { max-width: calc(100% - 78px); }
 .qera { position: absolute; right: 10px; top: 8px; z-index: 2; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
 .qbanner::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: var(--cat); }
 .qbanner::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(0,0,0,0) 55%, rgba(0,0,0,0.35) 100%); }
@@ -20,7 +22,6 @@
 .qcard.has-art .qh { padding-top: 2px; }
 .qcard.reveal .qart { animation: qreveal 0.62s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .qcard.reveal .qhead .ico { animation: badgeflip 0.62s 0.12s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
-.qcard.reveal .qcat { animation: fadeup 0.4s 0.28s both; }
 @keyframes qreveal { from { clip-path: inset(0 50% 0 50%); transform: scale(1.18); } to { clip-path: inset(0 0 0 0); transform: none; } }
 @keyframes badgeflip { 0% { transform: perspective(320px) rotateY(90deg) scale(0.6); } 70% { transform: perspective(320px) rotateY(-14deg) scale(1.1); } 100% { transform: none; } }
 @keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -122,9 +123,9 @@ body.reduced .gauge.spin .g-needle { animation: none; }
 
 /* Enamel buttons and paper panels. */
 .btn.primary { background: linear-gradient(180deg, #a8462c, #8E3622 55%, #7a2d1b); border-color: #6b2615;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.3), 0 2px 0 #5a200f, 0 4px 10px rgba(0,0,0,0.18); text-shadow: 0 1px 0 rgba(0,0,0,0.3); }
-.btn.primary:active:not([disabled]) { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 1px 0 #5a200f; }
-body[data-theme="dark"] .btn.primary { background: linear-gradient(180deg, #e3c25a, #D4AF37 55%, #b8952a); border-color: #8f7219; box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 0 #6e5711; text-shadow: none; }
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.3), 0 2px 0 #5a200f, var(--focus-ring, 0 0 transparent), 0 4px 10px rgba(0,0,0,0.18); text-shadow: 0 1px 0 rgba(0,0,0,0.3); }
+.btn.primary:active:not([disabled]) { box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 1px 0 #5a200f, var(--focus-ring, 0 0 transparent); }
+body[data-theme="dark"] .btn.primary { background: linear-gradient(180deg, #e3c25a, #D4AF37 55%, #b8952a); border-color: #8f7219; box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 0 #6e5711, var(--focus-ring, 0 0 transparent); text-shadow: none; }
 #panel { background: repeating-linear-gradient(0deg, rgba(120,90,50,0.03) 0 1px, transparent 1px 4px), var(--color-surface); }
 .page-card { background: radial-gradient(ellipse at 20% 0%, rgba(255,255,255,0.4), transparent 55%), var(--page-bg); }
 body[data-theme="dark"] .page-card { background: var(--page-bg); }
