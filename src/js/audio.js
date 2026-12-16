@@ -56,8 +56,7 @@ function ensure() {
     kit = makeAudioKit(ac, master, { seed: (Date.now() & 0xffffff) | 1, music: MUSIC_LEVEL, ambience: AMB_LEVEL });
     syncHold();
     ac.onstatechange = () => {
-      if (held) { if (ac.state === 'running') ac.suspend().catch(() => {}); return; }
-      if (ac.state === 'running') syncHold();
+      if (hiddenNow() || ac.state === 'running') reconcileResume();
       else if (ac.state !== 'closed' && !document.hidden) unlockAudio();
     };
     audioStats.ctx = true;
@@ -71,7 +70,7 @@ function ensure() {
 const GAIN_GLIDE = 0.02;
 function applyGains(now) {
   if (!ac || !master) return;
-  const m = opts.on ? opts.volume * MASTER_K : 0, s = opts.on && opts.effects ? SFX_LEVEL : 0;
+  const m = opts.on && !hiddenNow() ? opts.volume * MASTER_K : 0, s = opts.on && opts.effects ? SFX_LEVEL : 0;
   if (now) { master.gain.value = m; sfxIn.gain.value = s; return; }
   master.gain.setTargetAtTime(m, ac.currentTime, GAIN_GLIDE); sfxIn.gain.setTargetAtTime(s, ac.currentTime, GAIN_GLIDE);
 }
@@ -123,16 +122,34 @@ export function cancelCues() {
   }
   liveCues.clear();
 }
+// State change may precede the resume promise. Consume the current event once,
+// whichever notification arrives first. Never replay an action to recover audio.
+function hiddenNow() { return held || (typeof document !== 'undefined' && document.visibilityState === 'hidden'); }
+function reconcileResume() {
+  if (hiddenNow()) return parkHidden();
+  if (ac.state !== 'running') return;
+  syncHold();
+  const cue = pending;
+  pending = null;
+  if (cue && (!cue.current || cue.current())) sfx(cue.name, cue.options);
+}
+function parkHidden() {
+  cancelCues();
+  if (!ac) return;
+  kit.hold();
+  // A suspended clock cannot finish a fade. Silence the bus before a late start.
+  master.gain.cancelScheduledValues(ac.currentTime);
+  master.gain.setValueAtTime(0, ac.currentTime);
+  if (ac.state === 'running') return ac.suspend().catch(() => {});
+}
 export function unlockAudio() {
-  if (held) return Promise.resolve();
+  if (hiddenNow()) return Promise.resolve();
   const c = ensure(); if (!c || c.state === 'running') return Promise.resolve();
   if (!resuming) {
     resuming = c.resume().catch(() => {}).then(() => {
       resuming = null;
-      const cue = pending; pending = null;
-      if (held) { if (c.state === 'running') return c.suspend().catch(() => {}); return; }
-      syncHold();
-      if (cue && c.state === 'running') sfx(cue.name, cue.options);
+      if (c.state !== 'running') pending = null;
+      return reconcileResume();
     });
   }
   return resuming;
@@ -146,9 +163,9 @@ function syncHold() {
 function visibility() {
   held = pageAway || document.visibilityState === 'hidden';
   if (held) {
-    cancelCues(); syncHold();
-    if (ac?.state === 'running') ac.suspend().catch(() => {});
+    parkHidden();
   } else {
+    applyGains();
     syncHold();
     if (ac && ac.state !== 'running') unlockAudio();
   }
@@ -174,7 +191,7 @@ const panned = (pan, to) => { if (!pan || !ac.createStereoPanner) return to; con
 // noise buffer) so two repeats are never sample-identical. j: scales that variation (0 turns it off). pair: detune the body into two voices
 // of that many cents. pan: -0.7..0.7, left to right.
 function tone({ type = 'sine', f = 440, f2 = null, t = 0, a = 0.005, d = 0.15, v = 0.3, q = null, pan = 0, pair = 0, j = 1 }) {
-  const now = ac.currentTime + cueBase + t;
+  const now = cueBase + t;
   const k = 2 ** (rand(-20, 20) * j / 1200); f *= k; if (f2) f2 *= k; v *= trim * dB(rand(-1.5, 0) * j);
   const g = ac.createGain();
   g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(v, now + a); g.gain.exponentialRampToValueAtTime(0.0001, now + a + d);
@@ -189,7 +206,7 @@ function tone({ type = 'sine', f = 440, f2 = null, t = 0, a = 0.005, d = 0.15, v
 }
 
 function noise({ t = 0, d = 0.3, v = 0.25, type = 'bandpass', f = 1200, f2 = null, qv = 1, pan = 0 }) {
-  const now = ac.currentTime + cueBase + t; v *= trim * dB(rand(-1.5, 0));
+  const now = cueBase + t; v *= trim * dB(rand(-1.5, 0));
   const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
   const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, now); fl.Q.value = qv;
   if (f2) fl.frequency.exponentialRampToValueAtTime(f2, now + d);
@@ -278,7 +295,8 @@ const PRESETS = {
 // the player must notice peak near 0.3 (measured by audioRender). click and tick are quiet interface sounds.
 const STEAM_SOFT_TRIM = 1.3; // the softer steam's level against the classic one (the classic is 1, which was also the softer one's first try); measured so the two peak alike
 const TRIM = { hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, coin: 3.6, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
-const play = (name, o) => { trim = TRIM[name] || 1; const base = cueBase; cueBase += o.at || 0; try { PRESETS[name](o); } finally { trim = 1; cueBase = base; } };
+// Sample the clock once so a render quantum cannot stretch a delayed roll.
+const play = (name, o) => { trim = TRIM[name] || 1; const base = cueBase; cueBase += ac.currentTime + (o.at || 0); try { PRESETS[name](o); } finally { trim = 1; cueBase = base; } };
 // The big cues the music steps back for.
 const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, stamp: 5 };
 
@@ -286,11 +304,12 @@ const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, stamp: 5 };
 // arpeggio) would otherwise be laid on top of itself. A walk's hops come quicker than that, so they have a shorter gap.
 // It is judged on the page's own clock, not the audio clock, which stands still while the context is slow to start.
 const MIN_GAP = { hop: 40 }, DEFAULT_GAP = 80, lastAt = {};
-export function sfx(name, o = {}) {
-  if (held || !opts.on || !opts.effects || !PRESETS[name]) return;
+export function sfx(name, o = {}, current) {
+  if (hiddenNow() || !opts.on || !opts.effects || !PRESETS[name]) return;
   if (paused && !['click', 'page', 'coin', 'steam'].includes(name)) return;
   const c = ensure(); if (!c) return;
-  if (c.state !== 'running') { if (resuming) pending = { name, options: { ...o } }; return; }
+  pending = null; // a newer valid request supersedes the delayed event, even if already running
+  if (c.state !== 'running') { if (resuming) pending = { name, options: { ...o }, current }; return; }
   const at = performance.now();
   if (at - (lastAt[name] === undefined ? -1 : lastAt[name]) < (MIN_GAP[name] || DEFAULT_GAP)) return;
   lastAt[name] = at;

@@ -220,8 +220,9 @@ export function roll(force) {
   const t = T(); if (t.phase !== 'roll') return false;
   const p = cur();
   t.roll = force ? clamp(force | 0, 1, 6) : 1 + G.rng.int(6);
-  sfx('gauge', { n: t.roll });
   t.dests = reachable(p.node, t.roll, eligible(p)).map((d) => ({ node: d.node, path: d.path }));
+  const choices = t.dests; // unique even when a reroll repeats the face
+  sfx('gauge', { n: t.roll }, () => T() === t && t.dests === choices && ['choose', 'stuck'].includes(t.phase));
   // A computer traveler's list is ordered best first (it takes the first). A human's is ordered across the board, left to right, so that nothing in the
   // order or in the preselected first row hints at the best move, and the arrow keys move across the map the way they read (S2-03).
   if (p.kind === 'ai') t.dests.sort((a, b) => scoreDest(p, b.node) - scoreDest(p, a.node) || a.node - b.node);
@@ -415,7 +416,7 @@ export function proceed() {
   const t = T(); const p = cur(); const q = G.state.question;
   if (t.phase === 'feedback') {
     if (q && q.purpose === 'summit') {
-      if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t); G.lastRecord = finishRecord(t); G.hooks.effect('win', p); sfx('win', { tier: 2 }); G.hooks.save(); G.hooks.scene('win'); G.hooks.update(); return; }
+      if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t); G.lastRecord = finishRecord(t); G.hooks.effect('win', p); sfx('win', { tier: 2 }, () => T() === t && t.phase === 'over'); G.hooks.save(); G.hooks.scene('win'); G.hooks.update(); return; }
       G.state.question = null; t.phase = 'moving'; G.hooks.update();
       G.hooks.moveToken(p, [p.node, TRAILHEAD], () => { p.node = TRAILHEAD; endTurn(); }, 'jump');
       return;
