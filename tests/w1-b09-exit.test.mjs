@@ -46,7 +46,12 @@ async function play(t, denied, timer) {
   assert.equal(prior.daily.streak, 1);
   const offer = await p.locator(pick('daily')).innerText();
   assert.match(offer, /first try counts/i);
-  if (timer && !denied) await t.shot('daily-entry',{wait:false});
+  if (timer && !denied) {
+    await t.shot('daily-entry',{wait:false});
+    await p.setViewportSize({width:844,height:390});
+    assert.ok(await p.locator('[data-act=daily] small').isVisible());
+    await p.setViewportSize({width:t.vp.width,height:t.vp.height});
+  }
   await press(t,pick('daily'));
   const saved = await read(t);
   assert.equal(!!saved.daily.started['2026-12-16'], !denied);
@@ -63,6 +68,7 @@ async function play(t, denied, timer) {
     for (const route of ['escape','home','help','settings',...(initial.question.chosen === null ? ['quit']:[])]) {
       const detour = ['help','settings'].includes(route);
       if (detour) await press(t,'#btn-' + route);
+      if (route === 'escape') await p.locator('#scene-quiz [data-autofocus]:enabled').first().focus();
       const caller = route === 'escape' ? await active(t) : route === 'quit' ? 'quiz-quit' : 'btn-home';
       if (route === 'escape') await p.keyboard.press('Escape');
       else if (t.viewport === 'mobile') await press(t,route === 'quit' ? pick('quiz-quit') : '#btn-home');
