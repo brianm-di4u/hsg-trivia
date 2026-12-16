@@ -52,10 +52,23 @@ function noted(result) {
 
 // The last turn-start snapshot handed to the save store, kept so a failed write can be retried when the page is hidden.
 let turnSnap = null;
-function saveTrail({ afterAnswer = false, inQuestion = false } = {}) {
+function commitSnapshot() {
+  const r = noted(applyCommittedSettings(G.save.commitTrail(turnSnap)));
+  if (turnSnap.finish && r.ok) {
+    G.lastRecord = r;
+    // Only a confirmed human finish can supply a comparison. Its ephemeral
+    // identity is independent of both the saved trip and its terminal token.
+    if (turnSnap.finish.won && !G.save.newer) {
+      r.runId = globalThis.crypto?.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+    }
+    UI.toastAchievements(r.earned);
+  }
+  return r;
+}
+function saveTrail({ afterAnswer = false, inQuestion = false, terminal = false, finish = null } = {}) {
   const t = G.state.trail; if (!t) return;
   // inQuestion: a human's open question is stored as it stands (question, choice order, time left), so Continue returns to it.
-  const snap = t.phase === 'over' ? null : JSON.parse(JSON.stringify(inQuestion ? { ...t, question: G.state.question } : { ...t, phase: 'roll', roll: null, dests: [], pending: null }));
+  const snap = terminal || t.phase === 'over' ? null : JSON.parse(JSON.stringify(inQuestion ? { ...t, question: G.state.question } : { ...t, phase: 'roll', roll: null, dests: [], pending: null }));
   if (snap && afterAnswer) {
     // Saved right after an answer scores: store the state endTurn will reach (the next player's turn), so that reloading
     // neither re-asks the question nor undoes the result. A missed Summit question sends the token to the trailhead.
@@ -64,7 +77,8 @@ function saveTrail({ afterAnswer = false, inQuestion = false } = {}) {
     if (snap.turn === 0) snap.round++;
   }
   turnSnap = { trail: snap, asked: G.state.asked.slice(-300), rng: G.rng.state };
-  return noted(applyCommittedSettings(G.save.commitTrail(turnSnap)));
+  if (finish) turnSnap.finish = { ...finish, today: G.today() };
+  return commitSnapshot();
 }
 // Leaving the page: record the time left on an open question, and retry a write that failed.
 function saveOnLeave() {
@@ -73,7 +87,7 @@ function saveOnLeave() {
   else retryUnsavedTrail();
 }
 function retryUnsavedTrail() {
-  if (turnSnap && turnSnap.trail && (G.save.pending.trail || G.save.pending.reservation)) noted(applyCommittedSettings(G.save.commitTrail(turnSnap)));
+  if (turnSnap && (G.save.pending.trail || G.save.pending.reservation)) commitSnapshot();
 }
 function saveQuiz(q) {
   if (q.practice) return { ok: true }; // a practice Daily is not counted: nothing is saved (S6-18)
@@ -124,6 +138,7 @@ function changeSettings(changes) {
 
 // ---------- scenes ----------
 function scene(name) {
+  if ((name === 'title' || name === 'win') && turnSnap?.finish) retryUnsavedTrail();
   const detour = name === 'settings' || name === 'help';
   if (name !== 'game' && !detour) {
     Game.stopAI();
@@ -200,6 +215,7 @@ function newState() {
 
 // ---------- actions (shared by clicks, keys and __game.act) ----------
 function startTrail(opts = {}) {
+  if (turnSnap?.finish) retryUnsavedTrail();
   const reserved = G.save.reserveTrail();
   if (!reserved.ok && reserved.reason === 'trail-conflict') return;
   ui.saveConflict = false;
@@ -216,10 +232,16 @@ const ACTIONS = {
   goto: (a) => goto(a),
   back: () => scene(G.state.trail && prevScene === 'game' ? 'game' : prevScene === 'game' ? 'title' : prevScene || 'title'),
   'continue-trail': () => {
+    if (turnSnap?.finish) {
+      retryUnsavedTrail();
+      if (G.save.pending.trail) { UI.update(); return; }
+    }
     const saved = G.save.adoptTrail();
     if (saved && !validTrail(saved.trail)) { G.save.trailDiscarded = true; UI.update(); return; } // never adopt a trip the game cannot draw
     if (!saved) { UI.update(); return; }
     ui.saveConflict = false;
+    turnSnap = JSON.parse(JSON.stringify(saved));
+    G.lastRecord = null;
     const sq = saved.trail.phase === 'question' && validOpenQuestion(saved.trail.question) ? saved.trail.question : null; delete saved.trail.question;
     const bq = sq && getQ(sq.id); // only a question that is still in the bank, with its true answer, is brought back
     const open = bq && CAT[sq.category] && sq.choices[sq.correctIndex] === bq.answer ? sq : null;
@@ -251,7 +273,7 @@ const ACTIONS = {
   'crash-reload': () => window.location.reload(),
   'crash-quit': () => {
     // The live state may be what broke, so store the last good turn-start snapshot rather than the current state.
-    try { if (turnSnap && turnSnap.trail) G.save.commitTrail(turnSnap); } catch (e) { /* best effort */ }
+    try { if (turnSnap?.finish) retryUnsavedTrail(); else if (turnSnap?.trail) G.save.commitTrail(turnSnap); } catch (e) { /* best effort */ }
     G.state.trail = null; G.state.question = null; G.state.mode = null; // drop the broken live state so the title can draw
     ui.crash = false; scene('title');
   },
@@ -744,7 +766,7 @@ function publicState() {
     trail: t ? { target: t.target, qdiff: Game.qdiffOf(t), round: t.round, turn: t.turn, phase: t.phase, roll: t.roll, rerolled: t.rerolled, sel: t.sel,
       dests: t.dests.map((d) => d.node), destPaths: t.dests.map((d) => d.path),
       players: t.players.map(({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap }) => ({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap: lap | 0 })),
-      pending: t.pending, winner: t.winner, lapBell: !!t.lapBell, final: t.final || null, log: t.log.slice(0, 6) } : null,
+      pending: t.pending, winner: t.winner, runId: G.lastRecord?.runId, lapBell: !!t.lapBell, final: t.final || null, log: t.log.slice(0, 6) } : null,
     question: st.question, quiz: st.quiz,
     board: { nodes: NODES.length, start: START, tower: TOWER, trailhead: TRAILHEAD, spurEntry: SPUR_ENTRY, trolleys: TROLLEYS, landmarks: LANDMARK, vents: VENT_PAIRS,
       types: NODES.map((n) => n.type), cats: NODES.map((n) => n.cat || null), costs: NODES.map((n) => n.cost) },

@@ -362,7 +362,7 @@ export function answer(choice) {
   if (q.correct && person && (run === 3 || run === 5)) sfx('streak', { n: run, at: 0.3 });
   if (G.state.mode !== 'trail') return true; // quiz modes settle in quiz.js
   const t = T(); const p = cur();
-  p.answered++; if (q.correct) { p.correct++; p.streak++; p.bestStreak = Math.max(p.bestStreak | 0, p.streak); if (p.streak === 5 || p.streak === 10) record(p, { ev: 'streak', n: p.streak }); } else p.streak = 0;
+  p.answered++; if (q.correct) { p.correct++; p.streak++; p.bestStreak = Math.max(p.bestStreak | 0, p.streak); if (q.purpose !== 'summit' && (p.streak === 5 || p.streak === 10)) record(p, { ev: 'streak', n: p.streak }); } else p.streak = 0;
   const cs = p.catStats[q.category] || (p.catStats[q.category] = [0, 0]); cs[1]++; if (q.correct) cs[0]++;
   p.skill = updateSkill(p.skill, q.difficulty, q.correct);
   const out = [], ticketsBefore = p.tickets;
@@ -406,7 +406,8 @@ export function answer(choice) {
   if (!q.correct) G.hooks.effect('miss', p, q.purpose);
   log(`${p.name} ${q.correct ? 'answered correctly' : i === -1 ? 'ran out of time' : 'missed'} (${q.category}). ${out.join(' · ')}`, ev && speak(p, ev));
   t.phase = 'feedback';
-  if (!(q.purpose === 'summit' && q.correct)) G.hooks.save({ afterAnswer: true }); // a reload cannot undo this answer
+  if (q.purpose === 'summit' && q.correct) G.hooks.save({ terminal: true, finish: finishRecord(t) });
+  else G.hooks.save({ afterAnswer: true }); // a reload cannot undo this answer
   G.hooks.update(); aiMaybe();
   return true;
 }
@@ -416,7 +417,7 @@ export function proceed() {
   const t = T(); const p = cur(); const q = G.state.question;
   if (t.phase === 'feedback') {
     if (q && q.purpose === 'summit') {
-      if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t); G.lastRecord = finishRecord(t); G.hooks.effect('win', p); sfx('win', { tier: 2 }, () => T() === t && t.phase === 'over'); G.hooks.save(); G.hooks.scene('win'); G.hooks.update(); return; }
+      if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t); G.hooks.effect('win', p); sfx('win', { tier: 2 }, () => T() === t && t.phase === 'over'); G.hooks.scene('win'); G.hooks.update(); return; }
       G.state.question = null; t.phase = 'moving'; G.hooks.update();
       G.hooks.moveToken(p, [p.node, TRAILHEAD], () => { p.node = TRAILHEAD; endTurn(); }, 'jump');
       return;
@@ -532,8 +533,8 @@ function finishRecord(t) {
   if (!humans.length) return null;
   const cats = {};
   for (const h of humans) for (const [c, a] of Object.entries(h.catStats || {})) { const r = cats[c] || (cats[c] = [0, 0]); r[0] += a[0]; r[1] += a[1]; }
-  return G.hooks.record({ kind: 'trail', won: t.players[t.winner].kind === 'human', target: t.target, rounds: t.round,
-    levels: [...new Set(t.players.filter((x) => x.kind === 'ai').map((x) => x.level))], cats, streak: Math.max(...humans.map((h) => Math.max(h.bestStreak | 0, h.streak | 0))) });
+  return { kind: 'trail', won: t.players[t.winner].kind === 'human', target: t.target, rounds: t.round,
+    levels: [...new Set(t.players.filter((x) => x.kind === 'ai').map((x) => x.level))], cats, streak: Math.max(...humans.map((h) => Math.max(h.bestStreak | 0, h.streak | 0))) };
 }
 
 // ---------- turn end ----------

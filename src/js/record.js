@@ -110,6 +110,8 @@ export function applyIntent(data, intent) {
     for (const l of levels) { st.byLevel[l][0] = Math.min(CAP, st.byLevel[l][0] + (intent.won ? 1 : 0)); st.byLevel[l][1] = Math.min(CAP, st.byLevel[l][1] + 1); }
     for (const [c, a] of Object.entries(intent.cats || {})) { const cs = st.cat[c] || (st.cat[c] = [0, 0]); cs[0] = Math.min(CAP, cs[0] + cnt(a[0])); cs[1] = Math.min(CAP, cs[1] + cnt(a[1])); }
     st.bestStreak = Math.max(st.bestStreak, cnt(intent.streak));
+    if (intent.streak >= 5) earn('streak5');
+    if (intent.streak >= 10) earn('streak10');
     if (intent.won) {
       bump('wins'); earn('first-summit');
       const target = TARGET_SIZES.includes(intent.target) ? intent.target : 6, rounds = Math.max(1, cnt(intent.rounds));
