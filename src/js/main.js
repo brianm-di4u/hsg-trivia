@@ -234,9 +234,21 @@ function newState() {
 }
 
 // ---------- actions (shared by clicks, keys and __game.act) ----------
-function startTrail(opts = {}) {
+function requestTrail(opts, kind, changed = false) {
   if (turnSnap?.finish) retryUnsavedTrail();
-  const reserved = G.save.reserveTrail();
+  const offer = G.save.inspectTrail();
+  const trip = validTrail(offer.trip) && offer.trip.phase !== 'over' ? offer.trip : null;
+  const current = kind === 'restart' && Game.T()?.phase !== 'over' ? Game.T() : null;
+  if (trip || current || changed) {
+    const player = trip?.players[trip.turn];
+    askConfirm({ kind, round: trip?.round ?? current?.round, traveler: player?.name, opts, offer, changed });
+    UI.revealControl(document.querySelector('#modal [data-act=confirm-no]'));
+  } else startTrail(opts, offer, kind);
+}
+function startTrail(opts = {}, offer, kind) {
+  if (!offer && turnSnap?.finish) retryUnsavedTrail();
+  const reserved = G.save.reserveTrail(offer);
+  if (reserved.reason === 'changed-trip') return requestTrail(opts, kind, true);
   if (!reserved.ok && reserved.reason === 'trail-conflict') return;
   ui.saveConflict = false;
   cancelCues();
@@ -246,7 +258,7 @@ function startTrail(opts = {}) {
   UI.departure(G.state.trail);
 }
 function askConfirm(c) {
-  ui.confirm = { ...c, caller: document.activeElement?.dataset.key };
+  ui.confirm = { ...c, caller: c.caller || document.activeElement?.dataset.key };
   UI.update();
 }
 function startQuiz(kind, opts) { cancelCues(); Quiz.newQuiz(kind, opts); scene('quiz'); }
@@ -278,18 +290,21 @@ const ACTIONS = {
   'start-trail': () => {
     const su = ui.setup;
     const opts = { players: su.seats.map((s) => ({ name: s.name, kind: s.kind, level: s.level })), target: su.target, qdiff: su.qdiff };
-    const saved = G.save.trailDiscarded ? null : G.save.data.trail;
-    if (saved && saved.phase !== 'over') askConfirm({ kind: 'new-trail', round: saved.round, opts }); else startTrail(opts);
+    requestTrail(opts, 'new-trail');
   },
   restart: () => {
     const t = G.state.trail; if (!t) return;
     const opts = { players: t.players.map((p) => ({ name: p.name, kind: p.kind, level: p.level })), target: t.target, qdiff: t.qdiff };
-    if (t.phase === 'over') startTrail(opts); else askConfirm({ kind: 'restart', round: t.round, opts });
+    requestTrail(opts, 'restart');
   },
   'quiz-quit': leaveQuiz,
   'confirm-yes': () => {
     const c = ui.confirm; ui.confirm = null;
-    if (c && c.kind === 'quit-quiz') scene('title'); else if (c) startTrail(c.opts);
+    if (c && c.kind === 'quit-quiz') scene('title');
+    else if (c) {
+      startTrail(c.opts, c.offer, c.kind);
+      if (ui.confirm) ui.confirm.caller = c.caller;
+    }
     UI.update();
   },
   'confirm-no': () => {

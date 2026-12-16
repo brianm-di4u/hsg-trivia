@@ -519,9 +519,15 @@ function saveConflictHTML() {
 }
 
 // Asked before anything that throws progress away. Cancel is the focused default.
+function replacement(c) {
+  const change = c.changed ? 'The saved trip changed. ' : '';
+  if (c.traveler) return change + `You’ll lose the saved trip (round ${c.round}, ${c.traveler}’s turn).`;
+  if (c.round) return change + `You’ll lose this trip (round ${c.round}).`;
+  return change + 'Start a new trip?';
+}
 const CONFIRM = {
-  restart: (c) => ['Restart this trip?', `Your trip so far (round ${c.round}) will be lost.`, 'Restart and lose this trip'],
-  'new-trail': (c) => ['Replace your saved trip?', `Starting a new trip replaces your saved trip (round ${c.round}).`, 'Start a new trip'],
+  restart: (c) => ['Restart this trip?', replacement(c), 'Restart and lose this trip'],
+  'new-trail': (c) => ['Replace your saved trip?', replacement(c), 'Start a new trip'],
   'quit-quiz': c => c.daily ? ['Leave today’s Daily?', 'You’ll lose this attempt. Return today for practice only. No score or streak credit.', 'Leave the Daily'] : ['Quit this quiz?', 'Your answers so far will be lost.', 'Quit the quiz'],
 };
 function confirmHTML() {

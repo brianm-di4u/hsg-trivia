@@ -204,10 +204,21 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     trailBase = group(next); conflictNotified = false; store.pending.reservation = null;
     return { ok: true };
   };
-  store.reserveTrail = () => {
+  store.inspectTrail = () => {
+    const current = readOrNull();
+    // A preview grants no ownership. Under denial show only the last known
+    // trip and never authorize an unseen slot on a later successful retry.
+    return { expected: current ? group(current) : null, newer: store.newer,
+      trip: clone((current || store.data).trail) };
+  };
+  store.reserveTrail = (offer) => {
     // Called only for a fresh acknowledged user New/Restart intent, not automatic retry.
     const current = readOrNull();
-    store.pending.reservation = { expected: current ? group(current) : trailBase && clone(trailBase), token: newGeneration() };
+    if (offer && (offer.newer !== store.newer || (current && signature(group(current)) !== signature(offer.expected)))) {
+      return { ok: false, reason: 'changed-trip' };
+    }
+    const expected = offer ? offer.expected : current ? group(current) : trailBase && clone(trailBase);
+    store.pending.reservation = { expected, token: newGeneration() };
     store.pending.trail = null;
     conflictNotified = false;
     if (!current) return unavailable();
