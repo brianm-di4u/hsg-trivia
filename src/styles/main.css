@@ -153,7 +153,7 @@ body.scene-game #panel { display: flex; }
 /* ---------- modal ---------- */
 #modal { position: fixed; inset: var(--top) 0 0 0; z-index: 30; background: var(--scrim); display: flex; align-items: center; justify-content: center; padding: 16px; overflow-y: auto; }
 body.scene-game #modal { right: var(--panel-w); }
-body #modal.blocking { z-index: 45; inset: 0; padding-top: calc(12px + var(--sat)); }
+body #modal.blocking { z-index: 65; inset: 0; padding-top: calc(12px + var(--sat)); }
 .sheet { width: 100%; max-width: 660px; max-height: 100%; overflow-y: auto; }
 .sheet.enter { animation: rise 0.22s ease-out; }
 body.reduced .sheet { animation: none; }
