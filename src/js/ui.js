@@ -97,7 +97,25 @@ function write(el, html, key) {
   return true;
 }
 
-export function announce(msg) { const l = $('#live'); if (l) { l.textContent = ''; setTimeout(() => { l.textContent = msg; }, 30); } }
+// A failed autosave can coincide with a roll or a landing. Keep its warning
+// in the live region until recovery, independent of short gameplay messages.
+export function announceStorageFailure(on) {
+  const live = $('#live');
+  const warning = live.querySelector('[data-save]');
+  if (!on) { warning?.remove(); return; }
+  if (warning) return;
+  const span = document.createElement('span');
+  span.dataset.save = '';
+  span.textContent = 'Progress is not being saved in this browser. ';
+  live.prepend(span);
+}
+export function announce(msg) {
+  const live = $('#live');
+  if (!live) return;
+  const clear = () => { if (live.lastChild?.nodeType === Node.TEXT_NODE) live.lastChild.remove(); };
+  clear();
+  setTimeout(() => { clear(); live.append(msg); }, 30);
+}
 
 // ---------- scenes ----------
 const SCENES = ['title', 'setup', 'game', 'quiz', 'era', 'results', 'help', 'settings', 'win', 'record'];
@@ -182,7 +200,8 @@ export function revealControl(el) {
 
 function focusFirst(root) {
   if (!root) return;
-  const el = root.querySelector('[data-autofocus]:not(:disabled)') || root.querySelector('button:enabled, input:enabled, select:enabled');
+  const el = root.querySelector('[data-autofocus]:not(:disabled)') || root.querySelector('.dest.sel:enabled')
+    || root.querySelector('button:enabled, input:enabled, select:enabled');
   if (el && (root.id === 'panel' || root.matches('#modal.blocking') || el.matches('.chip'))) revealControl(el);
   else if (el) el.focus({ preventScroll: true });
 }

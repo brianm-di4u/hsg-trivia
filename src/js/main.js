@@ -45,8 +45,10 @@ G.today = () => (window.__TEST_DATE__ || todayISO());
 // Say so once when saving stops working (and again if it works, then fails again). The notice itself is drawn by ui.js.
 let saveWarned = false;
 function noted(result) {
-  if (G.save.ok) saveWarned = false;
-  else if (!saveWarned) { saveWarned = true; UI.announce('Progress is not being saved in this browser.'); }
+  if (saveWarned !== !G.save.ok) {
+    saveWarned = !G.save.ok;
+    UI.announceStorageFailure(saveWarned);
+  }
   return result;
 }
 

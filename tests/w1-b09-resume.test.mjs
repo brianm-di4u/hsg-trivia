@@ -66,7 +66,9 @@ async function check(t,kind){
     const saved=await leave(t,route);
     const next=await t.state();
     assert.equal(next.scene,'game');
+    t.log(JSON.stringify({kind,route,first,restored:offer(next),savedSel:saved.trail.sel,focus:next.ui.focus}));
     assert.deepEqual(offer(next),first);
+    if (first.phase==='choose') assert.equal(next.ui.focus,'dest'+first.dests[first.sel]);
     assert.equal(owner(saved.trail).tickets,first.wallet);
     if(initial.question){
       assert.ok(next.question.timeLeft<=saved.trail.question.timeLeft&&saved.trail.question.timeLeft<=before.question.timeLeft);
