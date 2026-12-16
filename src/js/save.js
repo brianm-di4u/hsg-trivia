@@ -245,6 +245,9 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     return clone(group(current));
   };
   const claims = new Map();
+  // A later successful preference write can refresh data from disk, losing
+  // a local-only started mark. The visit lock outlives such refreshes.
+  store.dailyUsed = date => claims.has(date) || dailyTaken(store.data.daily, date);
   store.commitQuiz = (intent) => {
     // Only newly completed (including failed, still pending) results, never cached record snapshots.
     store.pending.quiz.push(clone(intent));
@@ -279,17 +282,18 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
   };
   // The first question of a counted Daily was shown: today's Daily is taken from now on, so another run is practice (S6-18).
   store.commitDailyStart = (date) => {
-    if (!validDay(date) || claims.has(date)) return { ok: true, reserved: false };
+    const practice = { ok: true, status: 'practice', reserved: false };
+    if (!validDay(date) || store.dailyUsed(date)) return practice;
     const current = readOrNull();
     if (current && dailyTaken(current.daily, date)) {
       store.data.daily = current.daily;
-      return { ok: true, reserved: false };
+      return practice;
     }
     const local = () => {
       // Lock this visit without acquiring a later healthy slot on retry.
       claims.set(date, null);
       store.data.daily.started = cleanStarted({ ...store.data.daily.started, [date]: true });
-      return { ...unavailable(), reserved: true };
+      return { ...unavailable(), status: 'visit', reserved: true };
     };
     if (!current) return local();
     const next = clone(current);
@@ -298,9 +302,17 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     next.daily.claims = Object.fromEntries(Object.keys(next.daily.started)
       .filter(d => typeof current.daily.claims?.[d] === 'string').map(d => [d, current.daily.claims[d]]));
     if (next.daily.started[date]) next.daily.claims[date] = token;
-    if (!write(next)) return local();
+    if (!write(next)) {
+      // Another starter can become visible between read and write.
+      const latest = readOrNull();
+      if (dailyTaken(latest?.daily, date)) {
+        store.data.daily = latest.daily;
+        return practice;
+      }
+      return local();
+    }
     claims.set(date, token);
-    return { ok: true, reserved: true };
+    return { ok: true, status: store.newer ? 'visit' : 'reserved', reserved: true };
   };
   // The questions asked lately (S3-06): its own key, outside the trip's conflict group, so a quiz can record it and no other tab's trip is touched.
   store.commitSeen = (ids) => {

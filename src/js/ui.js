@@ -9,7 +9,7 @@ import { G, ECON } from './game.js';
 import * as Quiz from './quiz.js';
 import { sfx } from './audio.js';
 import * as Assets from './assets.js';
-import { liveStreak, dailyTaken, dailyHistory } from './save.js';
+import { liveStreak, dailyHistory } from './save.js';
 import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES, TARGET_SIZES, TARGET_NAMES, coverOf, coverUnlocked, titleName } from './record.js';
 
 const $ = (s) => document.querySelector(s);
@@ -196,7 +196,8 @@ function updateTopbar() {
 // ---------- title ----------
 function titleHTML() {
   const sv = G.save.data; const has = G.save.data.trail && !G.save.trailDiscarded && G.save.data.trail.phase !== 'over';
-  const daily = sv.daily && sv.daily.results && sv.daily.results[G.today()]; const taken = dailyTaken(sv.daily, G.today());
+  ui.dailyOffer = G.today();
+  const daily = sv.daily?.results?.[ui.dailyOffer], taken = G.save.dailyUsed(ui.dailyOffer);
   const hero = artSrc('land-row');
   return `<div class="page-card title-card">
     ${hero ? `<div class="title-art"><img src="${hero}" alt="" aria-hidden="true"></div>` : ''}

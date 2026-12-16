@@ -347,7 +347,15 @@ const ACTIONS = {
   'coach-replay': () => { changeSettings({ seenCoach: false }); UI.coachAction('replay'); sfx('click'); UI.update(); },
   quick: () => startQuiz('quick'),
   'era-start': (a) => startQuiz('era', { era: a || 'gilded-spa' }),
-  daily: () => startQuiz('daily', { date: G.today() }),
+  daily: () => {
+    const date = G.today();
+    if (ui.dailyOffer !== date) {
+      UI.update();
+      UI.announce('The date changed. Check today’s Daily Challenge before starting.');
+      return;
+    }
+    startQuiz('daily', { date });
+  },
   'quiz-next': () => Quiz.next(),
   set: (a) => {
     const [k, v] = a.split('='); const s = G.state.settings;
