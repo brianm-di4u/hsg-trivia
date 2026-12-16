@@ -337,6 +337,9 @@ function wireInput() {
     const b = e.target.closest('[data-act]');
     if (!b) { if (e.target.closest('#panel, #modal') && !ui.modal && !ui.menuOpen && !ui.confirm) Game.skipBeat(); return; } // a tap on an AI's card or the panel skips its beat
     if (b.disabled) return;
+    // Some touch browsers activate buttons without giving them focus. Keep
+    // the actual opener for dismissal without changing the P shortcut.
+    if (b.dataset.act === 'passport') b.focus({ preventScroll: true });
     e.preventDefault(); act(b.dataset.act, b.dataset.arg);
   });
   document.addEventListener('input', (e) => {

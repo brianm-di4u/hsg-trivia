@@ -135,7 +135,18 @@ body[data-theme="dark"] .page-card { background: var(--page-bg); }
   #board-tools { right: 6px; bottom: auto; top: 6px; }
   #board-tools .btn { min-height: 44px; padding: 4px 12px; font-size: 0.85rem; opacity: 0.94; }
 }
-.mcard.passport .mfoot { position: sticky; bottom: 0; background: inherit; padding: 8px 0; margin-bottom: -6px; }
+.mcard.passport { container-type: inline-size; overflow-wrap: anywhere; }
+.pp-journal { border-block: 1px dashed currentColor; padding-block: 6px; font-size: .9rem; }
+/* On a sideways phone the turn panel takes much of the viewport. */
+@container (max-width: 34rem) {
+  .passport .stamps { grid-template-columns: 1fr; }
+  .passport .stamps::before { display: none; }
+}
+.mcard.passport .mfoot { position: sticky; bottom: 0; z-index: 1; background: inherit; padding: 8px 0; margin-bottom: -6px; border-top: 1px solid currentColor; }
+.passport .mfoot .btn:focus { --focus-ring: 0 0 0 2px var(--focus-paper); outline: 2px solid var(--focus-ink); outline-offset: 2px; }
+@media (forced-colors: active) {
+  .passport .mfoot .btn:focus { outline-color: Highlight; }
+}
 #panel [data-key], .sheet [data-key] { scroll-margin-block: 6px; }
 #modal .qcard > .fb:first-child { margin: 0 0 12px; }
 
@@ -207,6 +218,10 @@ body.reduced .journal-done.ceremony::before { content: none; }
 .cover-opt { display: flex; align-items: stretch; gap: 6px; } .cover-sw { width: 14px; border-radius: 4px; border: 1px solid var(--color-border); flex: 0 0 auto; }
 #toast { position: fixed; top: calc(var(--top) + 8px); left: 50%; transform: translate(-50%, -12px); z-index: 60; width: min(92vw, 420px); pointer-events: none; opacity: 0; transition: opacity 0.3s, transform 0.3s; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
+/* Keep temporary banners off the pages while reading. The Android Back
+   notice has no kicker and must remain visible. */
+body:has(#modal:not([hidden]) .passport) #toast:has(.toast-k),
+body.scene-record:has(.jfacts) #toast:has(.toast-k) { visibility: hidden; }
 body.reduced #toast { transition: none; }
 .toast-i { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: var(--radius-lg); background: var(--color-primary); color: var(--color-on-primary); border: 2px solid var(--color-highlight); box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
 .toast-k { font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.85; } .toast-i strong { font-family: var(--font-serif-victorian); font-size: 1.1rem; }
