@@ -363,7 +363,7 @@ export function questionCardHTML(q, { purposeLine = '', allowLifeline = false, t
     if (gone) cls += ' gone';
     const mark = answered && i === q.correctIndex ? '<span class="mark" aria-label="correct answer">✔</span>' : answered && i === q.chosen ? '<span class="mark" aria-label="your answer">✘</span>' : '';
     if (answered && i === q.correctIndex && q.correct) cls += ' burst';
-    return `<button class="${cls}" data-act="answer" data-arg="${i}" data-key="ans${i}"${answered || gone || !canAnswer ? ' disabled' : ''}${!answered && !gone && canAnswer && i === q.choices.findIndex((_, j) => !q.removed.includes(j)) ? ' data-autofocus' : ''}><span class="key" aria-hidden="true">${'ABCD'[i]}</span><span class="atext">${esc(txt)}</span>${mark}</button>`;
+    return `<button class="${cls}" data-act="answer" data-arg="${i}" data-key="ans${i}"${answered || gone || !canAnswer ? ' disabled' : ''}${!answered && !gone && canAnswer && i === q.choices.findIndex((_, j) => !q.removed.includes(j)) ? ' data-autofocus' : ''}><span class="key">${'ABCD'[i]}</span><span class="atext">${esc(txt)}</span>${mark}</button>`;
   }).join('');
   const dist = DIST_OF[q.category];
   const art = cardArt(q); const banner = art && art.src;
@@ -373,15 +373,15 @@ export function questionCardHTML(q, { purposeLine = '', allowLifeline = false, t
   const prefix = q.purpose === 'quiz' ? 'solo-' : '';
   const slam = answered && dist && (q.outcome || []).some((o) => o.startsWith('Stamp earned')) ? `<div class="slam" aria-hidden="true">${stampImg(dist, true, 104)}</div>` : '';
   const gain = answered && q.correct ? (q.outcome || []).find((o) => /^\+\d|^Won \d/.test(o)) : null;
-  const fly = gain ? `<span class="flyup" aria-hidden="true">${esc(gain.replace(/^Won /, '+'))}</span>` : '';
-  const fb = answered ? `<div class="fb ${q.correct ? 'ok' : 'bad'}" role="status">${slam}${fly}
-      <p class="verdict">${verdict(q)} ${q.outcome && q.outcome.length ? `<span class="outcome">${esc(q.outcome.join(' · '))}</span>` : ''}</p>
+  const reward = (q.outcome || []).map(o => o === gain ? `<span class="flyup">${esc(o)}</span>` : esc(o)).join(' · ');
+  const fb = answered ? `<div class="fb ${q.correct ? 'ok' : 'bad'}" role="status">${slam}
+      <p class="verdict">${verdict(q)} ${q.outcome && q.outcome.length ? `<span class="outcome">${reward}</span>` : ''}</p>
       ${!q.correct ? `<p class="ansline">Answer: <strong>${esc(q.choices[q.correctIndex])}</strong></p>` : ''}
       <p class="expl">${esc(q.explanation)}</p>
       <p class="src">Source: ${esc(q.source)}</p></div>` : '';
-  const descent = answered && !q.correct && q.purpose === 'summit';
+  const lead = answered && q.purpose !== 'quiz';
   return `<div class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">
-    ${descent ? fb : ''}
+    ${lead ? fb : ''}
     ${banner ? `<div class="qbanner" data-era="${ERA[q.era] ? q.era : 'any'}"><img class="qart" src="${banner}" alt="" aria-hidden="true">${eraTag(q.era) ? `<span class="qera">${esc(eraTag(q.era))}</span>` : ''}<span class="qcap">Illustration · ${esc(art.name)}</span></div>` : ''}
     <div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${prefix}mtitle">${esc(q.category)}</div><div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${esc(eraName(q.era))}</div></div>${badge}</div>
     ${purposeLine ? `<p class="purpose">${purposeLine}</p>` : ''}
@@ -389,7 +389,7 @@ export function questionCardHTML(q, { purposeLine = '', allowLifeline = false, t
     <h2 class="qtext" id="${prefix}qtext">${esc(q.text)}</h2>
     <div class="answers">${answers}</div>
     ${!answered && allowLifeline ? `<div class="qtools">${btn('lifeline', `${q.purpose === 'summit' ? 'Summit hint' : 'Ask the bellhop · 50/50'} · ${plural(Game.lifelineCost(q), 'ticket')}`, { cls: 'ghost small', hint: 'F', dis: tickets < Game.lifelineCost(q) || q.removed.length > 0 })}</div>` : ''}
-    ${descent ? '' : fb}
+    ${lead ? '' : fb}
   </div>`;
 }
 

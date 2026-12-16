@@ -177,15 +177,15 @@ body[data-theme="dark"] .badge.claim { color: #FFB38A; } body[data-theme="dark"]
   border: 2px solid var(--card-edge); border-radius: var(--radius-md); background: var(--color-bg); color: var(--color-text); font-weight: 600; }
 .ans:hover:not([disabled]) { border-color: var(--cat); }
 .ans .key { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--cat); color: var(--catink); font-weight: 800; font-family: var(--font-mono); }
-.ans[disabled] { cursor: default; }
+.ans[disabled] { cursor: default; opacity: 1; -webkit-text-fill-color: currentColor; }
 .ans.right { border-color: var(--color-success); background: rgba(46, 106, 60, 0.16); }
 .ans.wrong { border-color: var(--color-danger); background: rgba(154, 42, 28, 0.13); }
-.ans.dim { opacity: 0.55; }
+.ans.dim { background: transparent; border-style: dashed; }
 .ans.gone { display: none; }
 .ans .mark { font-weight: 900; font-size: 1.2rem; }
 .ans.right .mark { color: var(--color-success); } .ans.wrong .mark { color: var(--color-danger); }
 .qtools { display: flex; justify-content: flex-end; margin-top: 10px; }
-.fb { margin-top: 14px; padding: 10px 14px; border-radius: var(--radius-md); border-left: 6px solid; background: var(--color-bg); color: var(--color-text); }
+.fb { overflow-wrap: anywhere; margin-top: 14px; padding: 10px 14px; border-radius: var(--radius-md); border-left: 6px solid; background: var(--color-bg); color: var(--color-text); }
 .fb.ok { border-color: var(--color-success); } .fb.bad { border-color: var(--color-danger); }
 .fb p { margin: 4px 0; }
 .verdict { font-weight: 800; font-size: 1.1rem; }
