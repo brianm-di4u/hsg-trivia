@@ -629,10 +629,13 @@ function dailyCalendarHTML(dh) {
   if (!dh.calendar.length) return '';
   const cells = dh.calendar.map((c, i) => {
     const day = +c.date.slice(8), today = i === dh.calendar.length - 1;
-    const label = c.total ? `${dayWords(c.date)}: ${c.right} of ${c.total} right` : `${dayWords(c.date)}${today ? ' (today)' : ''}: not played`;
-    return `<li class="${c.total ? 'on' : ''}${today ? ' today' : ''}" role="img" aria-label="${label}"><b>${day}</b>${c.total ? `<span>${c.right}</span><i style="width:${Math.round((100 * c.right) / c.total)}%"></i>` : ''}</li>`;
+    const label = c.total ? `${dayWords(c.date)}: ${c.right} of ${c.total} right` : `${dayWords(c.date)}${today ? ' (today)' : ''}: ${c.started ? 'started, no result' : 'not played'}`;
+    return `<li class="${c.total ? 'on' : ''}${today ? ' today' : ''}" role="img" aria-label="${label}"><b>${day}</b>${c.total ? `<span>${c.right}</span><i style="width:${Math.round((100 * c.right) / c.total)}%"></i>` : c.started ? '<span>—</span>' : ''}</li>`;
   }).join('');
-  return `<h3>Daily Challenge, last 28 days</h3><ol class="daily-cal" aria-label="Daily Challenges, oldest first, today last">${cells}</ol><p class="hint">A day played shows how many of its questions were right.</p>`;
+  return `<h3>Daily Challenge, last 28 days</h3>
+    ${G.save.dailyRecovered ? '<p class="hint" role="status">Some saved Daily entries were invalid. Only usable dates and results count here.</p>' : ''}
+    <ol class="daily-cal" aria-label="Daily Challenges, oldest first, today last">${cells}</ol>
+    <p class="hint">A day played shows how many of its questions were right.${dh.calendar.some(c => c.started) ? ' A dash means you started without a result.' : ''}</p>`;
 }
 function recordHTML() {
   const d = G.save.data; const st = d.stats; const dr = d.daily || {};

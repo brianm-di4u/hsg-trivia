@@ -38,12 +38,30 @@ const SETTINGS = new Set(['sound', 'effects', 'music', 'ambience', 'softSteam', 
 export const FRESH_PROFILE_SETTINGS = { aiSpeed: 'brisk', seenCoach: false }; // seenCoach false: a brand-new player gets the first-run tips; a save without the key is not a newcomer
 let fallbackGeneration = 0;
 const generation = () => globalThis.crypto?.randomUUID?.() || ('trip-' + Date.now().toString(36) + '-' + (++fallbackGeneration) + '-' + Math.random().toString(36).slice(2));
-const previousDay = (day) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+// Date.parse accepts Feb 29 in an ordinary year by rolling it into March.
+// Round-trip in UTC so local time and daylight saving never change a calendar key.
+const validDay = (day) => {
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day.startsWith('0000')) return false;
+  const date = new Date(day + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+};
+const previousDay = (day) => {
+  if (!validDay(day) || day === '0001-01-01') return null;
+  const d = new Date(day + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+};
+const completedDays = (results) => Object.keys(results).filter(d => validDay(d) && object(results[d])).sort();
+function refreshStreak(daily, days) {
+  daily.last = days.at(-1) || null;
+  daily.streak = days.length ? 1 : 0;
+  for (let i = days.length - 1; i > 0 && previousDay(days[i]) === days[i - 1]; i--) daily.streak++;
+}
 // The streak as a player should see it on `today`: the stored one while the last Daily was today or yesterday, otherwise 0 (P-N02).
 // The stored value is left alone; the next result recomputes it from the dated results.
 export const liveStreak = (daily, today) => {
   const n = (daily && daily.streak) | 0;
-  return n > 0 && daily.last && (daily.last === today || daily.last === previousDay(today)) ? n : 0;
+  return n > 0 && validDay(today) && validDay(daily.last) && (daily.last === today || daily.last === previousDay(today)) ? n : 0;
 };
 
 // S3-13: what the Daily Challenge history shows, worked out from the dated results alone (nothing extra is saved, so a save from before has it all):
@@ -51,23 +69,26 @@ export const liveStreak = (daily, today) => {
 export const DAILY_CALENDAR_DAYS = 28;
 export const dailyHistory = (daily, today) => {
   const results = daily && object(daily.results) ? daily.results : {};
-  const days = Object.keys(results).filter((d) => DATE.test(d) && object(results[d])).sort();
+  const days = completedDays(results);
   let best = 0, run = 0, prev = null;
   for (const d of days) { run = prev && previousDay(d) === prev ? run + 1 : 1; best = Math.max(best, run); prev = d; }
   let right = 0, total = 0;
   const of = (r) => { const total = typeof r.marks === 'string' && r.marks.length ? r.marks.length : 7; return { right: Math.max(0, Math.min(total, Number.isFinite(r.right) ? r.right : 0)), total }; };
   for (const d of days) { const o = of(results[d]); right += o.right; total += o.total; }
   const calendar = [];
-  if (DATE.test(today || '')) { let d = today; for (let i = 0; i < DAILY_CALENDAR_DAYS; i++) { const r = object(results[d]) ? { date: d, ...of(results[d]) } : { date: d, right: null, total: null }; calendar.unshift(r); d = previousDay(d); } }
+  let d = validDay(today) ? today : null;
+  for (let i = 0; d && i < DAILY_CALENDAR_DAYS; i++, d = previousDay(d)) {
+    calendar.unshift(object(results[d]) ? { date: d, ...of(results[d]) }
+      : { date: d, right: null, total: null, started: dailyTaken(daily, d) });
+  }
   return { best, played: days.length, right, total, calendar };
 };
 
 // S6-18: the days whose Daily Challenge was started, kept beside the results (a save from before has none): a Daily played again after its first run,
 // finished or not, is practice and is not counted. At most DAILY_STARTED_MAX days are kept, the newest.
 const DAILY_STARTED_MAX = 30;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const cleanStarted = (v) => Object.fromEntries((object(v) ? Object.keys(v).filter((d) => DATE.test(d) && v[d] === true).sort().slice(-DAILY_STARTED_MAX) : []).map((d) => [d, true]));
-export const dailyTaken = (daily, date) => !!daily && ((object(daily.results) && own(daily.results, date)) || (object(daily.started) && daily.started[date] === true));
+const cleanStarted = (v) => Object.fromEntries((object(v) ? Object.keys(v).filter((d) => validDay(d) && v[d] === true).sort().slice(-DAILY_STARTED_MAX) : []).map((d) => [d, true]));
+export const dailyTaken = (daily, date) => !!daily && validDay(date) && ((object(daily.results) && own(daily.results, date)) || (object(daily.started) && daily.started[date] === true));
 
 // A readable save whose version number is higher than this build knows: left exactly as it is, for the newer build to find again (C4-01).
 // Damaged, truncated or wrong-shaped text is not this case and is set aside as before.
@@ -98,6 +119,13 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     out.settings = { ...out.settings };
     out.best = { ...out.best, era: { ...(out.best.era || {}) } };
     out.daily = { ...out.daily, results: { ...(out.daily.results || {}) } };
+    // Keep the original result rows for recovery. Only usable days feed statistics.
+    const { results, last, started } = out.daily;
+    if ((last != null && !validDay(last)) || Object.keys(results).some(d => !validDay(d) || !object(results[d]))) {
+      store.dailyRecovered = true;
+      refreshStreak(out.daily, completedDays(results));
+    }
+    if (started && Object.keys(started).some(d => !validDay(d))) store.dailyRecovered = true;
     if (own(data.daily || {}, 'started')) out.daily.started = cleanStarted(data.daily.started);
     if (own(data, 'bestMeta')) out.bestMeta = cleanBestMeta(data.bestMeta);
     if (own(data, 'seen')) out.seen = cleanSeen(data.seen); // absent until the first question is asked: a save from before gains nothing else
@@ -118,6 +146,7 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
   };
   const readOrNull = () => { try { return read(); } catch { store.ok = false; return null; } };
   store.load = () => {
+    store.dailyRecovered = false;
     store.newer = false;
     try { store.fresh = storage().getItem(KEY) === null; } catch { store.fresh = true; }
     try { store.newer = isNewerSave(storage().getItem(KEY)); } catch { /* unreadable storage is handled below */ }
@@ -195,22 +224,16 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
       const meta = int(q.right, 0, 99) && int(q.total, 1, 99) && int(q.timer, 0, 600) ? { right: q.right, total: q.total, timer: q.timer } : null;
       if (q.kind === 'quick') { if (q.score > (next.best.quick || 0)) { next.best.quick = q.score; if (meta) next.bestMeta = { ...cleanBestMeta(next.bestMeta), quick: meta }; } }
       if (q.kind === 'era') { if (q.score > (next.best.era[q.era] || 0)) { next.best.era[q.era] = q.score; if (meta) { const bm = cleanBestMeta(next.bestMeta); bm.era[q.era] = meta; next.bestMeta = bm; } } }
-      if (q.kind === 'daily' && !own(next.daily.results, q.date)) { next.daily.results[q.date] = { score: q.score, right: q.right, marks: q.marks }; dailyChanged = true; }
+      if (q.kind === 'daily' && validDay(q.date) && !own(next.daily.results, q.date)) { next.daily.results[q.date] = { score: q.score, right: q.right, marks: q.marks }; dailyChanged = true; }
     }
-    const days = Object.keys(next.daily.results).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
-    if (dailyChanged && days.length) {
-      next.daily.last = days[days.length - 1];
-      let d = next.daily.last, streak = 0;
-      while (own(next.daily.results, d)) { streak++; d = previousDay(d); }
-      next.daily.streak = streak;
-    }
+    if (dailyChanged) refreshStreak(next.daily, completedDays(next.daily.results));
     if (!write(next)) return unavailable();
     store.pending.quiz = [];
     return { ok: true };
   };
   // The first question of a counted Daily was shown: today's Daily is taken from now on, so another run is practice (S6-18).
   store.commitDailyStart = (date) => {
-    if (!DATE.test(date)) return { ok: true };
+    if (!validDay(date)) return { ok: true };
     const current = readOrNull(); if (!current) return unavailable();
     if (dailyTaken(current.daily, date)) return { ok: true };
     const next = clone(current); next.daily.started = cleanStarted({ ...(next.daily.started || {}), [date]: true });
