@@ -99,20 +99,34 @@ export const isNewerSave = (raw) => {
   return object(data) && Number.isInteger(data.v) && data.v > 1;
 };
 
-export function createSaveStore({ storage = () => window.localStorage, newGeneration = generation, onConflict = () => {} } = {}) {
+export function createSaveStore({ storage = () => window.localStorage, newGeneration = generation, onConflict = () => {}, onNewer = () => {} } = {}) {
   let trailBase = null, conflictNotified = false;
   // newer: the stored save carries a version this build does not know (C4-01). It is never written over: this visit plays from defaults held in memory.
   const store = { data: defaults(), ok: true, fresh: true, newer: false, trailDiscarded: false, pending: { reservation: null, trail: null, settings: {}, quiz: [], progress: [] } };
+  // Check even between the initial read and quarantine/write. Keep this visit's
+  // state if another tab upgrades the save while this game is running.
+  let observed;
+  function inspect() {
+    const raw = storage().getItem(KEY);
+    if (!store.newer && isNewerSave(raw)) { store.newer = true; onNewer(); }
+    return raw;
+  }
+  function quarantine() {
+    try {
+      if (!store.newer && inspect() === observed && !store.newer) storage().setItem(KEY + '.bad', observed);
+    } catch { /* quarantine is best effort */ }
+  }
   const read = () => {
     if (store.newer) return clone(store.data); // the visit's own state lives in memory only
-    const raw = storage().getItem(KEY);
+    const raw = observed = inspect();
+    if (store.newer) return clone(store.data);
     if (raw === null) return defaults(); // External clear never falls back to an old cached object.
     let data = null;
     try { data = JSON.parse(raw); } catch { /* truncated or not JSON: handled below */ }
     if (!object(data) || data.v !== 1 || ['settings', 'best', 'daily'].some((k) => own(data, k) && !object(data[k]))) {
       // Unreadable (cut off, wrong shape, other version): keep the raw text for recovery and start from defaults, so
       // the next write replaces the key instead of every write being refused for good.
-      try { storage().setItem(KEY + '.bad', raw); } catch { /* quarantine is best effort */ }
+      quarantine();
       return defaults();
     }
     const out = { ...defaults(), ...data };
@@ -140,24 +154,27 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
   };
   const write = (next) => {
     if (store.fresh) next = { ...next, settings: { ...FRESH_PROFILE_SETTINGS, ...next.settings } };
-    if (store.newer) { store.data = clone(next); store.ok = true; store.fresh = false; return true; } // kept in memory, never stored
-    try { storage().setItem(KEY, JSON.stringify(next)); store.data = clone(next); store.ok = true; store.fresh = false; return true; }
+    try {
+      if (!store.newer) {
+        const raw = inspect();
+        if (!store.newer && raw !== observed) { store.ok = false; return false; }
+        if (!store.newer) storage().setItem(KEY, JSON.stringify(next));
+      }
+      store.data = clone(next); store.ok = true; store.fresh = false; return true;
+    }
     catch { store.ok = false; return false; }
   };
   const readOrNull = () => { try { return read(); } catch { store.ok = false; return null; } };
   store.load = () => {
     store.dailyRecovered = false;
-    store.newer = false;
-    try { store.fresh = storage().getItem(KEY) === null; } catch { store.fresh = true; }
-    try { store.newer = isNewerSave(storage().getItem(KEY)); } catch { /* unreadable storage is handled below */ }
-    if (store.newer) store.data = defaults();
     const current = readOrNull();
+    store.fresh = observed == null;
     if (!current) return unavailable();
     store.data = clone(current); trailBase = group(current); conflictNotified = false;
     store.pending = { reservation: null, trail: null, settings: {}, quiz: [], progress: [] };
     // A trip the game could not play is not offered. Its raw text is kept under the .bad key and the live key is replaced by the next trip's first save.
     store.trailDiscarded = !store.newer && !!current.trail && !validTrail(current.trail);
-    if (store.trailDiscarded) { try { storage().setItem(KEY + '.bad', storage().getItem(KEY)); } catch { /* quarantine is best effort */ } }
+    if (store.trailDiscarded) quarantine();
     return { ok: true };
   };
   store.updateSettings = (changes) => {

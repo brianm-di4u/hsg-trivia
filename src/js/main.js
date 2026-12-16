@@ -35,7 +35,7 @@ const validSettings = (s) => {
 };
 
 // ---------- save ----------
-G.save = createSaveStore({ onConflict() {
+G.save = createSaveStore({ onNewer() { UI.announce(UI.NEWER_SAVE_NOTE); }, onConflict() {
   ui.saveConflict = true;
   UI.announce('The saved trip changed in another tab. This trip will not overwrite it.');
   UI.update();
@@ -842,7 +842,6 @@ window.__game = {
 function boot() {
   noted(G.save.load());
   noted(G.save.settleJournal(G.today())); // C4-08, C4-04
-  if (G.save.newer) UI.announce(UI.NEWER_SAVE_NOTE);
   G.state = newState();
   G.rng = makeRng((Date.now() ^ 0x5eed) >>> 0);
   ui.finishCoach = () => changeSettings({ seenCoach: true });
