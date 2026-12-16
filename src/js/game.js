@@ -216,25 +216,31 @@ export function beginTurn() {
 export function pass() { if (T().phase === 'pass') { T().phase = 'roll'; G.hooks.update(); } }
 
 // ---------- roll and move ----------
+export function rollOptions(p, face) {
+  const options = reachable(p.node, face, eligible(p));
+  if (p.kind === 'ai') options.sort((a, b) => scoreDest(p, b.node) - scoreDest(p, a.node) || a.node - b.node);
+  else options.sort((a, b) => NODES[a.node].x - NODES[b.node].x || NODES[a.node].y - NODES[b.node].y || a.node - b.node);
+  return options;
+}
 export function roll(force) {
   const t = T(); if (t.phase !== 'roll') return false;
   const p = cur();
   t.roll = force ? clamp(force | 0, 1, 6) : 1 + G.rng.int(6);
-  t.dests = reachable(p.node, t.roll, eligible(p)).map((d) => ({ node: d.node, path: d.path }));
+  t.dests = rollOptions(p, t.roll);
   const choices = t.dests; // unique even when a reroll repeats the face
   sfx('gauge', { n: t.roll }, () => T() === t && t.dests === choices && ['choose', 'stuck'].includes(t.phase));
   // A computer traveler's list is ordered best first (it takes the first). A human's is ordered across the board, left to right, so that nothing in the
   // order or in the preselected first row hints at the best move, and the arrow keys move across the map the way they read (S2-03).
-  if (p.kind === 'ai') t.dests.sort((a, b) => scoreDest(p, b.node) - scoreDest(p, a.node) || a.node - b.node);
-  else t.dests.sort((a, b) => NODES[a.node].x - NODES[b.node].x || NODES[a.node].y - NODES[b.node].y || a.node - b.node);
   t.sel = 0;
   log(`${p.name} rolled a ${t.roll}.`);
   if (!t.dests.length) {
     t.phase = 'stuck'; log(`No space is exactly ${t.roll} steps away. ${p.name} waits in the steam.`);
+    if (p.kind === 'human') G.hooks.save({ decision: true });
     G.hooks.update(); armAutoEnd(t);
     return true;
   }
   t.phase = 'choose';
+  if (p.kind === 'human') G.hooks.save({ decision: true });
   G.hooks.update(); aiMaybe();
   return true;
 }
@@ -261,7 +267,7 @@ export function choose(arg) {
   return true;
 }
 
-export function selectDest(delta) { const t = T(); if (t.phase !== 'choose' || !t.dests.length) return; t.sel = (t.sel + delta + t.dests.length) % t.dests.length; sfx('click'); G.hooks.update(); }
+export function selectDest(delta) { const t = T(); if (t.phase !== 'choose' || !t.dests.length) return; t.sel = (t.sel + delta + t.dests.length) % t.dests.length; sfx('click'); G.hooks.save({ decision: true }); G.hooks.update(); }
 
 // ---------- resolve the landed space ----------
 function resolve() {
@@ -283,6 +289,7 @@ function resolve() {
       armAutoEnd(t);
       return;
   }
+  if (p.kind === 'human' && ['summit', 'wager', 'jury'].includes(t.phase)) G.hooks.save({ decision: true });
   G.hooks.update(); aiMaybe();
 }
 
@@ -314,7 +321,7 @@ export function summitRedraw() {
   const t = T(); const p = cur(); if (!canRedraw(p)) return false;
   const others = CATS.filter((c) => c.id !== t.pending.cat);
   t.pending.cat = others[G.rng.int(others.length)].id; t.pending.redraws = (t.pending.redraws | 0) + 1;
-  log(`${p.name} spins the vane again: ${t.pending.cat}.`); sfx('click'); G.hooks.update();
+  log(`${p.name} spins the vane again: ${t.pending.cat}.`); sfx('click'); G.hooks.save({ decision: true }); G.hooks.update();
   return true;
 }
 
@@ -343,7 +350,7 @@ export function lifeline() {
   const wrongs = [0, 1, 2, 3].filter((i) => i !== q.correctIndex);
   const keep = wrongs[G.rng.int(3)];
   q.removed = wrongs.filter((i) => i !== keep);
-  if (p.kind === 'human' && q.purpose === 'wager') G.hooks.save({ inQuestion: true });
+  if (p.kind === 'human') G.hooks.save({ inQuestion: true });
   log(`${p.name} uses the ${hint ? 'Summit hint' : '50/50'} (${cost} tickets).`);
   G.hooks.update();
   return true;

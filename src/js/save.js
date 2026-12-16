@@ -1,5 +1,5 @@
 // Intent-scoped v1 persistence. A preference never writes a cached progress snapshot.
-import { NODES } from './board.js';
+import { NODES, LANDMARK } from './board.js';
 import { freshRecord, cleanRecord, applyIntent, settleJournal } from './record.js';
 const KEY = 'hs-trivia-v1';
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -28,11 +28,70 @@ const validPlayer = (p) => object(p) && int(p.node, 0, NODES.length - 1) && (p.k
   && typeof p.shape === 'string' && typeof p.color === 'string' && Array.isArray(p.stamps) && p.stamps.every((s) => typeof s === 'string')
   && num(p.tickets) && num(p.skill) && num(p.correct) && num(p.answered) && num(p.streak) && object(p.catStats) && (p.kind !== 'ai' || ['easy', 'medium', 'hard'].includes(p.level));
 export const validTrail = (t) => object(t) && int(t.target, 1, 8) && int(t.round, 1, 1e6) && Array.isArray(t.players) && t.players.length >= 1 && t.players.length <= 6
-  && t.players.every(validPlayer) && int(t.turn, 0, t.players.length - 1) && PHASES.has(t.phase) && Array.isArray(t.log) && Array.isArray(t.dests)
+  && t.players.every((p, i) => validPlayer(p) && p.id === i && new Set(p.stamps).size === p.stamps.length
+    && p.stamps.every(s => own(LANDMARK, s))
+    && (!own(p, 'rerolls') || int(p.rerolls, 0, 1e6))) && int(t.turn, 0, t.players.length - 1) && PHASES.has(t.phase) && Array.isArray(t.log) && Array.isArray(t.dests)
   && (t.pending === null || object(t.pending));
 export const validOpenQuestion = (q) => object(q) && typeof q.id === 'string' && typeof q.category === 'string' && typeof q.text === 'string' && ['easy', 'medium', 'hard'].includes(q.difficulty)
   && Array.isArray(q.choices) && q.choices.length === 4 && q.choices.every((c) => typeof c === 'string') && int(q.correctIndex, 0, 3)
-  && Array.isArray(q.removed) && q.chosen === null && num(q.timeLeft) && num(q.timeMax);
+  && Array.isArray(q.removed) && [0, 2].includes(q.removed.length) && new Set(q.removed).size === q.removed.length
+  && q.removed.every(i => int(i, 0, 3) && i !== q.correctIndex) && q.chosen === null
+  && [0, 10, 20, 30].includes(q.timeMax) && num(q.timeLeft) && q.timeLeft >= 0 && q.timeLeft <= q.timeMax;
+
+// Restore only decisions already offered to a person. Never deserialize route
+// paths or trust saved question prose, scoring fields or a paid hint's answer.
+export function restoreDecision(t, rules) {
+  const p = t.players[t.turn], at = NODES[p.node], pd = t.pending;
+  const q = t.question;
+  delete t.question;
+  if (p.kind !== 'human' || p.skip) return null;
+  if (['choose', 'stuck'].includes(t.phase)) {
+    if (!int(t.roll, 1, 6) || typeof t.rerolled !== 'boolean' || (t.rerolled && !p.rerolls) || pd) return null;
+    const options = rules.rollOptions(p, t.roll);
+    if ((t.phase === 'choose') !== !!options.length || !int(t.sel, 0, Math.max(0, options.length - 1))) return null;
+    t.dests = options;
+    return { question: null };
+  }
+  const summit = at.type === 'tower' && pd?.kind === 'summit' && own(LANDMARK, pd.cat)
+    && int(pd.redraws ?? 0, 0, rules.ECON.SUMMIT_REDRAWS);
+  if (t.phase === 'summit' ? summit : ['jury', 'wager'].includes(t.phase) && at.type === t.phase && pd?.kind === t.phase) {
+    return { question: null };
+  }
+  if (t.phase !== 'question' || !validOpenQuestion(q)) return null;
+  const bank = rules.getQ(q.id);
+  if (!bank || q.category !== bank.category || q.choices[q.correctIndex] !== bank.answer ||
+      signature(q.choices.slice().sort()) !== signature([bank.answer, ...bank.wrong.slice(0, 3)].sort())) return null;
+  const extra = {};
+  switch (q.purpose) {
+    case 'summit':
+      if (!summit || bank.category !== pd.cat || bank.difficulty !== 'hard') return null;
+      break;
+    case 'wager': {
+      // The stake was capped before a hint was bought. Older builds allowed
+      // spending reserved tickets. Their existing loss is capped at settlement.
+      const available = p.tickets + (q.removed.length ? rules.lifelineCost(q) : 0);
+      if (at.type !== 'wager' || pd?.kind !== 'wager' || q.wager !== pd.wager ||
+          !int(q.wager, 0, rules.wagerCap({ tickets: available }))) return null;
+      extra.wager = q.wager;
+      break;
+    }
+    case 'jury':
+      if (at.type !== 'jury' || pd?.kind !== 'jury' || bank.category !== 'Legends & Oddities') return null;
+      break;
+    case 'district':
+      if (at.type !== 'cat' || at.cat !== bank.category) return null;
+      break;
+    case 'landmark': case 'expressLandmark': case 'warpLandmark':
+      if (at.type !== 'landmark' || at.cat !== bank.category || (q.landmarkCat && q.landmarkCat !== at.cat)) return null;
+      if (q.purpose !== 'landmark') extra.landmarkCat = at.cat;
+      break;
+    default: return null;
+  }
+  return { question: { id: bank.id, text: bank.question, explanation: bank.explanation, category: bank.category,
+    era: bank.era, difficulty: bank.difficulty, confidence: bank.confidence, source: bank.source, sourceUrl: bank.sourceUrl,
+    correctIndex: q.correctIndex, choices: q.choices, chosen: null, correct: null, purpose: q.purpose,
+    removed: q.removed, timeLeft: q.timeLeft, timeMax: q.timeMax, hadStamp: p.stamps.includes(bank.category), ...extra } };
+}
 const SETTINGS = new Set(['sound', 'effects', 'music', 'ambience', 'softSteam', 'volume', 'timer', 'motion', 'textScale', 'theme', 'passScreen', 'aiSpeed', 'seenCoach', 'haptics']);
 // A brand-new profile gets the Brisk AI speed written with its first save. A save from before this setting existed has no aiSpeed: that player played at Normal and keeps it.
 export const FRESH_PROFILE_SETTINGS = { aiSpeed: 'brisk', seenCoach: false }; // seenCoach false: a brand-new player gets the first-run tips; a save without the key is not a newcomer

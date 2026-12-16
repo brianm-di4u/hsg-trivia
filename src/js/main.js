@@ -1,6 +1,6 @@
 // Boot, main loop, save/load, input wiring and the window.__game test hooks.
 import { makeRng, deepMerge, todayISO } from './util.js';
-import { BANK, CAT, getQ } from './data.js';
+import { BANK, getQ } from './data.js';
 import { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, SPUR_ENTRY, BOARD_W, BOARD_H, GEO_META } from './board.js';
 import * as Game from './game.js';
 import { G } from './game.js';
@@ -10,7 +10,7 @@ import * as UI from './ui.js';
 import { ui } from './ui.js';
 import { sfx, cancelCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, audioList, audioRender, audioInfo } from './audio.js';
 import { ART } from './assets.js';
-import { createSaveStore, validTrail, validOpenQuestion, SEEN_MAX } from './save.js';
+import { createSaveStore, validTrail, restoreDecision, SEEN_MAX } from './save.js';
 
 const SAVE_KEY = 'hs-trivia-v1';
 // Android browsers turn a swipe in from either side edge into Back (see --edge-guard in feel.css and the Back guard below).
@@ -65,10 +65,10 @@ function commitSnapshot() {
   }
   return r;
 }
-function saveTrail({ afterAnswer = false, inQuestion = false, terminal = false, finish = null } = {}) {
+function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, terminal = false, finish = null } = {}) {
   const t = G.state.trail; if (!t) return;
   // inQuestion: a human's open question is stored as it stands (question, choice order, time left), so Continue returns to it.
-  const snap = terminal || t.phase === 'over' ? null : JSON.parse(JSON.stringify(inQuestion ? { ...t, question: G.state.question } : { ...t, phase: 'roll', roll: null, dests: [], pending: null }));
+  const snap = terminal || t.phase === 'over' ? null : JSON.parse(JSON.stringify(inQuestion ? { ...t, question: G.state.question } : decision ? t : { ...t, phase: 'roll', roll: null, dests: [], pending: null }));
   if (snap && afterAnswer) {
     // Saved right after an answer scores: store the state endTurn will reach (the next player's turn), so that reloading
     // neither re-asks the question nor undoes the result. A missed Summit question sends the token to the trailhead.
@@ -83,7 +83,9 @@ function saveTrail({ afterAnswer = false, inQuestion = false, terminal = false, 
 // Leaving the page: record the time left on an open question, and retry a write that failed.
 function saveOnLeave() {
   const q = G.state.question, t = G.state.trail;
-  if (G.state.scene === 'game' && t && t.phase === 'question' && q && q.chosen === null && Game.cur().kind === 'human') saveTrail({ inQuestion: true });
+  const live = underlyingScene() === 'game' && t && Game.cur().kind === 'human';
+  if (live && t.phase === 'question' && q && q.chosen === null) saveTrail({ inQuestion: true });
+  else if (live && ['choose', 'stuck', 'summit', 'wager', 'jury'].includes(t.phase)) saveTrail({ decision: true });
   else retryUnsavedTrail();
 }
 function retryUnsavedTrail() {
@@ -174,6 +176,7 @@ function leaveQuiz() {
   else scene('title');
 }
 function goto(name) {
+  if (name === 'title' && underlyingScene() === 'game') saveOnLeave();
   if (name === 'title' && underlyingScene() === 'quiz') return leaveQuiz();
   if (['help', 'settings'].includes(name)) prevScene = underlyingScene();
   scene(name);
@@ -272,20 +275,26 @@ const ACTIONS = {
       if (G.save.pending.trail) { UI.update(); return; }
     }
     const saved = G.save.adoptTrail();
-    if (saved && !validTrail(saved.trail)) { G.save.trailDiscarded = true; UI.update(); return; } // never adopt a trip the game cannot draw
+    if (saved && (!validTrail(saved.trail) || saved.trail.players.some(p => NODES[p.node].spur && p.stamps.length < saved.trail.target))) {
+      turnSnap = null; G.save.trailDiscarded = true; UI.update(); return;
+    } // never adopt a trip the game cannot draw
     if (!saved) { UI.update(); return; }
     ui.saveConflict = false;
     turnSnap = JSON.parse(JSON.stringify(saved));
     G.lastRecord = null;
-    const sq = saved.trail.phase === 'question' && validOpenQuestion(saved.trail.question) ? saved.trail.question : null; delete saved.trail.question;
-    const bq = sq && getQ(sq.id); // only a question that is still in the bank, with its true answer, is brought back
-    const open = bq && CAT[sq.category] && sq.choices[sq.correctIndex] === bq.answer ? sq : null;
     G.state.trail = saved.trail; G.state.mode = 'trail'; G.state.asked = [...new Set([...(G.save.data.seen || []), ...(saved.asked || [])])].slice(-SEEN_MAX); // this trip's own history, after what other visits asked
     G.rng = makeRng((Date.now() ^ performance.now()) >>> 0); // new dice and questions, not a replay of the saved ones
     syncSavedSettings();
     R.resetTokens();
-    if (open) { G.state.question = open; scene('game'); } // back to the question that was on screen, with its time left
-    else { G.state.trail.phase = 'roll'; G.state.trail.pending = null; scene('game'); Game.beginTurn(); } // a question that is no longer in the bank (or has a new answer) is not drawn: the turn starts afresh
+    const restored = restoreDecision(saved.trail, Game);
+    G.state.question = restored?.question || null;
+    if (restored) scene('game');
+    else {
+      const recover = saved.trail.phase !== 'roll';
+      Object.assign(saved.trail, { phase: 'roll', pending: null, dests: [], roll: null });
+      scene('game'); Game.beginTurn();
+      if (recover) UI.notice('That saved choice is no longer available. Start this turn again.');
+    }
   },
   'start-trail': () => {
     const su = ui.setup;
@@ -401,6 +410,7 @@ function wireInput() {
     const index = rows.indexOf(e.target);
     if (index < 0 || t.phase !== 'choose' || index === t.sel) return;
     t.sel = index; R.view.dirty = true;
+    if (Game.cur().kind === 'human') saveTrail({ decision: true });
     rows.forEach((row, i) => {
       row.classList.toggle('sel', i === index);
       row.setAttribute('aria-current', String(i === index));
