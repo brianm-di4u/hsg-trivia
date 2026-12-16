@@ -112,6 +112,17 @@ export function showScene(name) {
   update();
 }
 
+export function blockingSheet() {
+  return !!(ui.crash || ui.saveConflict || ui.confirm || (G.state.scene === 'game' && G.state.trail?.phase === 'pass'));
+}
+function isolateSheet() {
+  const on = blockingSheet();
+  for (const id of ['#stage', '#topbar', '#scenes', '#panel']) {
+    const el = $(id);
+    if (el.inert !== on) el.inert = on;
+  }
+  $('#modal').classList.toggle('blocking', on);
+}
 export function update() {
   G.hooks.syncPause?.();
   const st = G.state; const sc = st.scene;
@@ -128,6 +139,7 @@ export function update() {
   const panelChanged = sc === 'game' && write($('#panel'), panelHTML(), 'panel');
   const m = ui.crash ? crashHTML() : ui.saveConflict ? saveConflictHTML() : ui.confirm ? confirmHTML() : sc === 'game' ? modalHTML() : '';
   const modal = $('#modal');
+  isolateSheet();
   const was = !modal.hidden;
   if (m) {
     let sheet = modal.firstElementChild;
@@ -171,7 +183,7 @@ export function revealControl(el) {
 function focusFirst(root) {
   if (!root) return;
   const el = root.querySelector('[data-autofocus]:not(:disabled)') || root.querySelector('button:enabled, input:enabled, select:enabled');
-  if (el && (root.id === 'panel' || el.matches('.chip'))) revealControl(el);
+  if (el && (root.id === 'panel' || root.matches('#modal.blocking') || el.matches('.chip'))) revealControl(el);
   else if (el) el.focus({ preventScroll: true });
 }
 
@@ -196,7 +208,7 @@ function titleHTML() {
       ${btn('goto', 'Trail Game <small>board game · 1–6 players</small>', { arg: 'setup', cls: has ? '' : 'primary', auto: !has })}
       ${btn('quick', `Quick 10 <small>ten questions, solo${sv.best.quick ? ' · best ' + pts(sv.best.quick) : ''}</small>`)}
       ${btn('goto', 'Era Express <small>pick a period of history</small>', { arg: 'era' })}
-      ${btn('daily', `Daily Challenge <small>${daily ? `done today · ${daily.score} pts · replay is practice` : taken ? 'started today · replay is practice' : '7 questions for today'}</small>`)}
+      ${btn('daily', `Daily Challenge <small>${daily ? `done today · ${daily.score} pts · replay is practice` : taken ? 'started today · replay is practice' : '7 questions for today · Only your first try counts, even if you quit.'}</small>`)}
     </div>
     <div class="menu small">${btn('goto', 'How to play', { arg: 'help' })}${btn('goto', 'Settings', { arg: 'settings' })}${btn('goto', 'Trail Record', { arg: 'record' })}</div>
     <p class="foot">${BANK.length} sourced questions · Trail wins: ${sv.stats.wins} · Best Quick 10: ${sv.best.quick || '—'} · Daily streak: ${liveStreak(sv.daily, G.today())}</p>
@@ -491,7 +503,7 @@ function trolleyHTML() {
 // Drawn straight into the dialog layer: update() may be the very thing that is failing.
 export function showCrash() {
   if (ui.crash) return;
-  ui.crash = true; G.hooks.syncPause?.();
+  ui.crash = true; G.hooks.syncPause?.(); isolateSheet();
   const modal = $('#modal');
   modal.innerHTML = `<div class="sheet enter" role="dialog" aria-modal="true" aria-labelledby="mtitle">${crashHTML()}</div>`;
   modal.hidden = false; document.body.classList.add('modal-open');
@@ -509,7 +521,7 @@ function saveConflictHTML() {
 const CONFIRM = {
   restart: (c) => ['Restart this trip?', `Your trip so far (round ${c.round}) will be lost.`, 'Restart and lose this trip'],
   'new-trail': (c) => ['Replace your saved trip?', `Starting a new trip replaces your saved trip (round ${c.round}).`, 'Start a new trip'],
-  'quit-quiz': () => ['Quit this quiz?', 'Your answers so far will be lost.', 'Quit the quiz'],
+  'quit-quiz': c => c.daily ? ['Leave today’s Daily?', 'You’ll lose this attempt. Return today for practice only. No score or streak credit.', 'Leave the Daily'] : ['Quit this quiz?', 'Your answers so far will be lost.', 'Quit the quiz'],
 };
 function confirmHTML() {
   const [title, body, yes] = CONFIRM[ui.confirm.kind](ui.confirm);

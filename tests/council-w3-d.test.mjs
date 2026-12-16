@@ -391,7 +391,12 @@ export const tests = [
       t.equal(s.quiz.practice, false, 'the first run counts');
       t.equal(await t.page.evaluate(() => !!document.querySelector('.practice')), false, 'and carries no practice label');
       t.equal((await saved()).started['2026-11-12'], true, 'the first question marked the date as started');
-      await t.game('act', 'ui', 'quiz-quit'); // at the first question this goes straight to the title
+      await t.game('act', 'ui', 'quiz-quit');
+      t.equal((await t.state()).scene, 'quiz', 'first question waits for consent');
+      await t.page.click('[data-act="confirm-no"]');
+      t.equal((await t.state()).question.id, s.question.id, 'cancel retains the first card');
+      await t.game('act', 'ui', 'quiz-quit');
+      await t.page.click('[data-act="confirm-yes"]');
       await waitFor(t, (x) => x.scene === 'title', 3000, 'title');
       const lab = await t.page.evaluate(() => document.querySelector('[data-act="daily"]').textContent);
       t.expect(/started today/.test(lab) && /practice/.test(lab), 'the title button says so: ' + lab);

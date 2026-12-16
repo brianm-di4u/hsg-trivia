@@ -166,7 +166,18 @@ function scene(name) {
   if (BG.armed && !backGuardLive()) disarmBackGuard(); // the title, the results and the winner's page leave the history as it was
 }
 let prevScene = 'title';
-function goto(name) { if (['help', 'settings'].includes(name)) prevScene = G.state.scene === 'help' || G.state.scene === 'settings' ? prevScene : G.state.scene; scene(name); }
+const underlyingScene = () => ['help', 'settings'].includes(G.state.scene) ? prevScene : G.state.scene;
+const countedDaily = q => q?.kind === 'daily' && !q.practice && !q.done;
+function leaveQuiz() {
+  const q = G.state.quiz;
+  if (countedDaily(q) || q?.idx > 0) askConfirm({ kind: 'quit-quiz', daily: countedDaily(q) });
+  else scene('title');
+}
+function goto(name) {
+  if (name === 'title' && underlyingScene() === 'quiz') return leaveQuiz();
+  if (['help', 'settings'].includes(name)) prevScene = underlyingScene();
+  scene(name);
+}
 
 // ---------- game hooks used by the rules engine ----------
 G.hooks.syncPause = syncPause;
@@ -234,7 +245,10 @@ function startTrail(opts = {}) {
   scene('game');
   UI.departure(G.state.trail);
 }
-function askConfirm(c) { ui.confirm = c; UI.update(); }
+function askConfirm(c) {
+  ui.confirm = { ...c, caller: document.activeElement?.dataset.key };
+  UI.update();
+}
 function startQuiz(kind, opts) { cancelCues(); Quiz.newQuiz(kind, opts); scene('quiz'); }
 
 const ACTIONS = {
@@ -272,13 +286,18 @@ const ACTIONS = {
     const opts = { players: t.players.map((p) => ({ name: p.name, kind: p.kind, level: p.level })), target: t.target, qdiff: t.qdiff };
     if (t.phase === 'over') startTrail(opts); else askConfirm({ kind: 'restart', round: t.round, opts });
   },
-  'quiz-quit': () => { const qz = G.state.quiz; if (qz && qz.idx > 0) askConfirm({ kind: 'quit-quiz' }); else scene('title'); },
+  'quiz-quit': leaveQuiz,
   'confirm-yes': () => {
     const c = ui.confirm; ui.confirm = null;
     if (c && c.kind === 'quit-quiz') scene('title'); else if (c) startTrail(c.opts);
     UI.update();
   },
-  'confirm-no': () => { ui.confirm = null; UI.update(); },
+  'confirm-no': () => {
+    const key = ui.confirm?.caller;
+    ui.confirm = null; UI.update();
+    const opener = key && document.querySelector(`[data-key="${CSS.escape(key)}"]:enabled`);
+    if (opener && opener.getClientRects().length) UI.revealControl(opener);
+  },
   'crash-reload': () => window.location.reload(),
   'crash-quit': () => {
     // The live state may be what broke, so store the last good turn-start snapshot rather than the current state.
@@ -364,14 +383,17 @@ function wireInput() {
       row.setAttribute('aria-current', String(i === index));
     });
   });
+  document.addEventListener('click', e => {
+    if (e.target.closest('[inert]')) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
   document.addEventListener('click', (e) => {
     unlockAudio();
     const b = e.target.closest('[data-act]');
-    if (!b) { if (e.target.closest('#panel, #modal') && !ui.modal && !ui.menuOpen && !ui.confirm) Game.skipBeat(); return; } // a tap on an AI's card or the panel skips its beat
+    if (!b) { if (!UI.blockingSheet() && e.target.closest('#panel, #modal') && !ui.modal && !ui.menuOpen && !ui.confirm) Game.skipBeat(); return; } // a tap on an AI's card or the panel skips its beat
     if (b.disabled) return;
     // Some touch browsers activate buttons without giving them focus. Keep
     // the actual opener for dismissal without changing the P shortcut.
-    if (b.dataset.act === 'passport') b.focus({ preventScroll: true });
+    if (['passport', 'quiz-quit', 'restart', 'start-trail'].includes(b.dataset.act)) b.focus({ preventScroll: true });
     e.preventDefault(); act(b.dataset.act, b.dataset.arg);
   });
   document.addEventListener('input', (e) => {
@@ -385,7 +407,11 @@ function wireInput() {
     if (el.dataset.seatkind !== undefined) { const [k, l] = el.value.split(':'); const s = ui.setup.seats[+el.dataset.seatkind]; s.kind = k; s.level = l || 'medium'; UI.update(); }
     if (el.dataset.setting === 'volume') { changeSettings({ volume: el.value / 100 }); sfx('coin'); }
   });
-  document.querySelector('#btn-home').addEventListener('click', () => { if (G.state.scene === 'game') { ui.menuOpen = true; UI.update(); } else if (G.state.scene === 'quiz') act('quiz-quit'); else scene('title'); });
+  document.querySelector('#btn-home').addEventListener('click', e => {
+    e.currentTarget.focus({ preventScroll: true });
+    if (G.state.scene === 'game') act('menu');
+    else goto('title');
+  });
   document.querySelector('#btn-help').addEventListener('click', () => goto('help'));
   document.querySelector('#btn-settings').addEventListener('click', () => goto('settings'));
   document.querySelector('#btn-sound').addEventListener('click', () => { changeSettings({ sound: !G.state.settings.sound }); UI.update(); sfx('click'); });
@@ -482,17 +508,18 @@ function onKey(e) {
     opts[to].click(); (document.querySelector(`[data-key="${CSS.escape(opts[to].dataset.key)}"]`) || opts[to]).focus({ preventScroll: true });
     return done();
   }
+  if (ui.crash) { if (k === 'Tab') return trapFocus(e); return done(); }
   if (ui.saveConflict) {
     if (k === 'Tab') return trapFocus(e);
     if (k === 'Escape') act('save-conflict-dismiss');
     return done();
   }
-  if (ui.crash) { if (k === 'Tab') return trapFocus(e); return done(); }
   if (ui.confirm) {
     if (k === 'Tab') return trapFocus(e);
     if (k === 'Escape') act('confirm-no');
     return done();
   }
+  if (UI.blockingSheet() && !['Enter', ' ', 'Tab'].includes(k)) return done();
   if (lower === 'm') { document.querySelector('#btn-sound').click(); return done(); }
   if (k === '?') { goto('help'); return done(); }
   if (k === 'Tab') return trapFocus(e);
@@ -606,7 +633,7 @@ function trapFocus(e) {
   const modal = document.querySelector('#modal');
   if (modal.hidden) return;
   const f = [...modal.querySelectorAll('button:not([disabled]), input, select, textarea')];
-  if (!f.length) return;
+  if (!f.length) { e.preventDefault(); modal.tabIndex = -1; modal.focus(); return; }
   const i = f.indexOf(document.activeElement);
   if (e.shiftKey && (i <= 0)) { f[f.length - 1].focus(); e.preventDefault(); }
   else if (!e.shiftKey && (i === f.length - 1 || i === -1)) { f[0].focus(); e.preventDefault(); }
@@ -753,6 +780,7 @@ window.addEventListener('popstate', () => {
   cancelBoardPress();
   noteOverlay();
   if (closeOverlay()) return;
+  if (G.state.scene === 'quiz' && countedDaily(G.state.quiz)) return leaveQuiz();
   if (performance.now() - overlayClosedAt < 700) return; // a press just closed something: that press was the start of this Back swipe
   if (!backGuardLive()) return;
   const quiz = G.state.scene === 'quiz';
