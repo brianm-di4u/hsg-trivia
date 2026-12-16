@@ -130,6 +130,12 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
       return defaults();
     }
     const out = { ...defaults(), ...data };
+    if (validTrail(out.trail)) {
+      for (const p of out.trail.players) if (p.tickets < 0) {
+        p.tickets = 0;
+        store.walletRecovered = true;
+      }
+    }
     out.settings = { ...out.settings };
     out.best = { ...out.best, era: { ...(out.best.era || {}) } };
     out.daily = { ...out.daily, results: { ...(out.daily.results || {}) } };

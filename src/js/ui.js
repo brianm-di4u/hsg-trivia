@@ -28,7 +28,8 @@ const stop = (on, i, any) => (on || (!any && i === 0) ? 0 : -1);
 const TICKET = '<svg class="ticket" viewBox="0 0 24 16" aria-hidden="true"><path d="M2 2h20v4a2 2 0 0 0 0 4v4H2v-4a2 2 0 0 0 0-4z" fill="currentColor"/><path d="M15 3v10" stroke="var(--color-surface)" stroke-width="1.4" stroke-dasharray="1.6 1.4"/></svg>';
 export const NEWER_SAVE_NOTE = 'This visit is not being saved, because the saved game comes from a newer version of Valley of Vapors.';
 const saveWarn = () => (G.save.newer ? `<p class="save-warn" role="status">${NEWER_SAVE_NOTE}</p>` : G.save.ok ? '' : '<p class="save-warn" role="status">Progress is not being saved in this browser.</p>');
-const savedTripNote = () => (G.save.trailDiscarded ? '<p class="save-warn" role="status">A saved trip could not be read, so it was set aside.</p>' : '');
+const savedTripNote = () => (G.save.trailDiscarded ? '<p class="save-warn" role="status">A saved trip could not be read, so it was set aside.</p>'
+  : G.save.walletRecovered ? '<p class="save-warn" role="status">A negative ticket balance was restored to zero. Your stamps and rides are safe.</p>' : '');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export const AI_SPEED_LABEL = { normal: 'Relaxed', brisk: 'Brisk', fast: 'Fast' };
 const pts = (n) => Number(n).toLocaleString('en-US');
@@ -265,7 +266,7 @@ function stampPips(p, target = null) {
 function expressOffer(p) {
   const to = !Game.eligible(p) && Game.expressTarget(p); if (to === null || to === false) return '';
   const free = Game.expressCost(p) === 0; // the Final Lap bell (S3-03)
-  return btn('express', `Express to ${esc(NODES[to].name)} · ${free ? 'free, Final Lap' : plural(ECON.EXPRESS_COST, 'ticket')}`, { cls: free ? '' : 'ghost', hint: 'E', dis: p.tickets < Game.expressCost(p) });
+  return btn('express', `Express to ${esc(NODES[to].name)} · ${free ? `free, Final Lap · ${p.lap} left` : plural(ECON.EXPRESS_COST, 'ticket')} · answer a question`, { cls: free ? '' : 'ghost', hint: 'E', dis: p.tickets < Game.expressCost(p) });
 }
 
 // What a space is, and where: the destination list's second line, and the name label on the board (S1-07).
@@ -410,11 +411,11 @@ function modalHTML() {
         landmark: () => q.hadStamp ? `${esc(n.name)} · you already hold this stamp — answer for 2 tickets` : `<strong>Landmark!</strong> Answer to win the <strong>${esc(stampOf())}</strong> stamp`,
         expressLandmark: () => `<strong>Express landmark!</strong> Answer to win the <strong>${esc(stampOf())}</strong> stamp`,
         warpLandmark: () => `<strong>Time-warp landmark!</strong> Answer to win the <strong>${esc(stampOf())}</strong> stamp`,
-        wager: () => `<strong>Post Time</strong> · wager: ${plural(q.wager || 0, 'ticket')}${q.difficulty === 'hard' ? ' · hard question pays double' : ''}`,
+        wager: () => `<strong>Post Time</strong> · wager: ${plural(q.wager || 0, 'ticket')}${q.chosen === null ? ` reserved · ${Game.freeTickets(p, q)} free` : ''}${q.difficulty === 'hard' ? ' · hard question pays double' : ''}`,
         jury: () => '<strong>Grand Jury</strong> · miss it and you sit out your next turn',
         summit: () => '<strong>Summit question</strong> · answer correctly to win the game!',
       }[q.purpose] || (() => ''))();
-      const card = questionCardHTML(q, { purposeLine: purpose, allowLifeline: !ai, tickets: p.tickets, canAnswer: !ai });
+      const card = questionCardHTML(q, { purposeLine: purpose, allowLifeline: !ai, tickets: Game.freeTickets(p, q), canAnswer: !ai });
       const said = ai && q.chosen !== null && G.say && G.say.pid === p.id ? `<p class="ai-banner ai-quote">${esc(p.name)}: “${esc(G.say.text)}”</p>` : '';
       return `${coachHTML('modal')}${ai && q.chosen === null ? `<p class="ai-banner">${esc(p.name)} is answering…</p>` : said}${card}${q.chosen !== null ? `<div class="mfoot">${cont(q.purpose === 'summit' && q.correct ? 'Celebrate' : 'Continue')}</div>` : ''}`;
     }
@@ -430,7 +431,7 @@ function modalHTML() {
       const opts = Array.from({ length: usual + 1 }, (_, i) => btn('wager', String(i), { arg: String(i), cls: 'chip' + (i === Math.min(2, usual) ? ' primary' : ''), hint: '', auto: i === Math.min(2, usual), dis: ai })).join('')
         + (allIn ? btn('wager', `All in · ${max}`, { arg: String(max), cls: 'chip', hint: '', dis: ai }) : '');
       return `<div class="mcard"><div class="mhead">${ico('wager', '#56B4E9', '#10233A', 44)}<h2 id="mtitle">Post Time at Oaklawn</h2></div>
-        <p>Wager up to ${usual} of your ${plural(p.tickets, 'ticket')} on the next question (any category)${allIn ? `, or go all in with ${max} on this Grand Tour` : ''}. Right: win the wager — <strong>double</strong> on a hard question. Wrong: lose it.</p>
+        <p>Wager up to ${usual} of your ${plural(p.tickets, 'ticket')} on the next question (any category)${allIn ? `, or go all in with ${max} on this Grand Tour` : ''}. Right: win the wager — <strong>double</strong> on a hard question. Wrong: lose it. Only unreserved tickets can buy a hint.</p>
         <div class="chips" aria-label="Wager">${opts}</div>${ai ? '<p class="hint">Placing a bet…</p>' : `<p class="hint key-hint">${usual > 9 ? 'Keys 0–9, or tap 10' : `Keys 0–${usual}`}${allIn ? ', A for all in' : ''}</p>`}</div>`;
     }
     case 'order': case 'orderResult': {
@@ -794,7 +795,7 @@ function helpHTML() {
     <p><strong>Goal:</strong> collect your stamp target (4, 6 or 8 district stamps), climb from the Grand Promenade trailhead to the Mountain Tower, and answer the Summit question.</p>
     <ol class="rules"><li>Roll the steam gauge (1–6) and move exactly that many spaces, either way. Highlighted spaces show where you can stop.</li>
     <li>Answer the question for the space. District spaces pay tickets (Easy 1, Medium 2, Hard 3). The Trail adjusts the questions to how you are doing; the trip plan can make them Relaxed or Expert instead.</li>
-    <li>Spend tickets on a 50/50 from the bellhop (2), a re-roll to let the steam settle (1, then 2, 3 and 4 as you use them in a trip) or the trolley (2). Win more at Post Time.</li>
+    <li>Spend tickets on a 50/50 from the bellhop (2), a re-roll to let the steam settle (1, then 2, 3 and 4 as you use them in a trip) or the trolley (2). Win more at Post Time. Set your wager aside before buying a hint.</li>
     <li>Two big buys: the <strong>Express ticket</strong> (6) jumps you to the nearest landmark you have no stamp for and asks its question; the <strong>Summit hint</strong> (4) is a 50/50 on the Summit question.</li>
     <li>After every answer you’ll see what’s true and where it comes from.</li>
     <li>When a computer traveler plays, tap the board or press any key to skip ahead. The <strong>AI speed</strong> button beside Passport and Menu (or Settings) picks Relaxed, Brisk or Fast.</li></ol>

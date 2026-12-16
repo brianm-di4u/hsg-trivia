@@ -319,9 +319,9 @@ export function summitRedraw() {
 }
 
 // The usual most a traveler may wager: 5, or a quarter of the hoard when that is more, never above 10 or what they hold.
-export const usualWagerCap = (p = cur()) => Math.min(p.tickets, Math.max(ECON.WAGER_BASE_CAP, Math.min(ECON.WAGER_MAX_CAP, Math.floor(p.tickets * ECON.WAGER_HOARD_SHARE))));
+export const usualWagerCap = (p = cur()) => Math.min(Math.max(0, p.tickets), Math.max(ECON.WAGER_BASE_CAP, Math.min(ECON.WAGER_MAX_CAP, Math.floor(p.tickets * ECON.WAGER_HOARD_SHARE))));
 // On a Grand Tour the whole hoard may go in (S3-14); on any other trip it is the usual cap.
-export const wagerCap = (p = cur()) => (ECON.WAGER_ALL_IN_TARGET && T().target === ECON.WAGER_ALL_IN_TARGET ? p.tickets : usualWagerCap(p));
+export const wagerCap = (p = cur()) => (ECON.WAGER_ALL_IN_TARGET && T().target === ECON.WAGER_ALL_IN_TARGET ? Math.max(0, p.tickets) : usualWagerCap(p));
 export function setWager(n) {
   const t = T(); const p = cur(); if (t.phase !== 'wager') return false;
   const w = clamp(n | 0, 0, wagerCap(p));
@@ -332,14 +332,18 @@ export function setWager(n) {
 
 // The 50/50 costs 2 tickets; on the Summit question it is the Summit hint, 4 tickets.
 export const lifelineCost = (q = G.state.question) => (q && q.purpose === 'summit' ? ECON.SUMMIT_HINT_COST : ECON.LIFELINE_COST);
+// The chip is still in the wallet until settlement, but cannot pay the bellhop.
+const pledged = q => q.purpose === 'wager' && Number.isSafeInteger(q.wager) && q.wager > 0 ? q.wager : 0;
+export const freeTickets = (p, q) => Math.max(0, p.tickets - pledged(q));
 export function lifeline() {
   const q = G.state.question; const p = cur();
-  if (!q || q.chosen !== null || q.removed.length || p.tickets < lifelineCost(q) || G.state.mode !== 'trail') return false;
+  if (!q || q.chosen !== null || q.removed.length || freeTickets(p, q) < lifelineCost(q) || G.state.mode !== 'trail') return false;
   const cost = lifelineCost(q); const hint = q.purpose === 'summit';
   p.tickets -= cost; sfx('coin');
   const wrongs = [0, 1, 2, 3].filter((i) => i !== q.correctIndex);
   const keep = wrongs[G.rng.int(3)];
   q.removed = wrongs.filter((i) => i !== keep);
+  if (p.kind === 'human' && q.purpose === 'wager') G.hooks.save({ inQuestion: true });
   log(`${p.name} uses the ${hint ? 'Summit hint' : '50/50'} (${cost} tickets).`);
   G.hooks.update();
   return true;
@@ -381,9 +385,13 @@ export function answer(choice) {
       break;
     }
     case 'wager': {
-      const w = q.wager || 0;
+      const w = pledged(q);
       if (q.correct) { const win = q.difficulty === 'hard' ? w * 2 : w; p.tickets += win; out.push(w ? `Won ${win} ticket${win === 1 ? '' : 's'}` : 'No wager, no loss'); if (w) record(p, { ev: 'wager', won: win }); }
-      else { p.tickets -= w; out.push(w ? `Lost ${w} ticket${w === 1 ? '' : 's'}` : 'No wager, no loss'); }
+      else {
+        const lost = Math.min(w, p.tickets); // a legacy card may already have spent part of the stake
+        p.tickets -= lost;
+        out.push(lost ? `Lost ${lost} ticket${lost === 1 ? '' : 's'}` : w ? 'No ticket lost' : 'No wager, no loss');
+      }
       break;
     }
     case 'jury':
@@ -602,7 +610,7 @@ export function aiMaybe() {
       const reply = () => { const acc = aiChance(p, q.difficulty, q.category) * (q.purpose === 'summit' ? 0.9 : 1); const a = q.removed.length ? acc + (1 - acc) / 2 : acc; answer(G.rng.next() < a ? q.correctIndex : pickWrong()); };
       // An AI buys the 50/50 (the Summit hint on the Summit question) where its level's scope says so, if it can pay and still keep its reserve.
       const lm = ['landmark', 'warpLandmark', 'expressLandmark'].includes(q.purpose); const hard = q.difficulty === 'hard';
-      const wantsHint = !q.removed.length && p.tickets >= lifelineCost(q) + ECON.AI_HINT_KEEP[p.level]
+      const wantsHint = !q.removed.length && freeTickets(p, q) >= lifelineCost(q) + ECON.AI_HINT_KEEP[p.level]
         && (q.purpose === 'summit' || ECON.AI_HINT_SCOPE[p.level] === 'any' || (lm && hard));
       if (wantsHint) return go(700, () => { lifeline(); later(aiDelay(800), () => { if (G.state.question === q && q.chosen === null) reply(); }); });
       return go(1400, reply);
