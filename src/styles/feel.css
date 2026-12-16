@@ -42,11 +42,26 @@ img.tok.pawn { display: block; object-fit: contain; filter: drop-shadow(0 2px 1.
 /* S2-08: on a phone the pill's right padding left no room for "Medium" (this file loads after main.css, so its padding won over the phone rule there). */
 @media (max-width: 760px) { .seat select { padding: 6px 22px 6px 10px; background-position: right 7px center; } }
 
+/* The active ticket precedes recap and coach on short tables. */
+#panel:has(.rolled) :is(.turn, .lastline) { order: -2; flex: none; }
+#panel:has(.rolled) .action { order: -1; flex: none; }
+.dest.sel .num { border-radius: 4px; }
+.btn[data-act="warp"] { grid-template-columns: 22px 24px minmax(0,1fr) minmax(0,1fr); overflow-wrap: anywhere; }
+.btn[data-act="warp"] .num { font-weight: 800; }
+@media (max-width: 430px) {
+  .btn[data-act="warp"] { grid-template-columns: 22px 24px minmax(0,1fr); }
+  .btn[data-act="warp"] small { grid-column: 3; }
+  #panel:has(.rolled) .turn { padding-block: 2px; }
+  #panel:has(.rolled) .lastline { -webkit-line-clamp: 1; }
+  body.scene-game #panel:has(.rolled) { gap: 7px; }
+  .status.rolled { line-height: 1.15; }
+  .status.rolled .gauge { width: 46px; height: 46px; }
+}
 /* Compact stamp and destination list. */
 @media (max-width: 760px) {
-  .dests { grid-template-columns: 1fr 1fr; gap: 6px; }
-  .dest { grid-template-columns: 22px 1fr; padding: 6px 8px; min-height: 52px; }
-  .dest .ico { display: none; }
+  .dests { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .dest { padding: 6px 8px; min-height: 52px; }
+  .dest .dtext { overflow-wrap: anywhere; }
   .dest .dsub { font-size: 0.74rem; }
   .plinth { height: 92px; }
 }

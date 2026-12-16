@@ -280,7 +280,18 @@ function drawSpaces(g, T) {
     g.fillStyle = face ? cat.color : '#fbf6ea'; ell(g, n.x, n.y, r); g.fill();
     // a cream ring inside the ink edge (two for a landmark); special spaces keep their coloured ring
     g.strokeStyle = face ? '#fbf3dd' : ring; g.lineWidth = face ? 1.5 : 2.2; ell(g, n.x, n.y, r - 2.3); g.stroke();
-    if (n.type === 'landmark') { g.lineWidth = 1; ell(g, n.x, n.y, r - 4.8); g.stroke(); }
+    if (n.type === 'landmark') {
+      // Four breaks in the permanent brass rim. Legal choices use ink and ivory only.
+      g.save();
+      g.translate(n.x, n.y); g.scale(1, SQ);
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2;
+        g.beginPath(); g.arc(0, 0, r - 2.5, a + 0.10, a + Math.PI / 2 - 0.10);
+        g.lineWidth = 4.5; g.strokeStyle = '#633919'; g.stroke();
+        g.lineWidth = 3; g.strokeStyle = '#edbd56'; g.stroke();
+      }
+      g.restore();
+    }
     g.strokeStyle = INK; g.lineWidth = 1.5; ell(g, n.x, n.y, r); g.stroke();
     if (face) icon(g, cat.icon, n.x, n.y, r * 0.7, cat.ink);
     else icon(g, SPECIAL_ICON[n.type] || 'dot', n.x, n.y, r * 0.6, n.type === 'vent' ? '#1F7F74' : n.type === 'jury' ? '#9A2A1C' : n.type === 'start' ? '#9a7426' : '#1F2F5C');
@@ -488,16 +499,11 @@ function draw(st, dt) {
   drawAmbient(ctx, dt);
   drawSteam(ctx);
   if (trail) {
-    for (const cat of active.stamps) {
-      const n = NODES.find((x) => x.type === 'landmark' && x.cat === cat);
-      const bx = n.x + 12, by = n.y - 11;
-      ctx.fillStyle = '#2E6A3C'; ctx.beginPath(); ctx.arc(bx, by, 6, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(bx - 3, by); ctx.lineTo(bx - 0.6, by + 2.4); ctx.lineTo(bx + 3.2, by - 2.6); ctx.stroke();
-    }
-    if (trail.phase === 'choose') drawDests(ctx, trail, T); else { view.destSig = ''; view.ringFirst = null; }
-    if (trail.phase === 'warp' && trail.pending) drawTargets(ctx, trail.pending.options, T);
+    if (trail.phase === 'choose') drawDests(ctx, trail); else { view.destSig = ''; view.ringFirst = null; }
+    if (trail.phase === 'warp' && trail.pending) drawTargets(ctx, trail.pending.options);
     if (view.nudge) { if (['choose', 'warp'].includes(trail.phase)) drawNudge(ctx); else view.nudge = null; }
     drawTokens(ctx, trail, T);
+    drawTravelMarks(ctx, trail, active, s);
   }
   if (!trail) view.nudge = null;
   drawParticles(ctx, dt);
@@ -563,7 +569,7 @@ function strokePath(ctx, path) {
 // and not with reduced motion. (Was: the rings were there in the same frame as the roll.)
 export const DEST_DELAY_S = 0.25, DEST_FADE_S = 0.15;
 export const destAlpha = (age) => Math.max(0, Math.min(1, (age - DEST_DELAY_S) / DEST_FADE_S));
-function drawDests(ctx, trail, T) {
+function drawDests(ctx, trail) {
   const sig = [trail.round, trail.turn, trail.roll, trail.rerolled ? 1 : 0, ...trail.dests.map((d) => d.node)].join(',');
   if (view.destSig !== sig) { view.destSig = sig; view.destAt = view.time; view.ringFirst = null; }
   const waits = !view.reduced && trail.players[trail.turn].kind === 'human';
@@ -571,11 +577,10 @@ function drawDests(ctx, trail, T) {
   view.ringAlpha = alpha; if (view.ringFirst === null) view.ringFirst = alpha;
   if (alpha <= 0) return;
   ctx.save(); ctx.globalAlpha *= alpha;
-  drawDestRings(ctx, trail, T);
+  drawDestRings(ctx, trail);
   ctx.restore();
 }
-function drawDestRings(ctx, trail, T) {
-  const pulse = view.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(view.time * 6);
+function drawDestRings(ctx, trail) {
   const p = trail.players[trail.turn];
   const sel = trail.dests[trail.sel];
   const pc = p.color === '#F4F1EA' ? '#1F2A24' : p.color;
@@ -585,22 +590,86 @@ function drawDestRings(ctx, trail, T) {
     ctx.strokeStyle = pc; ctx.lineWidth = 3.6; ctx.setLineDash([1.5, 6.5]); ctx.lineDashOffset = view.reduced ? 0 : -view.time * 18; strokePath(ctx, sel.path);
     ctx.restore();
   }
-  trail.dests.forEach((d, i) => {
-    const n = NODES[d.node]; const isSel = i === trail.sel;
-    const r = spaceR(n) + 5 + pulse * 3 + (isSel ? 3 : 0);
-    ctx.lineWidth = isSel ? 4.5 : 3.2; ctx.strokeStyle = isSel ? '#FFFFFF' : T.glow;
-    ell(ctx, n.x, n.y, r); ctx.stroke();
-    ctx.lineWidth = isSel ? 2.2 : 1.4; ctx.strokeStyle = '#1F2A24'; ell(ctx, n.x, n.y, r + 2.6); ctx.stroke();
-    const bx = n.x + r * 0.78, by = n.y - r * 0.78 * SQ - 3;
-    ctx.fillStyle = isSel ? '#1F2A24' : '#FFFFFF'; ctx.beginPath(); ctx.arc(bx, by, 7.5, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#1F2A24'; ctx.lineWidth = 1.4; ctx.stroke();
-    ctx.fillStyle = isSel ? '#FFFFFF' : '#1F2A24'; ctx.font = 'bold 9.5px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), bx, by + 0.5);
-  });
+  trail.dests.forEach((d, i) => choiceRing(ctx, NODES[d.node], i === trail.sel));
 }
 
-function drawTargets(ctx, ids, T) {
+const CHOICE_INK = '#132039', CHOICE_PAPER = '#fffaf0';
+function choiceRing(ctx, n, selected) {
+  const s = baseScale() * view.cam.z;
   const pulse = view.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(view.time * 6);
-  for (const id of ids) { const n = NODES[id]; ctx.lineWidth = 3.5; ctx.strokeStyle = T.glow; ell(ctx, n.x, n.y, spaceR(n) + 7 + pulse * 4); ctx.stroke(); }
+  // Reserve the medallion face. Only the perimeter moves, never its number.
+  const r = spaceR(n) + (4.5 + pulse * 1.8 + (selected ? 2 : 0)) / s;
+  ell(ctx, n.x, n.y, r);
+  ctx.strokeStyle = CHOICE_INK; ctx.lineWidth = (selected ? 6.5 : 5) / s; ctx.stroke();
+  ctx.strokeStyle = CHOICE_PAPER; ctx.lineWidth = (selected ? 3 : 1.8) / s; ctx.stroke();
+}
+function drawTargets(ctx, ids) {
+  const focus = document.activeElement;
+  const selected = focus?.dataset.act === 'warp' ? Number(focus.dataset.arg) : -1;
+  for (const id of ids) choiceRing(ctx, NODES[id], id === selected);
+}
+
+// Screen-space tickets and earned ticks share one set of occupied rectangles.
+// Use the near edge of the rim first, then try the other quadrants around a pawn.
+const SLOT_DIRS = [[1,-1],[-1,-1],[1,1],[-1,1],[1,0],[-1,0],[0,-1],[0,1]];
+function markSlot(x, y, rx, size, boxes) {
+  let best, least = Infinity;
+  for (const [dx, dy] of SLOT_DIRS) {
+    const u = dx && dy ? 0.77 : 1;
+    const a = Math.round(x + dx * u * (rx + size + 2));
+    const b = Math.round(y + dy * u * (rx * SQ + size + 2));
+    let cost = a < size || b < size || a > view.w - size || b > view.h - size ? 1e5 : 0;
+    for (const box of boxes) {
+      const w = Math.max(0, Math.min(a + size, box.r) - Math.max(a - size, box.l));
+      const h = Math.max(0, Math.min(b + size, box.b) - Math.max(b - size, box.t));
+      cost += w * h * box.weight;
+    }
+    if (cost < least) { best = [a, b]; least = cost; }
+    if (!cost) break;
+  }
+  const [a, b] = best;
+  boxes.push({ l: a - size, r: a + size, t: b - size, b: b + size, weight: 50 });
+  return best;
+}
+function drawTravelMarks(ctx, trail, active, s) {
+  const ids = destIds(trail);
+  if (!ids.length && !active.stamps.length) return;
+  const boxes = trail.players.map(p => {
+    const pos = tokenPos(p), [x, y] = worldToScreen(pos.x, pos.y);
+    const k = s * TOK.r / TOK.unit;
+    return { l: x - TOK.fx * k, r: x + (TOK.w - TOK.fx) * k,
+      t: y - TOK.fy * k, b: y + (TOK.h - TOK.fy) * k, weight: 15 };
+  });
+  const earned = active.stamps.map(cat => NODES.find(n => n.type === 'landmark' && n.cat === cat)).filter(Boolean);
+  const targets = ids.map(id => NODES[id]);
+  for (const n of [...targets, ...earned]) {
+    const [x, y] = worldToScreen(n.x, n.y), r = spaceR(n) * s;
+    boxes.push({ l: x - r, r: x + r, t: y - r * SQ, b: y + r * SQ, weight: 1 });
+  }
+  ctx.save();
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  ctx.font = 'bold 13px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const focus = document.activeElement;
+  const index = trail.phase === 'choose' ? trail.sel : focus?.dataset.act === 'warp' ? ids.indexOf(+focus.dataset.arg) : -1;
+  ctx.globalAlpha = trail.phase === 'choose' ? view.ringAlpha : 1;
+  targets.forEach((n, i) => {
+    const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 11, boxes);
+    const selected = i === index;
+    ctx.beginPath();
+    if (selected) ctx.roundRect(x - 9, y - 9, 18, 18, 4);
+    else ctx.arc(x, y, 9, 0, Math.PI * 2);
+    ctx.fillStyle = selected ? CHOICE_INK : CHOICE_PAPER; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = selected ? CHOICE_PAPER : CHOICE_INK; ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle; ctx.fillText(String(i + 1), x, y);
+  });
+  ctx.globalAlpha = 1;
+  for (const n of earned) {
+    const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 8, boxes);
+    ctx.fillStyle = '#205537'; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 7); ctx.fill();
+    ctx.strokeStyle = CHOICE_PAPER; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 3.5, y); ctx.lineTo(x - 0.6, y + 2.4); ctx.lineTo(x + 3.2, y - 2.6); ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawTokens(ctx, trail, T) {
