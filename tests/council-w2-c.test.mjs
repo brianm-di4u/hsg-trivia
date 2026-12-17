@@ -313,7 +313,13 @@ tests.push(
       t.expect(x && x.id === 'answer' && x.where === 'modal', 'the answer tip shows on the question card, not in the panel behind it');
       t.expect(/^(Tap|Click) an answer\. Landmark answers also pay stamps\.$/.test(x.text), 'answer words: ' + (x && x.text));
       const firstAns = await box(t, '.ans');
-      t.expect(!overlap(x.box, firstAns) && x.box.bottom <= firstAns.top + 1, 'above the answers, covering none of them');
+      const end = await box(t, '.qtools');
+      const rows = await t.page.locator('.ans').evaluateAll(all => all.map(b => ({
+        letter: b.querySelector('.key').textContent, text: b.querySelector('.atext').textContent,
+        bottom: b.getBoundingClientRect().bottom, height: b.getBoundingClientRect().height })));
+      t.equal(rows.map(b => [b.letter, b.text]), (await t.state()).question.choices.map((text, i) => ['ABCD'[i], text]), 'all four answers in order');
+      t.expect(!overlap(x.box, firstAns) && x.box.top >= end.bottom && rows.every(b => b.height >= 44 && b.bottom <= x.box.top),
+        'the tip follows the choices and bellhop, covering none of them');
       await t.shot('S2-01-tip-answer');
       await t.checkLayout({ allowScrollY: true });
       await t.game('act', 'answer', 'correct'); await phase(t, 'feedback');

@@ -154,7 +154,10 @@ export function update() {
   if (sc === 'results') write($('#scene-results'), resultsHTML(), 'results');
   if (sc === 'win') write($('#scene-win'), winHTML(), 'win');
   if (sc === 'record') { const ceremony = ui.journalCeremony; write($('#scene-record'), recordHTML(), 'record'); if (ceremony) { ui.journalCeremony = false; G.hooks.journalDone(); } }
-  if (sc === 'quiz') write($('#scene-quiz'), quizHTML(), 'quiz');
+  if (sc === 'quiz' && write($('#scene-quiz'), quizHTML(), 'quiz')) {
+    fitChoices();
+    if (st.question?.chosen != null && !ui.confirm) focusFirst($('#scene-quiz'));
+  }
   const panelChanged = sc === 'game' && write($('#panel'), panelHTML(), 'panel');
   const m = ui.crash ? crashHTML() : ui.saveConflict ? saveConflictHTML() : ui.confirm ? confirmHTML() : sc === 'game' ? modalHTML() : '';
   const modal = $('#modal');
@@ -173,7 +176,8 @@ export function update() {
     // S4-13: a question takes the panel's place, so the board and the token stay in view while it is open.
     modal.classList.toggle('dock', sc === 'game' && !!sheet.querySelector('.qcard, .map-list'));
     if (changed) {
-      if (sheet.querySelector('.fb, .map-list')) sheet.scrollTop = 0;
+      if (sheet.querySelector('.qcard, .map-list, .summit')) sheet.scrollTop = 0;
+      if (sheet.querySelector('.qcard')) fitChoices();
       if (!modal.contains(document.activeElement)) focusFirst(modal);
       if (st.question?.removed.length && document.activeElement.matches('.ans:enabled')) revealControl(document.activeElement);
     }
@@ -201,12 +205,28 @@ export function revealControl(el) {
   el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
+// Measure the labels in the actual typeface and available columns. A word
+// that cannot fit intact, or a third line, puts the whole set in one column.
+export function fitChoices() {
+  const grid = document.querySelector('.qcard .answers');
+  if (!grid || !grid.clientWidth) return;
+  grid.classList.add('pairs');
+  const fits = [...grid.querySelectorAll('.atext')].every(el =>
+    el.scrollWidth <= el.clientWidth && el.clientHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1);
+  grid.classList.toggle('pairs', fits);
+}
+
 function focusFirst(root) {
   if (!root) return;
   const el = root.querySelector('[data-autofocus]:not(:disabled)') || root.querySelector('.dest.sel:enabled')
     || root.querySelector('button:enabled, input:enabled, select:enabled');
   if (el && (root.id === 'panel' || root.matches('#modal.blocking') || el.matches('.chip, .map-list button'))) revealControl(el);
-  else if (el) el.focus({ preventScroll: true });
+  else if (el) {
+    const card = el.closest('.qcard');
+    // Do not jump past a long prompt. Tab moves from the paper to the first answer.
+    const start = card && el.matches('.ans') && !G.state.question?.removed.length && el.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom - 5;
+    (start ? card : el).focus({ preventScroll: true });
+  }
 }
 
 function updateTopbar() {
@@ -386,7 +406,7 @@ function panelHTML() {
 const VERDICTS = { right: ['Correct!', 'That’s right!', 'Well done!', 'Right on the mark!', 'Spot on!'], wrong: ['Not quite.', 'Not this time.', 'Not that one.', 'Next one’s yours.', 'Close, but no.'] };
 const verdict = (q) => (q.chosen === -1 ? 'Time’s up!' : VERDICTS[q.correct ? 'right' : 'wrong'][hash32('verdict:' + q.id) % VERDICTS.right.length]);
 // ---------- question card ----------
-export function questionCardHTML(q, { purposeLine = '', allowLifeline = false, tickets = 0, canAnswer = true } = {}) {
+export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', allowLifeline = false, tickets = 0, canAnswer = true } = {}) {
   const c = CAT[q.category];
   const answered = q.chosen !== null;
   const badge = q.confidence === 'claim' ? '<span class="badge claim" title="This is how the place bills itself; not independently verified.">Local claim</span>'
@@ -408,23 +428,28 @@ export function questionCardHTML(q, { purposeLine = '', allowLifeline = false, t
   const prefix = q.purpose === 'quiz' ? 'solo-' : '';
   const slam = answered && dist && (q.outcome || []).some((o) => o.startsWith('Stamp earned')) ? `<div class="slam" aria-hidden="true">${stampImg(dist, true, 104)}</div>` : '';
   const gain = answered && q.correct ? (q.outcome || []).find((o) => /^\+\d|^Won \d/.test(o)) : null;
-  const reward = (q.outcome || []).map(o => o === gain ? `<span class="flyup">${esc(o)}</span>` : esc(o)).join(' · ');
+  // Keep the stamp and payment together even on the last district.
+  const lap = (q.outcome || []).find(o => o.startsWith('The Final Lap'));
+  const reward = (q.outcome || []).filter(o => o !== lap).map(o => o === gain ? `<span class="flyup">${esc(o)}</span>` : esc(o)).join(' · ');
   const fb = answered ? `<div class="fb ${q.correct ? 'ok' : 'bad'}" role="status">${slam}
       <p class="verdict">${verdict(q)} ${q.outcome && q.outcome.length ? `<span class="outcome">${reward}</span>` : ''}</p>
       ${!q.correct ? `<p class="ansline">Answer: <strong>${esc(q.choices[q.correctIndex])}</strong></p>` : ''}
+      ${lap ? `<p class="lap">${esc(lap)}</p>` : ''}
       <p class="expl">${esc(q.explanation)}</p>
-      <p class="src">Source: ${esc(q.source)}</p></div>` : '';
-  const lead = answered && q.purpose !== 'quiz';
-  return `<div class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">
-    ${lead ? fb : ''}
-    ${banner ? `<div class="qbanner" data-era="${ERA[q.era] ? q.era : 'any'}"><img class="qart" src="${banner}" alt="" aria-hidden="true">${eraTag(q.era) ? `<span class="qera">${esc(eraTag(q.era))}</span>` : ''}<span class="qcap">Illustration · ${esc(art.name)}</span></div>` : ''}
-    <div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${prefix}mtitle">${esc(q.category)}</div><div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${esc(eraName(q.era))}</div></div>${badge}</div>
-    ${purposeLine ? `<p class="purpose">${purposeLine}</p>` : ''}
+      <p class="src">${badge} Source: ${esc(q.source)}</p></div>` : '';
+  const restored = answered && q.removed.length ? `<p class="retired">Ruled out by the hint: ${q.removed.slice().sort().map(i => `<strong>${'ABCD'[i]}</strong> ${esc(q.choices[i])}`).join(' · ')}</p>` : '';
+  return `<div tabindex="0" role="region" aria-labelledby="${prefix}mtitle" class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">
+    ${fb}
     ${q.timeMax && !answered ? `<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" aria-hidden="true">${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>` : ''}
+    ${intro}
+    <div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${prefix}mtitle">${esc(q.category)}</div></div>${answered ? '' : badge}</div>
+    ${purposeLine ? `<p class="purpose">${purposeLine}</p>` : ''}
     <h2 class="qtext" id="${prefix}qtext">${esc(q.text)}</h2>
     <div class="answers">${answers}</div>
     ${!answered && allowLifeline ? `<div class="qtools">${btn('lifeline', `${q.purpose === 'summit' ? 'Summit hint' : 'Ask the bellhop · 50/50'} · ${plural(Game.lifelineCost(q), 'ticket')}`, { cls: 'ghost small', hint: 'F', dis: tickets < Game.lifelineCost(q) || q.removed.length > 0 })}</div>` : ''}
-    ${lead ? '' : fb}
+    ${restored}${notes}
+    <div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${esc(eraName(q.era))}</div>
+    ${banner ? `<div class="qbanner" data-era="${ERA[q.era] ? q.era : 'any'}"><img class="qart" src="${banner}" alt="" aria-hidden="true">${eraTag(q.era) ? `<span class="qera">${esc(eraTag(q.era))}</span>` : ''}<span class="qcap">Illustration · ${esc(art.name)}</span></div>` : ''}
   </div>`;
 }
 
@@ -458,9 +483,11 @@ function modalHTML() {
         jury: () => '<strong>Grand Jury</strong> · miss it and you sit out your next turn',
         summit: () => '<strong>Summit question</strong> · answer correctly to win the game!',
       }[q.purpose] || (() => ''))();
-      const card = questionCardHTML(q, { purposeLine: purpose, allowLifeline: !ai, tickets: Game.freeTickets(p, q), canAnswer: !ai });
       const said = ai && q.chosen !== null && G.say && G.say.pid === p.id ? `<p class="ai-banner ai-quote">${esc(p.name)}: “${esc(G.say.text)}”</p>` : '';
-      return `${coachHTML('modal')}${ai && q.chosen === null ? `<p class="ai-banner">${esc(p.name)} is answering…</p>` : said}${card}${q.chosen !== null ? `<div class="mfoot">${cont(q.purpose === 'summit' && q.correct ? 'Celebrate' : 'Continue')}</div>` : ''}`;
+      const intro = ai && q.chosen === null ? `<p class="ai-banner">${esc(p.name)} is answering…</p>` : '';
+      const card = questionCardHTML(q, { purposeLine: purpose, intro, notes: said + coachHTML('modal'),
+        allowLifeline: !ai, tickets: Game.freeTickets(p, q), canAnswer: !ai });
+      return `${card}${q.chosen !== null ? `<div class="mfoot">${cont(q.purpose === 'summit' && q.correct ? 'Celebrate' : 'Continue')}</div>` : ''}`;
     }
     case 'vent': {
       const to = NODES[pd.to];
@@ -504,7 +531,14 @@ function modalHTML() {
     case 'summit': {
       const c = CAT[pd.cat];
       const tw = artSrc('land-tower');
-      return `<div class="mcard center summit">${tw ? `<div class="mbanner"><img src="${tw}" alt="" aria-hidden="true"></div>` : ''}<div class="mhead">${ico('tower', '#8C877C', '#FFFFFF', 44)}<h2 id="mtitle">The Summit question</h2></div><p>You climbed to the 216-ft Mountain Tower. The weather vane swings to…</p><p class="vane">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">Win with a hard question in this category. Miss and you return to the Grand Promenade trailhead (6), losing up to one ticket. You keep your stamps.</p>${!ai && Game.canRedraw() ? btn('summit-redraw', 'Spin the vane again · once', { cls: 'ghost small', hint: 'S' }) : ''}<div class="mfoot">${cont('Take the question')}</div></div>`;
+      return `<div class="mcard center summit">
+        <div class="vane-copy" tabindex="0" role="region" aria-labelledby="mtitle">
+          <div class="mhead">${ico('tower', '#8C877C', '#FFFFFF', 44)}<h2 id="mtitle">The Summit question</h2></div>
+          <p class="vane">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">Win with a hard question in this category. Miss and you return to the Grand Promenade trailhead (6), losing up to one ticket. You keep your stamps.</p>
+          <p>You climbed to the 216-ft Mountain Tower. The weather vane swings to…</p>${tw ? `<div class="mbanner"><img src="${tw}" alt="" aria-hidden="true"></div>` : ''}
+        </div>
+        <div class="mfoot">${!ai && Game.canRedraw() ? btn('summit-redraw', 'Spin the vane again · once', { cls: 'ghost small', hint: 'S' }) : ''}${cont('Take the question')}</div>
+      </div>`;
     }
     default: return '';
   }
@@ -586,11 +620,11 @@ function quizHTML() {
   const qz = G.state.quiz; const q = G.state.question; if (!qz || !q) return '';
   const title = qz.kind === 'daily' ? `Daily Challenge · ${dayWords(qz.date)}` : qz.kind === 'era' ? `Era Express · ${esc((ERA_MODES.find((m) => m.id === qz.era) || {}).label || '')}` : 'Quick 10';
   const tint = qz.kind === 'era' ? qz.era : 'any';
-  return `<div class="quiz-wrap" data-era="${tint}">
-    <div class="quiz-top"><span class="qt-title">${title}</span><span class="qt-prog" aria-label="Question ${qz.idx + 1} of ${qz.total}">${qz.idx + 1} / ${qz.total}</span><span class="qt-score">${qz.score} pts${qz.streak > 1 ? ` · streak ${qz.streak}` : ''}</span></div>
+  const intro = `<div class="quiz-top"><span class="qt-title">${title}</span><span class="qt-prog" aria-label="Question ${qz.idx + 1} of ${qz.total}">${qz.idx + 1} / ${qz.total}</span><span class="qt-score">${qz.score} pts${qz.streak > 1 ? ` · streak ${qz.streak}` : ''}</span></div>
     ${qz.practice ? '<p class="practice">Practice (not counted)</p>' : ''}
-    ${quizHistory(qz)}${saveWarn()}
-    ${questionCardHTML(q)}
+    ${quizHistory(qz)}${saveWarn()}`;
+  return `<div class="quiz-wrap" data-era="${tint}">
+    ${questionCardHTML(q, { intro })}
     ${q.chosen !== null ? `<div class="mfoot">${btn('quiz-next', qz.idx + 1 >= qz.total ? 'See results' : 'Next question', { cls: 'primary', hint: 'Enter', auto: true })}</div>` : `<div class="mfoot">${btn('quiz-quit', 'Quit', { cls: 'ghost small' })}</div>`}
   </div>`;
 }

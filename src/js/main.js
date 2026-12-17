@@ -226,11 +226,24 @@ function haptic(kind) {
   if (!G.state.settings.haptics || R.view.reduced || typeof navigator.vibrate !== 'function') return;
   try { pulsing = navigator.vibrate(HAPTICS[kind]) !== false; } catch (e) { /* a device that refuses a pulse is not an error */ }
 }
+// The printed seal makes contact at the start of the card's thump.
+// A dismissed or redrawn receipt must not strike the next card.
+let stampPending = null;
+document.addEventListener('animationstart', e => {
+  if (e.animationName !== 'thump' || !e.target.matches('.qcard.slammed') || !stampPending) return;
+  const receipt = stampPending;
+  stampPending = null;
+  if (G.state.question === receipt && !G.paused) sfx('stamp', {}, () => G.state.question === receipt);
+});
 G.hooks.effect = (kind, p, purpose) => {
   if (HAPTICS[kind]) haptic(kind);
   if (kind === 'miss') return R.slump(p, purpose === 'summit' || purpose === 'jury');
   const tp = R.tokenPos(p);
-  if (kind === 'stamp') { sfx('stamp'); R.burst(tp.x, tp.y - 10, ['#D9A23A', '#FFFFFF', '#A9432C'], 30); }
+  if (kind === 'stamp') {
+    if (R.view.reduced) sfx('stamp');
+    else stampPending = G.state.question;
+    R.burst(tp.x, tp.y - 10, ['#D9A23A', '#FFFFFF', '#A9432C'], 30);
+  }
   if (kind === 'steam') R.burst(tp.x, tp.y - 10, ['rgba(255,255,255,0.9)', 'rgba(200,230,230,0.8)'], 20);
   if (kind === 'win') { const n = R.towerTop(); R.burst(n.x, n.y, ['#D7263D', '#1D5BD6', '#F2A90C', '#14904A', '#FFFFFF'], 90, 'confetti'); }
 };
@@ -477,6 +490,7 @@ function wireInput() {
   const inside = (x, y) => x >= R.view.gl && x < R.view.w - R.view.gr && y >= 0 && y < R.view.h;
   window.addEventListener('resize', () => {
     cancelBoardPress();
+    UI.fitChoices();
     const el = document.activeElement;
     if (el?.closest('#panel, .sheet, .page') && (el.matches(':focus-visible, input, select, .dest, .ans') || ui.input === 'keys')) {
       el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -731,7 +745,7 @@ const answerKey = (l) => ({ a: 0, b: 1, c: 2, d: 3, 1: 0, 2: 1, 3: 2, 4: 3 }[l] 
 function trapFocus(e) {
   const modal = document.querySelector('#modal');
   if (modal.hidden) return;
-  const f = [...modal.querySelectorAll('button:not([disabled]), input, select, textarea')];
+  const f = [...modal.querySelectorAll('.qcard, .vane-copy, button:not([disabled]), input, select, textarea')];
   if (!f.length) { e.preventDefault(); modal.tabIndex = -1; modal.focus(); return; }
   const i = f.indexOf(document.activeElement);
   if (e.shiftKey && (i <= 0)) { f[f.length - 1].focus(); e.preventDefault(); }
@@ -762,6 +776,7 @@ function syncPause() {
   const blocked = !!(detour || ui.menuOpen || ui.modal || ui.confirm || ui.saveConflict || ui.crash || hostHeld);
   const on = hidden() || blocked;
   if (on && !G.paused) cancelBoardPress();
+  if (on || R.view.reduced || stampPending !== G.state.question) stampPending = null;
   if (G.paused !== on) lastT = null;
   Game.setPaused(on);
   setAudioPaused(blocked);

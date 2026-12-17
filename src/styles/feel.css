@@ -261,3 +261,110 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
   body.scene-game #modal.dock { padding-bottom: calc(6px + var(--sab)); }
   .dest { grid-template-columns: 22px 24px minmax(0,1fr); padding: 6px; }
 }
+
+/* The card is the only scrolling surface. The clock stays on its paper
+   and a settled receipt gets its own action row outside that scroll. */
+#modal.dock .sheet:has(> .qcard), .quiz-wrap {
+  display: flex; flex-direction: column; max-height: 100%; min-height: 0; overflow: visible;
+}
+#modal.dock .sheet:has(> .qcard) > .mfoot, .quiz-wrap > .mfoot {
+  flex: none; position: static; padding-block: 6px; margin: 0;
+}
+#modal.dock .sheet > .mfoot .btn, .quiz-wrap > .mfoot .btn { padding-block: 5px; }
+#modal.dock .qcard, .quiz-wrap .qcard {
+  overflow-y: auto; min-height: 0; padding: 0 14px 12px; overscroll-behavior: contain;
+  scroll-padding-block: 6px; overflow-anchor: none;
+}
+.qcard:focus-visible { outline-offset: -4px; }
+.qcard:has(.timer) { --clock-height: calc(1.2rem + 12px); }
+#modal.dock .qcard:has(.timer), .quiz-wrap .qcard:has(.timer) { scroll-padding-top: var(--clock-height); }
+.qcard .timer {
+  position: sticky; top: 0; z-index: 3; height: var(--clock-height); margin: 0 -8px;
+  background: var(--card-bg); padding-inline: 8px; line-height: 1.2;
+}
+.qcard .timer .tnum { min-width: 2.5em; }
+#modal.dock .qcard .qhead, .quiz-wrap .qcard .qhead { margin: 0; padding-top: 6px; gap: 4px 8px; }
+.qcard .timer + .qhead { padding-top: 0; }
+#modal.dock .qcard .qhead .ico, .quiz-wrap .qcard .qhead .ico {
+  width: 26px !important; height: 26px !important; margin: 0; box-shadow: none; align-self: center;
+}
+.qcard .qh { flex: 1 1 auto; padding: 0; }
+.qcard .qcat { font-size: 1rem; line-height: 1.15; }
+.qcard .purpose { margin-top: 5px; padding: 3px 6px; line-height: 1.2; font-size: .88rem; }
+#modal.dock .qtext, .quiz-wrap .qtext { margin: 8px 0; line-height: 1.2; }
+.qcard .qmeta, .qcard .coach { margin: 10px 0 0; }
+.qcard .answers { grid-template-columns: minmax(0,1fr); gap: 7px; }
+.qcard .ans { line-height: 1.2; padding: 6px; gap: 6px; grid-template-columns: 28px minmax(0,1fr); }
+.qcard .ans:has(.mark) { grid-template-columns: 28px minmax(0,1fr) auto; }
+#modal.dock .pairs, .qcard .pairs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.pairs .atext { overflow-wrap: normal; }
+.qcard .qtools { margin-top: 8px; }
+.qcard .qtools .btn { line-height: 1.15; padding-inline: 6px; }
+#modal.dock .qcard .qbanner, .quiz-wrap .qcard .qbanner {
+  display: block; height: max(112px, 7rem); margin: 6px 0 0; border-radius: 8px;
+}
+.qcard .qcap { max-width: calc(100% - 20px); }
+.qcard .fb { margin: 0 0 10px; padding: 6px 8px; }
+.qcard .fb :is(.verdict, .ansline) { font-size: 1rem; line-height: 1.2; }
+.qcard .fb .outcome { margin: 0; font-size: .94rem; }
+.qcard .src .badge { display: inline-block; }
+.qcard .fb .src { margin-top: 8px; }
+.slammed .fb { column-gap: 4px; }
+.qcard .slam { width: clamp(60px, 19vw, 96px); height: auto; aspect-ratio: 1; }
+.qcard .quiz-top { margin-top: 4px; gap: 4px 10px; padding: 5px 8px; line-height: 1.2; }
+.qcard .qt-title { flex: 1 1 auto; }
+
+/* Keep the actor and a full first route together at the shortest sizes. */
+@media (max-width: 430px), (max-height: 520px) {
+  #panel:has(.rolled) .turn { line-height: 1.1; gap: 4px; }
+  #panel:has(.rolled) .tname { font-size: .98rem; }
+  #panel:has(.rolled) .tsub { font-size: .78rem; }
+  #panel:has(.rolled) .dest { line-height: 1.12; }
+  #panel:has(.rolled) .rolled strong { display: none; } /* the turn header already names the traveler */
+  #panel:has(.rolled) .rolled > span::first-letter { text-transform: uppercase; }
+  #panel:has(.rolled) .rolled .gauge { width: 36px; height: 36px; }
+  #panel:has(.rolled) .rolled { font-size: .84rem; line-height: 1.15; }
+  .summit .mhead { gap: 5px; }
+  .summit .mhead h2 { font-size: 1.1rem; }
+  .summit p { margin-block: 6px; line-height: 1.2; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .qcard .fb { padding-block: 2px; }
+  .qcard .fb :is(.verdict, .ansline) { font-size: .9rem; margin: 2px 0; }
+  .qcard .fb .outcome { font-size: .88rem; }
+  #modal.dock .sheet:has(> .qcard) > .mfoot { padding-block: 4px; }
+  #modal.dock .sheet:has(> .qcard) > .mfoot .btn { line-height: 1.1; }
+}
+
+
+/* Put both actions below the scroll area. The warning and category come
+   before the longer climb description, including on the second spin. */
+.sheet:has(.summit) { display: flex; flex-direction: column; }
+.summit { min-height: 0; display: flex; flex-direction: column; }
+.vane-copy { min-height: 0; overflow-y: auto; }
+.vane-copy:focus-visible { outline-offset: -4px; }
+.summit .mbanner { margin: 6px 0 0; border-radius: 8px; }
+.summit .mfoot { margin-top: 8px; justify-content: center; flex: none; }
+.summit .mfoot .btn { padding: 5px 8px; flex: 1 1 155px; line-height: 1.15; }
+@media (max-height: 640px) {
+  .summit .mbanner { height: 76px; }
+  .summit .mhead, .summit .vane { margin: 0 0 5px; }
+  .summit .vane { font-size: 1rem; }
+  .summit .ico { width: 32px !important; height: 32px !important; }
+  #modal.dock .qcard.has-art { padding-top: 0; }
+  #modal.dock .qcard.has-art .qhead { padding-top: 0; }
+  #modal.dock .qcard.has-art .qhead .ico { width: 26px !important; height: 26px !important; }
+  #modal.dock .qtext { margin-block: 5px; }
+}
+
+/* A recent award may outlast the turn. Keep the paper and clock clear
+   on the way into the next card or a solo detour. */
+body:has(#modal:not([hidden]) .summit) #toast:has(.toast-k),
+body.scene-quiz #toast:has(.toast-k) { visibility: hidden; }
+@media (min-width: 761px), (orientation: landscape) and (max-height: 520px) {
+  body.scene-game:has(#modal .qcard) #toast {
+    width: min(420px, calc(100vw - var(--panel-w) - var(--sal) - 24px));
+    left: calc((100vw - var(--panel-w) + var(--sal)) / 2);
+  }
+  body.scene-game:has(#modal .qcard) .toast-i { line-height: 1.1; padding: 5px 8px; }
+}
