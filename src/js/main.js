@@ -151,6 +151,7 @@ function changeSettings(changes) {
 
 // ---------- scenes ----------
 function scene(name) {
+  cancelBoardPress();
   if ((name === 'title' || name === 'win') && turnSnap?.finish) retryUnsavedTrail();
   const detour = name === 'settings' || name === 'help';
   if (name !== 'game' && !detour) {
@@ -355,6 +356,15 @@ const ACTIONS = {
   wager: (a) => Game.setWager(+a),
   'order-pick': (a) => Game.orderPick(+a),
   warp: (a) => Game.warp(+a),
+  route: a => {
+    const t = G.state.trail, id = Number(a);
+    if (ui.modal !== 'routes' || !ui.routes.includes(id) || ui.menuOpen || UI.blockingSheet()) return;
+    const warp = t.phase === 'warp';
+    if (!(warp ? t.pending.options.includes(id) : t.phase === 'choose' && t.dests.some(d => d.node === id))) return;
+    ui.modal = null;
+    syncPause();
+    if (warp) Game.warp(id); else Game.choose(id);
+  },
   'trolley-open': () => { if (Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
   trolley: (a) => { ui.modal = null; syncPause(); Game.trolley(+a); },
   passport: () => { ui.modal = 'passport'; UI.update(); sfx('page'); },
@@ -406,6 +416,7 @@ function wireInput() {
   document.addEventListener('focusin', (e) => {
     // Tab and clicks also preview a stop. Leave the focused DOM node in place
     // until native activation completes (including pointerup on touch).
+    if (e.target.closest('.map-list')) R.view.dirty = true;
     if (!e.target.matches('.dest:enabled')) return;
     const t = G.state.trail;
     const rows = [...document.querySelectorAll('#panel .dest')];
@@ -461,18 +472,47 @@ function wireInput() {
   const showTip = (id) => R.setTip(id, UI.spaceLabel(id));
   const endPress = () => { if (down && down.timer) clearTimeout(down.timer); down = null; };
   cancelBoardPress = () => { endPress(); R.setTip(null); }; // a Back caught mid-drag ends the drag (see the Back guard)
+  const available = () => G.state.scene === 'game' && !G.paused && !UI.blockingSheet() && !ui.menuOpen && !ui.modal;
+  const offer = t => t.phase === 'warp' ? t.pending.options : t.dests;
+  const inside = (x, y) => x >= R.view.gl && x < R.view.w - R.view.gr && y >= 0 && y < R.view.h;
+  window.addEventListener('resize', () => {
+    cancelBoardPress();
+    const el = document.activeElement;
+    if (el?.closest('#panel, .sheet, .page') && (el.matches(':focus-visible, input, select, .dest, .ans') || ui.input === 'keys')) {
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  });
+  window.addEventListener('blur', cancelBoardPress);
+  let interruptedBy;
+  document.addEventListener('pointerdown', e => {
+    interruptedBy = down && e.pointerId !== down.id ? e : null;
+    if (interruptedBy) cancelBoardPress();
+  }, true);
+  cv.addEventListener('lostpointercapture', e => { if (e.pointerId === down?.id) cancelBoardPress(); });
   cv.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return; // a right or middle click is not a tap
+    if (e === interruptedBy || e.button !== 0 || !e.isPrimary || !available() || !inside(...here(e))) return;
     endPress(); clearTimeout(tipTimer); R.setTip(null);
-    down = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, long: false };
+    const t = G.state.trail;
+    // A compatibility mouse press after pointerup would take the newly
+    // focused choice back to the canvas on a touchscreen.
+    if (t.phase === 'choose' || t.phase === 'warp') e.preventDefault();
+    down = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY,
+      t, turn: t.turn, phase: t.phase, offer: offer(t), camera: R.view.mode,
+      anchor: R.worldToScreen(0, 0), scale: R.view.cam.z, moved: false, long: false };
     cv.setPointerCapture(e.pointerId); unlockAudio();
-    if (G.state.scene === 'game' && !ui.saveConflict) down.timer = setTimeout(() => { if (!down || down.moved) return; const id = R.spaceAt(...here(down.at || e)); if (id !== null) { down.long = true; showTip(id); } }, LONG_PRESS_MS);
+    down.timer = setTimeout(() => {
+      if (!down || down.moved) return;
+      down.long = true;
+      const id = R.spaceAt(...here(down.at || e));
+      if (id !== null) showTip(id);
+    }, LONG_PRESS_MS);
   });
   cv.addEventListener('pointermove', (e) => {
     if (!down) {
       if (e.pointerType === 'mouse' && G.state.scene === 'game' && !R.view.backdrop && !ui.saveConflict && !ui.menuOpen && !ui.modal) { const id = R.spaceAt(...here(e)); if (id === null) R.setTip(null); else showTip(id); }
       return;
     }
+    if (down.id !== e.pointerId) return;
     down.at = e;
     if (!down.moved && Math.hypot(e.clientX - down.sx, e.clientY - down.sy) > TAP_SLOP) { down.moved = true; clearTimeout(down.timer); }
     if (down.moved && R.view.mode === 'follow') { R.panBy(e.clientX - down.x, e.clientY - down.y); down.x = e.clientX; down.y = e.clientY; }
@@ -480,17 +520,35 @@ function wireInput() {
   cv.addEventListener('pointerleave', () => { if (!down) R.setTip(null); });
   cv.addEventListener('pointercancel', () => { endPress(); R.setTip(null); });
   cv.addEventListener('pointerup', (e) => {
-    if (!down) return; const { moved, long } = down; endPress();
+    if (!down || e.pointerId !== down.id) return;
+    const press = down, { moved, long } = press;
+    endPress();
     if (long) { clearTimeout(tipTimer); tipTimer = setTimeout(() => R.setTip(null), TIP_HOLD_MS); return; }
-    if (moved || G.state.scene !== 'game' || ui.saveConflict) return;
+    if (moved || !available() || Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > TAP_SLOP) return;
     const t = G.state.trail; if (t && Game.cur().kind === 'ai' && !ui.modal && !ui.menuOpen && !ui.confirm) return void Game.skipBeat(); // a tap on the board skips an AI beat
-    if (!t || Game.cur().kind !== 'human') return;
-    const [x, y] = here(e); const hit = R.hitDest(x, y, t);
-    if (hit === null) {
-      if (!ui.modal && !ui.menuOpen && !ui.confirm && (t.phase === 'choose' || t.phase === 'warp')) { const near = R.nearestDest(x, y, t); if (near !== null) { R.nudgeDest(near); UI.announce('No space there. Tap one of the lit spaces, or a numbered button.'); } }
+    if (!t || Game.cur().kind !== 'human' || !['choose', 'warp'].includes(t.phase)) return;
+    if (press.t !== t || press.turn !== t.turn || press.phase !== t.phase || press.offer !== offer(t)
+      || press.camera !== R.view.mode || Math.abs(press.scale - R.view.cam.z) > 0.001
+      || R.worldToScreen(0, 0).some((p, i) => Math.abs(p - press.anchor[i]) > 1)) return;
+    const [x, y] = here(e);
+    if (!inside(x, y) || document.elementFromPoint(e.clientX, e.clientY) !== cv) return;
+    const hit = R.hitDest(x, y, t);
+    if (!hit.ids.length) {
+      const near = R.nearestDest(x, y, t);
+      if (near !== null) {
+        R.nudgeDest(near);
+        UI.announce('No space there. Tap one of the lit spaces, or a numbered button.');
+      }
       return;
     }
-    if (t.phase === 'choose') Game.choose(hit); else if (t.phase === 'warp') Game.warp(hit);
+    const start = R.hitDest(...here({ clientX: press.sx, clientY: press.sy }), t);
+    const routes = [...new Set([...start.ids, ...hit.ids])];
+    if (routes.length > 1 || start.conflict || hit.conflict) {
+      ui.routes = routes;
+      ui.modal = 'routes';
+      UI.update();
+    } else if (t.phase === 'choose') Game.choose(routes[0]);
+    else Game.warp(routes[0]);
   });
 
   document.addEventListener('keydown', onKey);
@@ -572,6 +630,12 @@ function onKey(e) {
   // ---- game scene ----
   if (k === 'Escape') { if (ui.modal || ui.menuOpen) act('close-modal'); else act('menu'); return done(); }
   if (ui.menuOpen) return;
+  if (ui.modal === 'routes') {
+    const t = st.trail;
+    if (k.startsWith('Arrow')) stepControl($modalEl(), /Left|Up/.test(k) ? -1 : 1);
+    if (/^[1-9]$/.test(k)) act('route', t.phase === 'warp' ? t.pending.options[+k - 1] : t.dests[+k - 1]?.node);
+    return done();
+  }
   if (ui.modal === 'trolley') { const n = +k; const opts = Game.trolleyOptions(); if (n >= 1 && n <= opts.length) { act('trolley', opts[n - 1]); return done(); } return; }
   if (ui.modal) return;
   if (lower === 'p') { act('passport'); return done(); }
@@ -697,6 +761,7 @@ function syncPause() {
   const detour = ['help', 'settings'].includes(G.state.scene) && ['game', 'quiz'].includes(prevScene);
   const blocked = !!(detour || ui.menuOpen || ui.modal || ui.confirm || ui.saveConflict || ui.crash || hostHeld);
   const on = hidden() || blocked;
+  if (on && !G.paused) cancelBoardPress();
   if (G.paused !== on) lastT = null;
   Game.setPaused(on);
   setAudioPaused(blocked);
@@ -918,6 +983,10 @@ window.__game = {
       // board geometry for tests: node positions and radii (board units), and a node's position on screen (CSS px)
       case 'geo': return { w: BOARD_W, h: BOARD_H, squash: GEO_META ? GEO_META.squash : 0.87, horizon: GEO_META && GEO_META.horizon || 0, tracks: GEO_META ? GEO_META.tracks || [] : [],
         edges: GEO_META ? GEO_META.edges : [], nodes: NODES.map((n) => ({ x: n.x, y: n.y, r: R.spaceR(n), type: n.type })) };
+      case 'mapHit': {
+        const r = document.querySelector('#board').getBoundingClientRect();
+        return R.hitDest(args[0] - r.left, args[1] - r.top, t);
+      }
       case 'screenOf': { const n = NODES[args[0]]; const [x, y] = R.worldToScreen(n.x, n.y); const r = document.querySelector('#board').getBoundingClientRect(); return [r.left + x, r.top + y]; }
       default: return false;
     }

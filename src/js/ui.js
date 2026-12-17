@@ -145,6 +145,7 @@ export function update() {
   G.hooks.syncPause?.();
   const st = G.state; const sc = st.scene;
   if (G.view && sc === 'game') G.view.dirty = true;
+  if (sc !== 'game' || st.trail?.phase !== 'roll' || ui.menuOpen || ui.modal) retireDeparture();
   if (sc === 'title') write($('#scene-title'), titleHTML(), 'title');
   if (sc === 'setup') write($('#scene-setup'), setupHTML(), 'setup');
   if (sc === 'era') write($('#scene-era'), eraHTML(), 'era');
@@ -170,9 +171,9 @@ export function update() {
     // A question dialog is named by its category; the question itself is its description, so it is read on entering.
     if (sheet.querySelector('#qtext')) sheet.setAttribute('aria-describedby', 'qtext'); else if (sheet.querySelector('#jury-line')) sheet.setAttribute('aria-describedby', 'jury-rule jury-line'); else sheet.removeAttribute('aria-describedby');
     // S4-13: a question takes the panel's place, so the board and the token stay in view while it is open.
-    modal.classList.toggle('dock', sc === 'game' && !!sheet.querySelector('.qcard'));
+    modal.classList.toggle('dock', sc === 'game' && !!sheet.querySelector('.qcard, .map-list'));
     if (changed) {
-      if (sheet.querySelector('.fb')) sheet.scrollTop = 0;
+      if (sheet.querySelector('.fb, .map-list')) sheet.scrollTop = 0;
       if (!modal.contains(document.activeElement)) focusFirst(modal);
       if (st.question?.removed.length && document.activeElement.matches('.ans:enabled')) revealControl(document.activeElement);
     }
@@ -188,6 +189,8 @@ export function update() {
     const next = $('#panel .action [data-autofocus], #panel .dest.sel:enabled');
     if (next) revealControl(next);
   }
+  // Only a dock leaves the zoom tool uncovered and reachable.
+  $('#board-tools').inert = !!m && !modal.classList.contains('dock');
   document.body.classList.toggle('modal-open', !!m);
   if (ui.focusNext === 'scene') { ui.focusNext = null; const root = sc === 'game' ? (m ? modal : $('#panel')) : $('#scene-' + sc); focusFirst(root); }
   updateTopbar();
@@ -202,7 +205,7 @@ function focusFirst(root) {
   if (!root) return;
   const el = root.querySelector('[data-autofocus]:not(:disabled)') || root.querySelector('.dest.sel:enabled')
     || root.querySelector('button:enabled, input:enabled, select:enabled');
-  if (el && (root.id === 'panel' || root.matches('#modal.blocking') || el.matches('.chip'))) revealControl(el);
+  if (el && (root.id === 'panel' || root.matches('#modal.blocking') || el.matches('.chip, .map-list button'))) revealControl(el);
   else if (el) el.focus({ preventScroll: true });
 }
 
@@ -429,6 +432,14 @@ export function questionCardHTML(q, { purposeLine = '', allowLifeline = false, t
 function modalHTML() {
   const t = Game.T(); if (!t) return '';
   if (ui.menuOpen) return menuHTML();
+  if (ui.modal === 'routes') {
+    const ids = t.phase === 'warp' ? t.pending.options : t.dests.map(d => d.node);
+    const list = ids.map((id, i) => ui.routes.includes(id) ? btn('route',
+      `<span class="num">${i + 1}</span><span>${esc(NODES[id].name)}</span>`,
+      { arg: String(id), cls: 'route-option', auto: id === ui.routes[0] }) : '').join('');
+    return `<div class="mcard map-list"><div class="route-head"><h2 id="mtitle">Which stop?</h2>
+      ${btn('close-modal', 'Cancel', { cls: 'ghost small', hint: 'Esc' })}</div><div class="list">${list}</div></div>`;
+  }
   if (ui.modal === 'passport') return passportHTML();
   if (ui.modal === 'trolley') return trolleyHTML();
   const p = Game.cur(); const ai = p.kind === 'ai'; const q = G.state.question; const pd = t.pending;
@@ -482,7 +493,7 @@ function modalHTML() {
     }
     case 'warp': {
       const list = pd.options.map((id, i) => { const n = NODES[id]; const c = n.cat ? CAT[n.cat] : null; return btn('warp', `<span class="num">${i + 1}</span>${c ? ico(c.icon, c.color, c.ink, 22) : ''}<span>${esc(n.name)}</span><small>${esc(DISTRICT[n.district] ? DISTRICT[n.district].name : '')}</small>`, { arg: String(id), cls: 'listb', auto: i === 0, dis: ai }); }).join('');
-      return `<div class="mcard"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">Warp to a landmark</h2></div><p>Pick a landmark you don’t have yet. You’ll answer its question right away.</p><div class="list">${list}</div></div>`;
+      return `<div class="mcard map-list"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">Warp to a landmark</h2></div><p>Pick a landmark you don’t have yet. You’ll answer its question right away.</p><div class="list">${list}</div></div>`;
     }
     case 'postcard': {
       const ev = pd.ev; const era = ERA[ev.era];
@@ -766,6 +777,18 @@ export function notice(text, ms = 3200) {
 
 // The departure card (S4-07): a short banner as a new trip begins. It takes no focus and no taps, and goes by itself (the trip is announced by its first log line already).
 export const DEPARTURE_MS = 2600;
+function retireDeparture() {
+  // The goal stays in the panel, pause menu and opening log. A queued
+  // welcome must not reappear over a decision after an urgent notice.
+  if (toastQueue.length) toastQueue = toastQueue.filter(item => item.k !== 'Departure');
+  if (toastNow?.k !== 'Departure') return;
+  clearTimeout(toastTimer);
+  const el = $('#toast');
+  el.classList.remove('on');
+  el.replaceChildren();
+  toastBusy = false; toastNow = null;
+  nextToast();
+}
 export function departure(t) {
   toastQueue.unshift({ k: 'Departure', name: 'All aboard at Arlington Lawn', text: `Collect ${t.target} stamps, then climb the Mountain Tower.`, ms: DEPARTURE_MS });
   nextToast();

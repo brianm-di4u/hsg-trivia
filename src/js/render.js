@@ -30,11 +30,24 @@ const edgePts = (a, b) => EDGE_PTS.get(a + ',' + b) || [[NODES[a].x, NODES[a].y]
 export function initView(canvas) {
   view.canvas = canvas; view.ctx = canvas.getContext('2d');
   const ro = new ResizeObserver(() => { view.resizedAt = performance.now(); resize(); }); ro.observe(canvas.parentElement);
+  // Zoom's label changes width with the view, the font and the text size.
+  const tools = new ResizeObserver(measureZoom);
+  tools.observe(document.querySelector('#btn-zoom'));
   Assets.onLoad(() => { view.cacheKey = ''; });
   // Canvas text never starts a font load: ask for the board's faces (inlined in the CSS) before the first bake.
   Promise.allSettled(['700 16px Kalam', '400 16px Kalam', '16px Rye'].map((f) => document.fonts.load(f)))
     .then(() => { view.fontsReady = true; view.cacheKey = ''; });
   resize();
+}
+
+function measureZoom() {
+  const stage = view.canvas.parentElement.getBoundingClientRect();
+  const box = document.querySelector('#btn-zoom').getBoundingClientRect();
+  view.zoomBox = box.width ? {
+    l: box.left - stage.left - 4, r: box.right - stage.left + 4,
+    t: box.top - stage.top - 4, b: box.bottom - stage.top + 4, weight: 1000,
+  } : null;
+  view.dirty = true;
 }
 
 export function resize() {
@@ -47,7 +60,11 @@ export function resize() {
   // stage that touch the screen's edge need it (on a wide screen the side panel is on the right).
   const vw = document.documentElement.clientWidth || window.innerWidth || view.w;
   view.gl = Math.max(0, view.edge - r.left); view.gr = Math.max(0, view.edge - (vw - r.right));
-  view.dirty = true; snapCamera();
+  measureZoom();
+  const old = view.manual && !view.backdrop && isZoomed() ? { x: view.cam.x, y: view.cam.y } : null;
+  snapCamera();
+  // Resize can change the zoom factor. Keep the player's chosen world center.
+  if (old) { Object.assign(view.cam, old); Object.assign(view.camTarget, old); }
 }
 // Android reads a swipe in from either side edge (~24 dp, a dp is a CSS px there) as Back. On Android the board in play keeps its
 // spaces this far in from the screen's side edges: the fitted board is a little narrower and a followed one stops short of the edge.
@@ -582,7 +599,8 @@ function drawDests(ctx, trail) {
 }
 function drawDestRings(ctx, trail) {
   const p = trail.players[trail.turn];
-  const sel = trail.dests[trail.sel];
+  const index = previewIndex(trail);
+  const sel = trail.dests[index];
   const pc = p.color === '#F4F1EA' ? '#1F2A24' : p.color;
   if (sel) {
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -590,7 +608,7 @@ function drawDestRings(ctx, trail) {
     ctx.strokeStyle = pc; ctx.lineWidth = 3.6; ctx.setLineDash([1.5, 6.5]); ctx.lineDashOffset = view.reduced ? 0 : -view.time * 18; strokePath(ctx, sel.path);
     ctx.restore();
   }
-  trail.dests.forEach((d, i) => choiceRing(ctx, NODES[d.node], i === trail.sel));
+  trail.dests.forEach((d, i) => choiceRing(ctx, NODES[d.node], i === index));
 }
 
 const CHOICE_INK = '#132039', CHOICE_PAPER = '#fffaf0';
@@ -603,21 +621,31 @@ function choiceRing(ctx, n, selected) {
   ctx.strokeStyle = CHOICE_INK; ctx.lineWidth = (selected ? 6.5 : 5) / s; ctx.stroke();
   ctx.strokeStyle = CHOICE_PAPER; ctx.lineWidth = (selected ? 3 : 1.8) / s; ctx.stroke();
 }
+function previewIndex(trail) {
+  const focus = document.activeElement;
+  return focus?.dataset.act === 'route' ? trail.dests.findIndex(d => d.node === +focus.dataset.arg) : trail.sel;
+}
 function drawTargets(ctx, ids) {
   const focus = document.activeElement;
-  const selected = focus?.dataset.act === 'warp' ? Number(focus.dataset.arg) : -1;
+  const selected = focus?.matches('[data-act=warp],[data-act=route]') ? Number(focus.dataset.arg) : -1;
   for (const id of ids) choiceRing(ctx, NODES[id], id === selected);
 }
 
 // Screen-space tickets and earned ticks share one set of occupied rectangles.
 // Use the near edge of the rim first, then try the other quadrants around a pawn.
 const SLOT_DIRS = [[1,-1],[-1,-1],[1,1],[-1,1],[1,0],[-1,0],[0,-1],[0,1]];
+function fitTicket(center, size, extent) {
+  if (center < 0 || center > extent) return center;
+  return Math.min(Math.max(size, center), extent - size);
+}
 function markSlot(x, y, rx, size, boxes) {
   let best, least = Infinity;
   for (const [dx, dy] of SLOT_DIRS) {
     const u = dx && dy ? 0.77 : 1;
-    const a = Math.round(x + dx * u * (rx + size + 2));
-    const b = Math.round(y + dy * u * (rx * SQ + size + 2));
+    // Keep a partly visible rim's ticket whole. Do not pin faraway stops
+    // to the edge while the player pans past them.
+    const a = fitTicket(Math.round(x + dx * u * (rx + size + 2)), size, view.w);
+    const b = fitTicket(Math.round(y + dy * u * (rx * SQ + size + 2)), size, view.h);
     let cost = a < size || b < size || a > view.w - size || b > view.h - size ? 1e5 : 0;
     for (const box of boxes) {
       const w = Math.max(0, Math.min(a + size, box.r) - Math.max(a - size, box.l));
@@ -640,6 +668,7 @@ function drawTravelMarks(ctx, trail, active, s) {
     return { l: x - TOK.fx * k, r: x + (TOK.w - TOK.fx) * k,
       t: y - TOK.fy * k, b: y + (TOK.h - TOK.fy) * k, weight: 15 };
   });
+  if (view.zoomBox) boxes.push(view.zoomBox);
   const earned = active.stamps.map(cat => NODES.find(n => n.type === 'landmark' && n.cat === cat)).filter(Boolean);
   const targets = ids.map(id => NODES[id]);
   for (const n of [...targets, ...earned]) {
@@ -650,7 +679,7 @@ function drawTravelMarks(ctx, trail, active, s) {
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
   ctx.font = 'bold 13px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const focus = document.activeElement;
-  const index = trail.phase === 'choose' ? trail.sel : focus?.dataset.act === 'warp' ? ids.indexOf(+focus.dataset.arg) : -1;
+  const index = trail.phase === 'choose' ? previewIndex(trail) : focus?.matches('[data-act=warp],[data-act=route]') ? ids.indexOf(+focus.dataset.arg) : -1;
   ctx.globalAlpha = trail.phase === 'choose' ? view.ringAlpha : 1;
   targets.forEach((n, i) => {
     const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 11, boxes);
@@ -837,7 +866,7 @@ function drawParticles(ctx, dt = 1 / 60) {
   ctx.globalAlpha = 1;
 }
 
-// S1-07: a tap lands on a space within 26 board units, and never within less than about 24 px on the screen (the Whole map view on a phone is about 0.4 of a pixel per unit).
+// Ground ellipses locate the inspection label. Travel uses CSS pixels below.
 const hitRadius = () => Math.max(26, 24 / (baseScale() * view.cam.z));
 const destIds = (trail) => (trail.phase === 'choose' ? trail.dests.map((d) => d.node) : trail.phase === 'warp' ? trail.pending.options : []);
 function nearestOf(ids, sx, sy, limit) {
@@ -846,7 +875,24 @@ function nearestOf(ids, sx, sy, limit) {
   for (const id of ids) { const n = NODES[id]; const d = (n.x - x) ** 2 + ((n.y - y) / SQ) ** 2; if (d < bd) { bd = d; best = id; } }
   return best;
 }
-export function hitDest(sx, sy, trail) { return nearestOf(destIds(trail), sx, sy, hitRadius()); }
+// Decide in the same coordinate system as pointer input, after projection.
+export function hitDest(sx, sy, trail) {
+  const scale = baseScale() * view.cam.z;
+  const ids = destIds(trail).filter(id => {
+    const n = NODES[id], [x, y] = worldToScreen(n.x, n.y);
+    const reach = Math.max(22, spaceR(n) * scale);
+    return Math.abs(x - sx) <= reach && Math.abs(y - sy) <= reach;
+  });
+  // A single legal box can cover the printed center of another stop.
+  // Protect its inner face (including rounding at tiny scales), leaving
+  // room for a slipping finger to graze a decorative outer rim.
+  const conflict = ids.length === 1 && NODES.some(n => {
+    if (ids.includes(n.id)) return false;
+    const [x, y] = worldToScreen(n.x, n.y);
+    return Math.hypot(x - sx, (y - sy) / SQ) <= Math.max(3, spaceR(n) * scale * 0.65);
+  });
+  return { ids, conflict };
+}
 // The destination nearest a tap that hit none, wherever it is (null when there is none).
 export const nearestDest = (sx, sy, trail) => nearestOf(destIds(trail), sx, sy, Infinity);
 // Any space under the pointer, for the name label.

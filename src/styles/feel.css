@@ -181,3 +181,83 @@ html.android body.scene-game #modal.dock { padding-right: max(calc(12px + var(--
   html.android body.scene-game #panel { padding-left: 8px; }
   body.scene-game #modal.dock .sheet { max-height: 100%; }
 }
+
+/* Keep focus inside the usable area as well as the touch surface. */
+:root { --edge-guard: 0px; }
+:is(.page, .sheet, #panel) { overflow-wrap: anywhere; }
+:is(.page, .sheet, #panel) :is(button, input, select, a[href]) {
+  min-width: 44px; min-height: 44px; max-width: 100%; overflow-wrap: anywhere;
+}
+.page [data-key] { scroll-margin-block: 6px; }
+#panel { bottom: var(--sab); }
+body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
+.sheet { max-height: 100%; }
+#panel > * { flex-shrink: 0; }
+.turn > div, .status.rolled > span, .coach p, .stamp > div { min-width: 0; }
+.turn .tok, .qhead .ico, .mhead .ico { flex-shrink: 0; }
+.coach-btns, .slider { flex-wrap: wrap; max-width: 100%; }
+.slider input { flex: 1 1 132px; }
+.badge { white-space: normal; }
+.btn[data-act="warp"] { grid-template-columns: 22px 24px minmax(0,1fr); padding-inline: 8px; }
+.btn[data-act="warp"] small { grid-column: 3; }
+
+@media (max-width: 760px) {
+  body.scene-game #stage { right: var(--sar); bottom: auto; }
+  body.scene-game #panel { scroll-padding-bottom: var(--sab); }
+  #board-tools { left: 6px; }
+  html.android #board-tools { left: max(6px, calc(var(--edge-guard) - var(--sal) + 4px)); }
+  html.android body.scene-game #panel {
+    padding-left: max(calc(10px + var(--sal)), 36px);
+    padding-right: max(calc(10px + var(--sar)), 36px);
+  }
+  html.android .page {
+    padding-left: max(10px, calc(22px - var(--sal)));
+    padding-right: max(10px, calc(22px - var(--sar)));
+  }
+  html.android #modal, html.android body.scene-game #modal, html.android body.scene-game #modal.dock {
+    padding-left: max(calc(8px + var(--sal)), 20px);
+    padding-right: max(calc(8px + var(--sar)), 20px);
+  }
+  .btn.listb:not([data-act="warp"]) { grid-template-columns: 24px minmax(0,1fr) auto; gap: 4px 6px; }
+  .btn.listb:not([data-act="warp"]) small { grid-column: 2; }
+}
+@media (max-width: 430px) {
+  .toast-i { padding: 5px 8px; gap: 1px; font-size: .86rem; line-height: 1.1; }
+  .toast-i strong { font-size: .96rem; }
+  #toast { width: calc(100% - 2 * max(10px, var(--sal), var(--sar), var(--edge-guard))); }
+  .title-card .menu.small { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .title-card .menu.small .btn { padding-inline: 2px; font-size: .9rem; }
+  .menu, .answers, .seats, .legend, .eras, .events { grid-template-columns: minmax(0,1fr); }
+  .coach-btns .btn { padding-inline: 6px; }
+  .dest { grid-template-columns: 22px 24px minmax(0,1fr); gap: 6px; }
+  .ans, .ev { grid-template-columns: 30px minmax(0,1fr) auto; gap: 5px; padding: 6px; }
+  .rec-tiles { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rec-list li { flex-wrap: wrap; gap: 4px 10px; }
+  .daily-cal { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
+  .rec-table, .standings { table-layout: fixed; font-size: .9rem; }
+  .rec-table :is(td, th), .win-card .standings :is(td, th) { padding: 5px 2px; }
+  .rc-head { display: grid; grid-template-columns: minmax(0,1fr) 76px; gap: 6px; }
+  .rc-head .pc-greet { margin: 0; align-self: center; }
+  .rc-head .pc-stamp { position: static; grid-column: 2; grid-row: 1; font-size: 1rem; }
+  .rc-tier { grid-column: 1 / -1; }
+  .results-card .row, .record-actions { display: grid; grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 430px), (orientation: landscape) and (max-height: 520px) {
+  #panel:has(.action [data-act="roll"]) .action { display: contents; }
+  #panel .action > .btn { flex-shrink: 0; }
+  #panel:has(.action [data-act="roll"]) .coach { order: -1; }
+  #panel:has(.action [data-act="roll"]) .turn { order: -3; }
+  #panel .action [data-act="roll"] { order: -2; }
+  .turn { padding: 4px 6px; gap: 6px; line-height: 1.15; }
+  .status.rolled { gap: 6px; font-size: .9rem; margin: 0; }
+  .status.rolled .gauge { width: 42px; height: 42px; }
+  .action { gap: 6px; }
+  .sheet > .coach { padding-inline: 12px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  body.scene-game #stage { right: var(--panel-w); bottom: var(--sab); }
+  body.scene-game #panel { bottom: var(--sab); padding-bottom: 6px; }
+  html.android body.scene-game #modal.dock { padding-left: 8px; }
+  body.scene-game #modal.dock { padding-bottom: calc(6px + var(--sab)); }
+  .dest { grid-template-columns: 22px 24px minmax(0,1fr); padding: 6px; }
+}
