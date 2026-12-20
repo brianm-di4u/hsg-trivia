@@ -546,6 +546,7 @@ function wireInput() {
     const index = t.dests.findIndex(d => d.node === Number(e.target.dataset.arg));
     if (index < 0 || t.phase !== 'choose' || index === t.sel) return;
     t.sel = index; R.view.dirty = true;
+    ui.listAt = -1e9;
     if (Game.cur().kind === 'human') saveTrail({ decision: true });
     UI.markDestination(index);
   });
