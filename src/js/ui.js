@@ -465,8 +465,8 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
   if (fresh) { ui.revealQ = q; ui.revealAt = performance.now(); ui.badgeNotes.live = false; }
   if (answered && ui.answeredQ !== q) { ui.answeredQ = q; ui.answerAt = performance.now(); }
   const noteOpen = !!ui.badgeNotes.live;
-  const badge = confidenceBadgeHTML(q.confidence, { key: 'live', open: noteOpen });
-  const badgeNote = confidenceNoteHTML(q.confidence, 'live', noteOpen);
+  const badge = confidenceBadgeHTML(q.confidence, { key: answered ? '' : 'live', open: noteOpen });
+  const badgeNote = confidenceNoteHTML(q.confidence, 'live', answered || noteOpen);
   const answers = q.choices.map((txt, i) => {
     const gone = q.removed.includes(i);
     let cls = 'ans';
