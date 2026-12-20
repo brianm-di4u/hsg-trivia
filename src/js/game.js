@@ -2,7 +2,7 @@
 // static board data lives in board.js. UI and renderer read the state and call these actions.
 import { makeRng, clamp } from './util.js';
 import { CATS, CAT, pickQuestion, makeQuestion, updateSkill, pickOrdering, pickPostcard, getQ, ERA } from './data.js';
-import { NODES, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, DISTRICTS, DISTRICT, reachable, ventPartner, isColdSpring, hops, isLandmarkCat, stampCount } from './board.js';
+import { NODES, START, TOWER, TRAILHEAD, TRAIL_FORK, TROLLEYS, LANDMARK, DISTRICTS, DISTRICT, reachable, ventPartner, isColdSpring, hops, climbInfo, isLandmarkCat, stampCount } from './board.js';
 import { TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import { sfx } from './audio.js';
 import { AI_LINES } from './voices.js';
@@ -297,10 +297,23 @@ function resolve() {
     }
     case 'jury': t.pending = { kind: 'jury' }; t.phase = 'jury'; sfx('gavel'); break;
     case 'tower': t.pending = { kind: 'summit', cat: CATS[G.rng.int(CATS.length)].id }; t.phase = 'summit'; sfx('bell'); log(`${p.name} reached the Mountain Tower! Summit question time.`); record(p, { ev: 'summit' }); break;
-    default:
+    default: {
+      if (eligible(p) && (n.spur || p.node === TRAILHEAD)) {
+        const ci = climbInfo(p.node, p.node);
+        const remText = `${ci.rem} movement ${ci.rem === 1 ? 'point' : 'points'} to the Mountain Tower`;
+        const nextHint = p.node === TRAIL_FORK
+          ? ' Both climbs cost 5 (Short Cut 2/space, Peak Trail 1/space).'
+          : ci.onlyRetreatOn1
+            ? ` Roll 1 returns to ${NODES[ci.retreatTarget].name}; 2+ climbs.`
+            : ci.rem === 1
+              ? ' Any roll reaches the Tower.'
+              : '';
+        log(`${p.name} reached ${n.name} — ${remText}.${nextHint}`);
+      }
       t.phase = 'landed'; G.hooks.update();
       armAutoEnd(t);
       return;
+    }
   }
   if (p.kind === 'human' && ['summit', 'wager', 'jury'].includes(t.phase)) G.hooks.save({ decision: true });
   G.hooks.update(); aiMaybe();
@@ -447,7 +460,13 @@ export function proceed() {
     if (q && q.purpose === 'summit') {
       if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t); G.hooks.effect('win', p); sfx('win', { tier: 2 }, () => T() === t && t.phase === 'over'); G.hooks.scene('win'); G.hooks.update(); return; }
       G.state.question = null; t.phase = 'moving'; G.hooks.update();
-      G.hooks.moveToken(p, [p.node, TRAILHEAD], () => { p.node = TRAILHEAD; endTurn(); }, 'summitReturn');
+      G.hooks.moveToken(p, [p.node, TRAILHEAD], () => {
+        p.node = TRAILHEAD;
+        const rem = hops(TRAILHEAD, TOWER, true);
+        const sc = stampCount(p);
+        log(`${p.name} returns to ${NODES[TRAILHEAD].name} — ${rem} movement points to the Mountain Tower (${sc} ${sc === 1 ? 'stamp' : 'stamps'}, ${p.tickets} ${p.tickets === 1 ? 'ticket' : 'tickets'}).`);
+        endTurn();
+      }, 'summitReturn');
       return;
     }
     G.state.question = null; return endTurn();

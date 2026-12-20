@@ -201,3 +201,17 @@ export function hops(from, to, eligible = true) {
   }
   return 99;
 }
+export const TRAIL_FORK = fork;
+
+// Weighted climb metadata from `from` to `dest`: remaining minimum movement points, direction relative to Tower,
+// entering cost, and whether rolling a 1 from `dest` can advance or forces a retreat.
+export function climbInfo(from, dest) {
+  const rem = hops(dest, TOWER, true);
+  const fromRem = hops(from, TOWER, true);
+  const dir = dest === TOWER ? 'summit' : rem < fromRem ? 'up' : rem > fromRem ? 'down' : 'level';
+  const nextOne = dest === TOWER ? [] : reachable(dest, 1, true);
+  const canAdvanceOn1 = nextOne.some((r) => hops(r.node, TOWER, true) < rem);
+  const onlyRetreatOn1 = dest !== TOWER && nextOne.length > 0 && !canAdvanceOn1;
+  const retreatTarget = onlyRetreatOn1 ? nextOne[0].node : null;
+  return { rem, fromRem, dir, cost: NODES[dest].cost, steep: !!NODES[dest].steep, canAdvanceOn1, onlyRetreatOn1, retreatTarget };
+}

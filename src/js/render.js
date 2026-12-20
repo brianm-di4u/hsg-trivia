@@ -4,7 +4,7 @@
 // highlights, steam, tokens and effects. A camera fits the board or follows the active token. Without the art
 // (?art=0, or a failed load) the same layers sit on a plain parchment board, so the game is never blank.
 import { THEMES, TOKEN_SHAPES, TOKEN_COLORS, drawIcon, drawLandmarkRim, roundRect, SPECIAL_ICON, drawToken as drawVectorToken } from './art.js';
-import { NODES, ADJ, TOWER, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, isColdSpring, START, LANDMARK, BOARD_W, BOARD_H, GEO_META, DISTRICT, distinctStamps, stampCount } from './board.js';
+import { NODES, ADJ, TOWER, TRAILHEAD, SPUR_ENTRY, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, isColdSpring, START, LANDMARK, BOARD_W, BOARD_H, GEO_META, DISTRICT, distinctStamps, stampCount } from './board.js';
 import { CAT } from './data.js';
 import { easeInOut, lerp, makeRng } from './util.js';
 import * as Assets from './assets.js';
@@ -679,13 +679,14 @@ function draw(st, dt) {
   ctx.restore();
   drawSteam(ctx);
   if (trail) {
+    drawTrailGate(ctx, !!el);
     if (trail.phase === 'choose') drawDests(ctx, trail); else { view.destSig = ''; view.ringFirst = null; }
     if (trail.phase === 'warp' && trail.pending) drawTargets(ctx, trail.pending.options);
     if (view.nudge) { if (['choose', 'warp'].includes(trail.phase)) drawNudge(ctx); else view.nudge = null; }
     drawTokens(ctx, trail, T);
     drawTravelMarks(ctx, trail, active, s);
   }
-  if (!trail) view.nudge = null;
+  if (!trail) { view.nudge = null; view.trailGate = null; }
   drawParticles(ctx, dt);
   if (view.bubble && trail) drawBubble(ctx, dpr, trail, T);
   if (view.tip && !view.backdrop) drawTip(ctx, dpr);
@@ -734,6 +735,38 @@ function towerGlow(ctx, [x, y], k) {
   const g = ctx.createRadialGradient(x, y, 2, x, y, 34);
   g.addColorStop(0, `rgba(255,226,140,${0.75 * k})`); g.addColorStop(1, 'rgba(255,226,140,0)');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 34, 0, 7); ctx.fill();
+}
+
+// Static mountain-threshold emblem at the 6->60 gate: closed padlock when locked, open brass gate/chevron when qualified.
+function drawTrailGate(ctx, open) {
+  const pts = edgePts(TRAILHEAD, SPUR_ENTRY);
+  if (!pts.length) return;
+  const mid = pts[Math.floor(pts.length / 2)];
+  const x = mid[0], y = mid[1];
+  view.trailGate = { x, y, open: !!open };
+  const dark = view.theme === 'dark';
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = open ? (dark ? '#2B2316' : '#FBF6EA') : (dark ? '#252736' : '#EAE4D6');
+  ctx.strokeStyle = open ? (dark ? '#E5B44A' : '#8A5A14') : (dark ? '#9CA6BC' : '#3B4458');
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(0, 0, 8.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  const ink = open ? (dark ? '#F5D680' : '#5A3808') : (dark ? '#E4E8F2' : '#1F2F5C');
+  ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (open) {
+    // Open arch/chevron pointing uphill from 6 toward 60
+    ctx.lineWidth = 1.9;
+    ctx.beginPath(); ctx.moveTo(-3.6, 1.4); ctx.lineTo(0, -3.2); ctx.lineTo(3.6, 1.4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-3.6, 4.4); ctx.lineTo(0, 0.2); ctx.lineTo(3.6, 4.4); ctx.stroke();
+  } else {
+    // Closed padlock silhouette (shackle + body + keyhole)
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, -1.6, 2.5, Math.PI, 0); ctx.stroke();
+    ctx.fillRect(-3.6, -1.2, 7.2, 5.4);
+    ctx.fillStyle = dark ? '#252736' : '#EAE4D6';
+    ctx.beginPath(); ctx.arc(0, 1.4, 1.0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
 }
 
 function strokePath(ctx, path) {

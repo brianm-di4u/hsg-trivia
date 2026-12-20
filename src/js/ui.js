@@ -2,7 +2,7 @@
 // Rendering is "compute HTML → write only if changed" per region, preserving focus by data-key.
 import { esc, hash32 } from './util.js';
 import { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } from './data.js';
-import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TOWER, hops, stampCount, ventPartner, isColdSpring } from './board.js';
+import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TRAIL_FORK, TOWER, hops, climbInfo, stampCount, ventPartner, isColdSpring } from './board.js';
 import { drawIcon, drawLandmarkRim, drawStamp, tokenPath, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import * as Game from './game.js';
 import { G, ECON } from './game.js';
@@ -359,7 +359,52 @@ function spaceKind(n) {
 const spaceDistrict = (n) => (n.district && DISTRICT[n.district] ? DISTRICT[n.district].name : n.district === 'mountain' ? 'Hot Springs Mountain' : 'Downtown');
 // The kind is left out where the space's own name already says it ("Postcard", "Grand Jury", "Park Avenue trolley stop").
 const kindOf = (n) => { const k = spaceKind(n); return k.toLowerCase().split(' · ').every((part) => n.name.toLowerCase().includes(part)) ? '' : k; };
-export const spaceLabel = (id) => { const n = NODES[id]; const k = kindOf(n); return k ? `${n.name} · ${k}` : n.name; };
+function climbNote(p, t, id) {
+  const n = NODES[id];
+  const el = Game.eligible(p);
+  if (!el) return id === TRAILHEAD ? `Trail locked (${stampCount(p)}/${t.target} stamps)` : '';
+  if (id === TOWER) return 'Summit question · extra movement stops here';
+  const onClimb = n.spur || id === TRAILHEAD || NODES[p.node].spur || p.node === TRAILHEAD;
+  if (!onClimb) return '';
+  const ci = climbInfo(p.node, id);
+  const dirWord = ci.dir === 'up' ? (id === TRAILHEAD ? 'Trail open' : 'Uphill') : ci.dir === 'down' ? 'Return' : '';
+  const remWord = `${plural(ci.rem, 'movement point')} left`;
+  if (id === TRAIL_FORK) {
+    return `${dirWord ? dirWord + ' · ' : ''}${remWord} · Short Cut 2/space, Peak 1/space`;
+  }
+  if (n.spur) {
+    const costWord = ci.steep ? '2 pts/space' : '1 pt/space';
+    const nextWord = ci.onlyRetreatOn1
+      ? ` · roll 1 returns to ${NODES[ci.retreatTarget].name}`
+      : ci.rem === 1
+        ? ' · any roll reaches Tower'
+        : ci.dir === 'up' && (p.node === TRAIL_FORK || id === 65 || id === 66) && ci.canAdvanceOn1
+          ? ' · roll 1 can advance'
+          : '';
+    return `${dirWord ? dirWord + ' · ' : ''}${remWord} · ${costWord}${nextWord}`;
+  }
+  return `${dirWord ? dirWord + ' · ' : ''}${remWord}`;
+}
+
+export const spaceLabel = (id) => {
+  const n = NODES[id]; const k = kindOf(n);
+  const base = k ? `${n.name} · ${k}` : n.name;
+  const t = Game.T();
+  if (!t) return base;
+  const p = Game.cur();
+  if (id === TRAILHEAD) {
+    return Game.eligible(p)
+      ? `${base} · Trail open · ${plural(hops(TRAILHEAD, TOWER, true), 'movement point')} to Tower`
+      : `${base} · Trail locked (${stampCount(p)}/${t.target} stamps)`;
+  }
+  if (n.spur) {
+    if (id === TOWER) return `${base} · Summit · extra movement stops here`;
+    if (!Game.eligible(p)) return `${base} · ${plural(hops(id, TOWER, true), 'movement point')} to Tower · ${n.steep ? '2 pts/space' : '1 pt/space'} · trail locked`;
+    const cn = climbNote(p, t, id);
+    return cn ? `${base} · ${cn}` : base;
+  }
+  return base;
+};
 
 // Where a person stands in the hunt: the nearest landmark with no stamp yet and how far it is (S3-19). Nothing once the stamps needed are held.
 function nearestLine(p) {
@@ -394,9 +439,10 @@ function panelHTML() {
         const n = NODES[d.node]; const c = n.cat ? CAT[n.cat] : null;
         const kind = kindOf(n); const dn = spaceDistrict(n);
         const spIcon = n.type === 'vent' && isColdSpring(n.id) ? 'ripple' : n.type === 'tower' ? 'tower' : n.type === 'trail' ? 'trailhead' : ({ start: 'star' }[n.type] || n.type);
+        const cn = climbNote(p, t, d.node);
         return `<li><button class="dest${i === t.sel ? ' sel' : ''}${n.type === 'landmark' ? ' lm' : ''}" data-act="choose" data-arg="${d.node}" data-key="dest${d.node}"${ai ? ' disabled' : ''} aria-current="${i === t.sel}">
           <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24, '', n.type === 'landmark') : ico(spIcon, '', 'currentColor', 24)}
-          <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${n.type === 'landmark' ? `<strong class="dsub">${p.stamps.includes(n.cat) ? '✔ Stamp held · 2 tickets' : 'Stamp available · +2 tickets'}</strong>` : ''}</span></button></li>`;
+          <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${n.type === 'landmark' ? `<strong class="dsub">${p.stamps.includes(n.cat) ? '✔ Stamp held · 2 tickets' : 'Stamp available · +2 tickets'}</strong>` : ''}${cn ? `<strong class="dsub climb-note">${esc(cn)}</strong>` : ''}</span></button></li>`;
       }).join('');
       action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} rolled <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
         <ol class="dests" aria-label="Destinations">${list}</ol>
@@ -406,7 +452,14 @@ function panelHTML() {
     case 'moving': action = `<p class="status" tabindex="-1" data-key="moving" data-autofocus>${who} is on the move…</p>`; break;
     case 'skipped': action = `<p class="status">${who} sits out this turn.</p>${ai ? '' : btn('proceed', 'Continue', { cls: 'primary', hint: 'Enter', auto: true })}`; break;
     case 'stuck': action = `<p class="status">No space is exactly ${t.roll} away — ${who} waits in the steam.</p>${ai ? '' : btn('proceed', 'Continue', { cls: 'primary', hint: 'Enter', auto: true })}`; break;
-    case 'landed': action = `<p class="status">${who} stops at ${esc(NODES[p.node].name)}.</p>`; break;
+    case 'landed': {
+      const landedNode = NODES[p.node];
+      const climbTail = Game.eligible(p) && (landedNode.spur || p.node === TRAILHEAD)
+        ? ` — ${plural(hops(p.node, TOWER, true), 'movement point')} to the Mountain Tower`
+        : '';
+      action = `<p class="status">${who} stops at ${esc(landedNode.name)}${climbTail}.</p>`;
+      break;
+    }
     case 'over': action = `<p class="status">${who} wins!</p>`; break;
     default: action = `<p class="status">${who} ${ai ? 'is thinking…' : ['question', 'feedback'].includes(t.phase) ? 'answers at ' + esc(NODES[p.node].name) : '— your move'}</p>`;
   }
@@ -519,9 +572,14 @@ function modalHTML() {
   if (ui.menuOpen) return menuHTML();
   if (ui.modal === 'routes') {
     const ids = t.phase === 'warp' ? t.pending.options : t.dests.map(d => d.node);
-    const list = ids.map((id, i) => ui.routes.includes(id) ? btn('route',
-      `<span class="num">${i + 1}</span><span>${esc(NODES[id].name)}</span>`,
-      { arg: String(id), cls: 'route-option', auto: id === ui.routes[0] }) : '').join('');
+    const curP = Game.cur();
+    const list = ids.map((id, i) => {
+      if (!ui.routes.includes(id)) return '';
+      const cn = t.phase === 'choose' ? climbNote(curP, t, id) : '';
+      return btn('route',
+        `<span class="num">${i + 1}</span><span>${esc(NODES[id].name)}${cn ? `<small class="route-sub"> · ${esc(cn)}</small>` : ''}</span>`,
+        { arg: String(id), cls: 'route-option', auto: id === ui.routes[0] });
+    }).join('');
     return `<div class="mcard map-list"><div class="route-head"><h2 id="mtitle">Which stop?</h2>
       ${btn('close-modal', 'Cancel', { cls: 'ghost small', hint: 'Esc' })}</div><div class="list">${list}</div></div>`;
   }
