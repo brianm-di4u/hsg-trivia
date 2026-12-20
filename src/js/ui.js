@@ -14,7 +14,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', journalFacts: {} };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', journalFacts: {} };
 
 // ---------- small render helpers ----------
 const ico = (icon, color, ink, size = 28, cls = '') => `<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}" aria-hidden="true"></canvas>`;
@@ -29,6 +29,7 @@ const TICKET = '<svg class="ticket" viewBox="0 0 24 16" aria-hidden="true"><path
 export const NEWER_SAVE_NOTE = 'This visit is not being saved, because the saved game comes from a newer version of Valley of Vapors.';
 const saveWarn = () => (G.save.newer ? `<p class="save-warn" role="status">${NEWER_SAVE_NOTE}</p>` : G.save.ok ? '' : '<p class="save-warn" role="status">Progress is not being saved in this browser.</p>');
 const savedTripNote = () => (G.save.trailDiscarded ? '<p class="save-warn" role="status">A saved trip could not be read, so it was set aside.</p>'
+  : ui.recoveryNote ? `<p class="save-warn" role="status">${esc(ui.recoveryNote)}</p>`
   : G.save.walletRecovered ? '<p class="save-warn" role="status">A negative ticket balance was restored to zero. Your stamps and rides are safe.</p>' : '');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export const AI_SPEED_LABEL = { normal: 'Relaxed', brisk: 'Brisk', fast: 'Fast' };
@@ -208,7 +209,7 @@ export function update() {
   // Only a dock leaves the zoom tool uncovered and reachable.
   $('#board-tools').inert = !!m && !modal.classList.contains('dock');
   document.body.classList.toggle('modal-open', !!m);
-  if (ui.focusNext === 'scene') { ui.focusNext = null; const root = sc === 'game' ? (m ? modal : $('#panel')) : $('#scene-' + sc); focusFirst(root); }
+  if (ui.focusNext === 'scene') { ui.focusNext = null; const root = m ? modal : sc === 'game' ? $('#panel') : $('#scene-' + sc); focusFirst(root); }
   updateTopbar();
 }
 
@@ -580,7 +581,7 @@ function trolleyHTML() {
 // Drawn straight into the dialog layer: update() may be the very thing that is failing.
 export function showCrash() {
   if (ui.crash) return;
-  ui.crash = true; G.hooks.syncPause?.(); isolateSheet();
+  ui.crash = true; last.modal = ''; G.hooks.syncPause?.(); isolateSheet();
   const modal = $('#modal');
   modal.innerHTML = `<div class="sheet enter" role="dialog" aria-modal="true" aria-labelledby="mtitle">${crashHTML()}</div>`;
   modal.hidden = false; document.body.classList.add('modal-open');
@@ -591,6 +592,9 @@ function crashHTML() {
 }
 
 function saveConflictHTML() {
+  if (!G.state.trail) {
+    return '<div class="mcard center"><h2 id="mtitle">Saved trip changed</h2><p>Another tab changed the saved trip, so recovery could not save this trip. Continue the latest save from the title or deliberately start a new trip.</p><div class="menu">' + btn('save-conflict-title', 'Back to title', { cls: 'primary', auto: true }) + '</div></div>';
+  }
   return '<div class="mcard center"><h2 id="mtitle">Saved trip changed</h2><p>Another tab changed the saved trip. This trip will not overwrite it. Return to the title to continue the latest save or deliberately start a new trip.</p><div class="menu">' + btn('save-conflict-title', 'Back to title', { cls: 'primary', auto: true }) + btn('save-conflict-dismiss', 'Keep this trip open without saving') + '</div></div>';
 }
 

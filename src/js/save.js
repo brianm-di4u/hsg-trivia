@@ -283,27 +283,60 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     if (!current) return unavailable();
     return store.retryTrailReservation();
   };
-  store.commitTrail = ({ trail, asked, rng, finish }) => {
+  store.trailGroup = () => (trailBase ? clone(trailBase) : null);
+  store.expectedTrailGroup = () => (store.pending.reservation ? clone(store.pending.reservation.expected)
+    : store.pending.trail ? clone(store.pending.trail.expected)
+    : trailBase ? clone(trailBase) : null);
+  store.commitTrail = ({ trail, asked, rng, finish, expected, recovery = false }) => {
     // A second delivery of an already acknowledged finish is inert. The
     // generation/content check below also rejects other copies of that trip.
     if (finish && !trailBase?.trail && !store.pending.reservation) return { ok: false, reason: 'no-active-trip' };
+    // Recovery and retry must stay bound to their original observed group.
+    const hasExpected = expected !== undefined;
+    if (recovery && (!hasExpected || !expected)) return { ok: false, reason: 'uncertain-recovery' };
+    const wantExpected = hasExpected ? (expected ? clone(expected) : null)
+      : store.pending.trail?.expected ? clone(store.pending.trail.expected)
+      : trailBase && clone(trailBase);
+    if (!wantExpected && !store.pending.reservation) return { ok: false, reason: recovery ? 'uncertain-recovery' : 'reservation-pending' };
     const terminalToken = trail === null ? (store.pending.trail?.terminalToken || newGeneration()) : null;
-    store.pending.trail = { payload: clone({ trail, asked, rng, finish }), expected: trailBase && clone(trailBase), terminalToken };
     if (store.pending.reservation) {
+      if (hasExpected && (!store.pending.reservation.expected || signature(store.pending.reservation.expected) !== signature(expected))) {
+        if (recovery) store.pending.trail = null;
+        return { ok: false, reason: 'trail-conflict' };
+      }
+      store.pending.trail = { payload: clone({ trail, asked, rng, finish }), expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
       const reserved = store.retryTrailReservation();
-      if (!reserved.ok) return reserved;
+      if (!reserved.ok) {
+        if (recovery && reserved.reason !== 'storage-unavailable') store.pending.trail = null;
+        return reserved;
+      }
       store.pending.trail.expected = clone(trailBase);
+    } else {
+      if (trailBase === null) return { ok: false, reason: 'reservation-pending' };
+      if (signature(wantExpected) !== signature(trailBase)) {
+        if (finish || recovery) store.pending.trail = null;
+        return { ok: false, reason: 'trail-conflict' };
+      }
+      store.pending.trail = { payload: clone({ trail, asked, rng, finish }), expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
     }
-    if (trailBase === null) return { ok: false, reason: 'reservation-pending' };
+    const want = store.pending.trail.expected;
     const current = readOrNull(); if (!current) return unavailable();
-    if (signature(group(current)) !== signature(trailBase)) {
-      if (finish) store.pending.trail = null;
+    if (store.newer && recovery) {
+      store.pending.trail = null;
+      return { ok: false, reason: 'newer-save' };
+    }
+    if (signature(group(current)) !== signature(want)) {
+      if (finish || recovery) store.pending.trail = null;
       return conflict(current);
     }
     const next = { ...current, trail: clone(trail), asked: clone(asked), rng };
     if (terminalToken) next.trailGeneration = terminalToken;
     const awards = terminalToken && finish ? applyIntent(next, finish) : null;
     if (!write(next)) return unavailable();
+    if (recovery && store.newer) {
+      store.pending.trail = null;
+      return { ok: false, reason: 'newer-save' };
+    }
     trailBase = group(next); store.pending.trail = null; store.trailDiscarded = false;
     return { ok: true, ...awards };
   };

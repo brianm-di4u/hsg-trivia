@@ -54,13 +54,37 @@ function noted(result) {
 
 // The last turn-start snapshot handed to the save store, kept so a failed write can be retried when the page is hidden.
 let turnSnap = null;
-function commitSnapshot() {
-  const r = noted(applyCommittedSettings(G.save.commitTrail(turnSnap)));
-  if (turnSnap.finish && r.ok) {
+const RECOVERY_NOTES = {
+  'trail-conflict': 'Recovery could not save your trip because another tab changed the saved trip.',
+  'newer-save': 'Recovery could not save your trip because the saved game comes from a newer version.',
+  'storage-unavailable': 'Recovery could not save your trip while browser storage is unavailable.',
+};
+function reportRecoveryFailure(reason) {
+  const msg = RECOVERY_NOTES[reason] || 'Recovery could not save your trip. The last confirmed save was left intact.';
+  ui.recoveryNote = msg;
+  UI.update();
+  if (!ui.saveConflict) UI.notice(msg);
+}
+function commitSnapshot(extra) {
+  if (!turnSnap) return { ok: false, reason: 'uncertain-recovery' };
+  const payload = extra ? { ...turnSnap, ...extra } : turnSnap;
+  const r = noted(applyCommittedSettings(G.save.commitTrail(payload)));
+  if (r.ok) {
+    if (payload.recovery) {
+      turnSnap = null;
+      if (ui.recoveryNote) { ui.recoveryNote = null; UI.update(); }
+    } else {
+      turnSnap.expected = G.save.trailGroup();
+    }
+  } else if (payload.recovery && !extra && r.reason !== 'storage-unavailable') {
+    turnSnap = null;
+    reportRecoveryFailure(r.reason);
+  }
+  if (payload.finish && r.ok) {
     G.lastRecord = r;
     // Only a confirmed human finish can supply a comparison. Its ephemeral
     // identity is independent of both the saved trip and its terminal token.
-    if (turnSnap.finish.won && !G.save.newer) {
+    if (payload.finish.won && !G.save.newer) {
       r.runId = globalThis.crypto?.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
     }
     UI.toastAchievements(r.earned);
@@ -78,7 +102,7 @@ function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, 
     snap.turn = (snap.turn + 1) % snap.players.length;
     if (snap.turn === 0) snap.round++;
   }
-  turnSnap = { trail: snap, asked: G.state.asked.slice(-300), rng: G.rng.state };
+  turnSnap = { trail: snap, asked: G.state.asked.slice(-300), rng: G.rng.state, expected: G.save.expectedTrailGroup() };
   if (finish) turnSnap.finish = { ...finish, today: G.today() };
   return commitSnapshot();
 }
@@ -91,7 +115,8 @@ function saveOnLeave() {
   else retryUnsavedTrail();
 }
 function retryUnsavedTrail() {
-  if (turnSnap && (G.save.pending.trail || G.save.pending.reservation)) commitSnapshot();
+  if (turnSnap && (G.save.pending.trail || G.save.pending.reservation)) return commitSnapshot();
+  return null;
 }
 function saveQuiz(q) {
   if (q.practice || q.results.length !== q.total) return { ok: true }; // a practice Daily is not counted: nothing is saved (S6-18)
@@ -269,7 +294,9 @@ function startTrail(opts = {}, offer, kind) {
   const reserved = G.save.reserveTrail(offer);
   if (reserved.reason === 'changed-trip') return requestTrail(opts, kind, true);
   if (!reserved.ok && reserved.reason === 'trail-conflict') return;
+  turnSnap = null;
   ui.saveConflict = false;
+  ui.recoveryNote = null;
   cancelCues();
   R.resetTokens();
   Game.newTrail(opts);
@@ -290,13 +317,15 @@ const ACTIONS = {
       retryUnsavedTrail();
       if (G.save.pending.trail) { UI.update(); return; }
     }
+    turnSnap = null;
+    ui.recoveryNote = null;
     const saved = G.save.adoptTrail();
     if (saved && (!validTrail(saved.trail) || saved.trail.players.some(p => NODES[p.node].spur && p.stamps.length < saved.trail.target))) {
-      turnSnap = null; G.save.trailDiscarded = true; UI.update(); return;
+      G.save.trailDiscarded = true; UI.update(); return;
     } // never adopt a trip the game cannot draw
     if (!saved) { UI.update(); return; }
+    const expected = JSON.parse(JSON.stringify(saved));
     ui.saveConflict = false;
-    turnSnap = JSON.parse(JSON.stringify(saved));
     G.lastRecord = null;
     G.state.trail = saved.trail; G.state.mode = 'trail'; G.state.asked = [...new Set([...(G.save.data.seen || []), ...(saved.asked || [])])].slice(-SEEN_MAX); // this trip's own history, after what other visits asked
     G.rng = makeRng((Date.now() ^ performance.now()) >>> 0); // new dice and questions, not a replay of the saved ones
@@ -304,10 +333,24 @@ const ACTIONS = {
     R.resetTokens();
     const restored = restoreDecision(saved.trail, Game);
     G.state.question = restored?.question || null;
-    if (restored) scene('game');
-    else {
+    if (restored) {
+      // Bind the verified fallback only after validation succeeds, tied to the exact adopted group.
+      turnSnap = {
+        trail: JSON.parse(JSON.stringify(restored.question ? { ...saved.trail, question: restored.question } : saved.trail)),
+        asked: (saved.asked || []).slice(-300),
+        rng: saved.rng,
+        expected,
+      };
+      scene('game');
+    } else {
       const recover = saved.trail.phase !== 'roll';
       Object.assign(saved.trail, { phase: 'roll', pending: null, dests: [], roll: null });
+      turnSnap = {
+        trail: JSON.parse(JSON.stringify(saved.trail)),
+        asked: (saved.asked || []).slice(-300),
+        rng: saved.rng,
+        expected,
+      };
       scene('game'); Game.beginTurn();
       if (recover) UI.notice('That saved choice is no longer available. Start this turn again.');
     }
@@ -341,9 +384,25 @@ const ACTIONS = {
   'crash-reload': () => window.location.reload(),
   'crash-quit': () => {
     // The live state may be what broke, so store the last good turn-start snapshot rather than the current state.
-    try { if (turnSnap?.finish) retryUnsavedTrail(); else if (turnSnap?.trail) G.save.commitTrail(turnSnap); } catch (e) { /* best effort */ }
+    let saved;
+    try {
+      if (turnSnap?.finish) {
+        saved = (G.save.pending.trail || G.save.pending.reservation) ? commitSnapshot({ recovery: true }) : { ok: true };
+      } else if (turnSnap?.trail) {
+        saved = commitSnapshot({ recovery: true });
+      } else {
+        saved = { ok: false, reason: 'uncertain-recovery' };
+      }
+    } catch (e) { saved = { ok: false, reason: 'storage-unavailable' }; }
+    const failed = !saved?.ok;
+    if (failed && saved.reason === 'storage-unavailable' && turnSnap) {
+      turnSnap = { ...turnSnap, recovery: true };
+    } else {
+      turnSnap = null;
+    }
     G.state.trail = null; G.state.question = null; G.state.mode = null; // drop the broken live state so the title can draw
     ui.crash = false; scene('title');
+    if (failed) reportRecoveryFailure(saved.reason);
   },
   'seat-add': () => { if (ui.setup.seats.length < 6) ui.setup.seats.push({ name: '', kind: 'ai', level: 'medium' }); UI.update(); },
   'seat-remove': (a) => { ui.setup.seats.splice(+a, 1); UI.update(); },
@@ -412,7 +471,7 @@ const ACTIONS = {
     changeSettings({ [k]: value }); sfx(k === 'softSteam' ? 'steam' : 'click'); UI.update(); // the Steam sound switch plays the steam it has just chosen
   },
   'save-conflict-dismiss': () => { ui.saveConflict = false; UI.update(); },
-  'save-conflict-title': () => { ui.saveConflict = false; scene('title'); },
+  'save-conflict-title': () => { ui.saveConflict = false; turnSnap = null; G.state.trail = null; G.state.question = null; G.state.mode = null; scene('title'); },
   // The text is selected either way. It is only said to be copied once the clipboard has taken it; without a clipboard (plain http) or if it refuses, the player is told to copy it themselves (P-N07).
   'copy-share': () => {
     const ta = document.querySelector('#share'); if (!ta) return; ta.select();
@@ -596,13 +655,13 @@ function onKey(e) {
   const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT' || ae.tagName === 'TEXTAREA');
   if (typing && k !== 'Escape') return;
   if (e.repeat && !/^(Arrow|Tab$)/.test(k)) return e.preventDefault();
-  if ((k === 'Enter' || k === ' ' || k.toLowerCase() === 'r') && (G.state.scene === 'game' || G.state.scene === 'quiz')) {
+  if ((k === 'Enter' || k === ' ' || k.toLowerCase() === 'r') && (G.state.scene === 'game' || G.state.scene === 'quiz') && !ui.crash && !ui.saveConflict) {
     if (keyGuardLeft() > 0) return e.preventDefault();
     lastActKey = performance.now();
   }
   // S1-04: the first answer of a question that has just appeared is focused, and so is the first place of a list: an Enter or Space meant
   // for the card before it must not answer or choose. They are ignored for the same moment after a question or a list is shown.
-  if ((k === 'Enter' || k === ' ') && !ui.modal && !ui.menuOpen && !ui.confirm) {
+  if ((k === 'Enter' || k === ' ') && !ui.modal && !ui.menuOpen && !ui.confirm && !ui.crash && !ui.saveConflict) {
     const ph = G.state.scene === 'game' ? G.state.trail?.phase : null;
     const solo = G.state.scene === 'quiz' && G.state.question?.chosen === null && ae?.matches('[data-act=answer]');
     const shown = solo || ph === 'question' ? ui.revealAt : ph === 'choose' ? ui.listAt : -1e9;
