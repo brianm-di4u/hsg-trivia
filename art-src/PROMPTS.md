@@ -85,3 +85,18 @@ from monochrome). Each was painted on white with the board map and the horse as 
 - **Text:** checked at full size for stray lettering and logos. None found; the neon signs carry only arrows and starbursts, and marquees are blank.
 - **People:** only small, generic figures with no faces.
 - **Captions:** the card paintings are captioned "Illustration · <district>" in the game, so they are never mistaken for photographs.
+
+## Decision 133 · Batch 1 historical corrections (2026-12-12)
+
+Seven original illustrations were updated with the OpenAI image generation tool (preserving the existing AI image tools credit, local captions, board geography, and decoded dimensions) and independently approved in two visual reviews (`history-review-1.md`, `history-review-2.md`) before integration. Photo references stay outside shipped assets; full credits and rights statements remain in `art-src/photo-refs/sources.json`.
+
+| Asset | Basis & photo references | Verified SHA-256 (bytes) |
+|---|---|---|
+| `land-park.webp` | `research/town-content.md` & `research/visual-style-guide.md`; midcentury motor court, flowering trees, pine ridge (replaces palms/misplaced skyline) | `eb6398ccbfb3e4e1c939c7a408be30644b4d0186a4a75b57bc6632610e933af6` (177,410) |
+| `stamp-central.webp` | Arlington Hotel facade informed by Carol M. Highsmith LOC `2020741798` | `4b04b89ee50f68c749299e1d46adf458b0383ac2109e9bf9ddca94869ef20549` (39,898) |
+| `stamp-hollow.webp` | Cold spring (`hs-0157`), bellows camera & rustic cabin informed by Detroit Publishing LOC `2016808460` (replaces Alpine peak & steam) | `b35f7365ce1f7283c95b9196dc41206af703286ed89fb58a841e24ede818c63c` (44,608) |
+| `land-oaklawn.webp` | Low grandstand, cupola & wooded backdrop informed by Detroit Publishing 1906 LOC `89711002`; fictional riders/silks | `d827ed274ffedfd07169ca7579bf6b93975154e05a665d3336c9bc121e3db230` (124,238) |
+| `land-ballfields.webp` | `research/baseball-spring-training.md` & Bain March 1912 LOC `2014690287`; timber stands & wooded valley, fictional players | `175e0efc891505bcae5d9c9abc5154369734e0c644c75e6363158090117ef51b` (142,534) |
+| `land-bridge.webp` | `research/town-content.md` & `research/culture-events-food.md`; single short brick block bounded by cross streets, crowd facing parade band | `60ce726d3947b03b1365994339d026b2f7b37ff025589f3bf472a3aa303d7666` (163,234) |
+| `doodle-streetcar.webp` | Single-truck electric trolley informed by Detroit Publishing LOC `2016806833`; trackless transparent sprite over renderer-drawn fixed rails | `18659bb64b70baa8484066a2d46ad2213cd13e5628273c86ef5d4360cc9ff4a0` (12,006) |
+

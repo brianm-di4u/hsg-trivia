@@ -51,7 +51,7 @@
   "file": "stamp-central.webp",
   "w": 360,
   "h": 360,
-  "bytes": 29346
+  "bytes": 39898
  },
  "stamp-oaklawn": {
   "file": "stamp-oaklawn.webp",
@@ -75,7 +75,7 @@
   "file": "stamp-hollow.webp",
   "w": 360,
   "h": 360,
-  "bytes": 79616
+  "bytes": 44608
  },
  "stamp-park": {
   "file": "stamp-park.webp",
@@ -93,7 +93,7 @@
   "file": "land-bridge.webp",
   "w": 1200,
   "h": 500,
-  "bytes": 169624
+  "bytes": 163234
  },
  "land-central": {
   "file": "land-central.webp",
@@ -105,7 +105,7 @@
   "file": "land-oaklawn.webp",
   "w": 1200,
   "h": 500,
-  "bytes": 135382
+  "bytes": 124238
  },
  "land-lakes": {
   "file": "land-lakes.webp",
@@ -117,7 +117,7 @@
   "file": "land-ballfields.webp",
   "w": 1200,
   "h": 500,
-  "bytes": 133462
+  "bytes": 142534
  },
  "land-hollow": {
   "file": "land-hollow.webp",
@@ -129,7 +129,7 @@
   "file": "land-park.webp",
   "w": 1200,
   "h": 500,
-  "bytes": 145016
+  "bytes": 177410
  },
  "land-tower": {
   "file": "land-tower.webp",
@@ -219,6 +219,6 @@
   "file": "doodle-streetcar.webp",
   "w": 180,
   "h": 157,
-  "bytes": 11564
+  "bytes": 12006
  }
 }

@@ -96,8 +96,7 @@
    "src": "stamp-central.png",
    "w": 360,
    "h": 360,
-   "fit": "contain",
-   "keyWhite": 40
+   "fit": "contain"
   },
   {
    "name": "stamp-oaklawn",
@@ -128,8 +127,7 @@
    "src": "stamp-hollow.png",
    "w": 360,
    "h": 360,
-   "fit": "contain",
-   "keyWhite": 40
+   "fit": "contain"
   },
   {
    "name": "stamp-park",
@@ -153,7 +151,7 @@
    "w": 1200,
    "h": 500,
    "fit": "cover",
-   "quality": 0.8
+   "quality": 0.77
   },
   {
    "name": "land-central",
@@ -169,7 +167,7 @@
    "w": 1200,
    "h": 500,
    "fit": "cover",
-   "quality": 0.8
+   "quality": 0.77
   },
   {
    "name": "land-lakes",
@@ -185,7 +183,7 @@
    "w": 1200,
    "h": 500,
    "fit": "cover",
-   "quality": 0.8
+   "quality": 0.77
   },
   {
    "name": "land-hollow",
@@ -201,7 +199,7 @@
    "w": 1200,
    "h": 500,
    "fit": "cover",
-   "quality": 0.8
+   "quality": 0.77
   },
   {
    "name": "land-tower",
@@ -322,7 +320,6 @@
    "w": 180,
    "h": 157,
    "fit": "contain",
-   "keyWhite": 26,
    "trim": true
   }
  ]

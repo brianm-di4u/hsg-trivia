@@ -10,8 +10,8 @@ import { easeInOut, lerp, makeRng } from './util.js';
 import * as Assets from './assets.js';
 
 const BW = BOARD_W, BH = BOARD_H;
-const GEO = GEO_META || { nodes: [], edges: [], labels: [], steam: [], squash: 0.87 };
-const SQ = GEO.squash || 0.87;   // ground circles become ellipses under the camera's tilt (data/board-geo.json)
+const GEO = GEO_META || { nodes: [], edges: [], labels: [], steam: [] };
+const SQ = GEO.squash || Math.SQRT1_2;   // 45° camera tilt (tools/map/terrain.py, data/board-geo.json)
 // Token sprites (tools/map/tokens.py, art-src/tokens/tokens.json): 208×240, foot at (104, 169.5), 66.67 px per token-base radius.
 const TOK = { w: 208, h: 240, fx: 104, fy: 169.5, unit: 66.67, r: 20 };
 
@@ -158,11 +158,12 @@ function ensureCache() {
   const hiN = Assets.img('board-night'), loN = Assets.img('board-night-lo');
   const grade = view.theme === 'dark' ? 1 : view.duskOn ? view.duskStep : 0;
   const dusk = view.duskOn && view.duskStep > 0 ? (wantRes() > 1700 && hiN ? hiN : loN || hiN) : null; // the painted night, to fade in
-  const key = `${view.theme}:${res}:${art ? art.width : 0}:${view.fontsReady}:${grade}:${dusk ? dusk.width : 0}`;
+  const hasTrack = !!(art && Assets.img('doodle-streetcar') && RAIL);
+  const key = `${view.theme}:${res}:${art ? art.width : 0}:${view.fontsReady}:${grade}:${dusk ? dusk.width : 0}:${hasTrack ? 1 : 0}`;
   if (key === view.cacheKey && view.cache) return;
   // S6-13: while the window is being dragged the resolution key steps every few pixels. A small step in size, with nothing else changed, keeps the cache
   // it has (drawn scaled, which costs nothing) until the resize has been still for view.settleMs, then rebuilds once. A big step, or any other change, rebuilds at once.
-  const base = `${view.theme}:${art ? art.width : 0}:${view.fontsReady}:${grade}:${dusk ? dusk.width : 0}`;
+  const base = `${view.theme}:${art ? art.width : 0}:${view.fontsReady}:${grade}:${dusk ? dusk.width : 0}:${hasTrack ? 1 : 0}`;
   const wait = view.settleMs - (performance.now() - view.resizedAt);
   if (view.cache && view.cacheBase === base && wait > 0 && res !== view.cache.width && Math.abs(res - view.cache.width) <= view.cache.width * RESIZE_KEEP) {
     if (!view.settleTimer) view.settleTimer = setTimeout(() => { view.settleTimer = 0; view.dirty = true; }, wait + 5);
@@ -205,6 +206,8 @@ function ensureCache() {
     g.fillStyle = lg; g.beginPath(); g.arc(tx, ty, 78, 0, Math.PI * 2); g.fill();
   }
   drawRouteRelief(g, !!art, grade);
+  view.hasTrack = hasTrack;
+  if (hasTrack) drawRails(g, grade);
   drawPlates(g, T, !!art, grade);
   drawSpaces(g, T, grade);
   view.cache = c; view.cacheKey = key; view.cacheBase = base; view.cacheBuilds++;
@@ -633,7 +636,9 @@ function draw(st, dt) {
   const el = active && stampCount(active) >= trail.target;
   const tt = towerTopY();
   if (el && tt) towerGlow(ctx, tt, view.reduced ? 0.8 : 0.6 + 0.4 * Math.sin(view.time * 4));
+  ctx.save(); ctx.beginPath(); ctx.rect(7, 7, BW - 14, BH - 14); ctx.clip();
   drawAmbient(ctx, dt);
+  ctx.restore();
   drawSteam(ctx);
   if (trail) {
     if (trail.phase === 'choose') drawDests(ctx, trail); else { view.destSig = ''; view.ringFirst = null; }
@@ -892,16 +897,74 @@ function drawTokens(ctx, trail, T) {
 // figures go about their day where they really would: a racehorse round Oaklawn's oval, boats on the lakes, a
 // streetcar up and down Central Avenue. Places come from the painting (GEO.ambient, tools/map/illustrate/page.js).
 const AMB = GEO.ambient || null;
+// Central Avenue is an open route. Index cumulative distances once, including the final endpoint, with no wraparound.
+const RAIL = AMB && AMB.central && AMB.central.length > 1 ? new Float64Array(AMB.central.length) : null;
+if (RAIL) for (let i = 1; i < RAIL.length; i++) {
+  const a = AMB.central[i - 1], b = AMB.central[i];
+  RAIL[i] = RAIL[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]);
+}
+const RAIL_Y = 3;
+function drawRails(g, grade = 0) {
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+  const baseCol = mixRgba([43, 33, 27, 0.72], [18, 16, 28, 0.80], grade);
+  const gleamCol = mixRgba([244, 218, 165, 0.80], [184, 198, 224, 0.56], grade);
+  for (const offset of [RAIL_Y - 1.8, RAIL_Y]) {
+    g.beginPath();
+    AMB.central.forEach(([x, y], i) => (i ? g.lineTo(x, y + offset) : g.moveTo(x, y + offset)));
+    g.lineWidth = 1.05; g.strokeStyle = baseCol; g.stroke();
+    g.lineWidth = 0.38; g.strokeStyle = gleamCol; g.stroke();
+  }
+  g.restore();
+}
+export function railPoint(s) {
+  if (!RAIL) return null;
+  const maxS = RAIL[RAIL.length - 1];
+  const cl = Math.max(0, Math.min(maxS, s));
+  let lo = 0, hi = RAIL.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (RAIL[mid] < cl) lo = mid; else hi = mid; }
+  const a = AMB.central[lo], b = AMB.central[hi], span = RAIL[hi] - RAIL[lo];
+  const f = span > 0 ? (cl - RAIL[lo]) / span : 0;
+  return { x: lerp(a[0], b[0], f), y: lerp(a[1], b[1], f) + RAIL_Y };
+}
+export function streetcarPose(t) {
+  if (!RAIL) return null;
+  // In the 180 × 157 trackless car (W1-S1-10) the two wheel contacts sit at (52, 152.5) and (104, 156.5).
+  const px = 15 / 180, gap = 52 * px, run = RAIL[RAIL.length - 1] - gap;
+  const phase = (t * 7 / run) % 2, forward = phase < 1;
+  const s = run * (1 - Math.cos(Math.PI * phase)) / 2;
+  const rear = railPoint(forward ? s : s + gap), front = railPoint(forward ? s + gap : s);
+  return { px, gap, run, s, forward, rear, front };
+}
+function streetcar(ctx, t) {
+  const im = Assets.img('doodle-streetcar'); if (!im || !RAIL) return;
+  const pose = streetcarPose(t);
+  const { px, gap, run, s, rear, front } = pose;
+  ctx.save();
+  // Pass cleanly behind the three stone seats at the crossings; fixed rails sit underneath in the board cache.
+  if (s < 66 || s > run - 90) {
+    ctx.beginPath(); ctx.rect(0, 0, BW, BH);
+    for (const id of [12, 20, 57]) {
+      const n = NODES[id], r = spaceR(n) + 0.75;
+      ctx.moveTo(n.x + r, n.y); ctx.ellipse(n.x, n.y, r, r * SQ, 0, 0, Math.PI * 2);
+    }
+    ctx.clip('evenodd');
+  }
+  // Project the wheelbase onto the open near rail, keeping cabin verticals upright around every bend.
+  ctx.transform((front.x - rear.x) / gap, (front.y - rear.y - 4 * px) / gap, 0, 1, rear.x, rear.y);
+  ctx.fillStyle = 'rgba(27,16,10,0.46)'; ctx.beginPath(); ctx.ellipse(gap / 2, 0.12, 4.2, 0.8, 0, 0, 7); ctx.fill();
+  ctx.drawImage(im, -52 * px, -152.5 * px, 15, 157 * px);
+  ctx.restore();
+}
 let SKY = null;
 function cloudSprite(seed) {
   const r = makeRng(seed), W = 200, H = 80, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   const puffs = []; const n = 5 + Math.floor(r.next() * 3);
   for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; puffs.push([20 + t * 160, 52 - Math.sin(t * Math.PI) * (16 + r.next() * 12), 14 + Math.sin(t * Math.PI) * (12 + r.next() * 8)]); }
-  g.strokeStyle = 'rgba(96,104,112,0.55)'; g.lineWidth = 4;
-  for (const [x, y, rr] of puffs) { g.beginPath(); g.arc(x, y, rr, 0, 7); g.stroke(); }
-  g.fillStyle = '#fffdf6'; for (const [x, y, rr] of puffs) { g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); }
-  g.fillStyle = 'rgba(184,204,216,0.6)'; g.beginPath(); g.ellipse(100, 60, 86, 7, 0, 0, 7); g.fill();
-  g.globalCompositeOperation = 'destination-out'; g.fillRect(0, 64, W, H);
+  const light = g.createLinearGradient(0, 12, 0, 75);
+  light.addColorStop(0, '#fffdf6'); light.addColorStop(0.65, '#e8e9e3'); light.addColorStop(1, 'rgba(161,182,202,0.32)');
+  g.fillStyle = light; g.beginPath();
+  for (const [x, y, rr] of puffs) { g.moveTo(x + rr, y); g.arc(x, y, rr, 0, Math.PI * 2); }
+  g.fill();
   return c;
 }
 function sky() {
@@ -929,11 +992,18 @@ function figure(ctx, name, x, y, w, flip, rot = 0, alpha = 1) {
   const im = Assets.img(name); if (!im) return;
   const h = (w * im.height) / im.width;
   ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(rot); if (flip) ctx.scale(-1, 1);
-  ctx.fillStyle = 'rgba(30,24,12,0.25)'; ctx.beginPath(); ctx.ellipse(0, 0, w * 0.42, w * 0.08, 0, 0, 7); ctx.fill();
+  if (name === 'doodle-horse') {
+    ctx.fillStyle = 'rgba(30,24,12,0.25)'; ctx.beginPath(); ctx.ellipse(0, 0, w * 0.42, w * 0.08, 0, 0, 7); ctx.fill();
+  } else {
+    ctx.strokeStyle = 'rgba(215,238,250,0.72)'; ctx.lineWidth = 0.65;
+    ctx.beginPath(); ctx.moveTo(-w * 0.62, 1); ctx.quadraticCurveTo(-w * 0.2, -1, w * 0.45, 0); ctx.stroke();
+  }
   ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
 }
 function drawAmbient(ctx, dt) {
-  if (view.reduced || !AMB) return;
+  if (!AMB) return;
+  if (view.hasTrack) streetcar(ctx, view.reduced ? 30 : view.time);
+  if (view.reduced) return;
   const t = view.time, S = sky(), night = view.theme === 'dark';
   // clouds (they fade where they pass behind the title scroll)
   const tr = AMB.title;
@@ -962,15 +1032,11 @@ function drawAmbient(ctx, dt) {
     ctx.beginPath(); ctx.moveTo(q.x - s, q.y); ctx.lineTo(q.x + s, q.y); ctx.moveTo(q.x, q.y - s * 0.7); ctx.lineTo(q.x, q.y + s * 0.7); ctx.stroke();
   }
   ctx.globalAlpha = 1;
-  // a racehorse round the oval, boats on the lakes, a streetcar on Central Avenue
+  // a racehorse round the oval, boats on the lakes
   if (AMB.track) { const p = alongLoop(AMB.track, t * 26); figure(ctx, 'doodle-horse', p.x, p.y + Math.abs(Math.sin(t * 9)) * -0.8, 15, p.dx < 0); }
   for (const b of AMB.boats || []) {
     const x = b.x + Math.sin(t * 0.12 + b.x) * b.r, y = b.y + Math.sin(t * 0.09 + b.y) * b.r * 0.4 + Math.sin(t * 1.6 + b.x) * 0.5;
     figure(ctx, 'doodle-' + b.kind, x, y, b.w, Math.cos(t * 0.12 + b.x) < 0, Math.sin(t * 1.3 + b.y) * 0.05);
-  }
-  if (AMB.central) {
-    const L = alongLoop(AMB.central, 0).L, s = (t * 7) % (2 * L), fwd = s < L, p = alongLoop(AMB.central, fwd ? s : 2 * L - s);
-    figure(ctx, 'doodle-streetcar', p.x, p.y + 3, 15, fwd ? p.dx < 0 : p.dx > 0);
   }
 }
 
