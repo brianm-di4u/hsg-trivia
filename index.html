@@ -114,7 +114,7 @@ body.scene-game #stage { right: var(--panel-w); }
 
 /* ---------- buttons ---------- */
 .btn { min-height: 44px; padding: 10px 16px; border-radius: var(--radius-md); border: 2px solid var(--color-border); background: var(--color-bg); color: var(--color-text);
-  cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-align: center; position: relative; }
+  cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-align: center; text-decoration: none; position: relative; }
 .menu .btn { flex-direction: column; gap: 0; }
 .btn:hover:not([disabled]) { border-color: var(--color-primary); }
 .btn.primary { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); }
@@ -318,6 +318,7 @@ body[data-theme="dark"] .badge.claim { color: #FFB38A; } body[data-theme="dark"]
 .win-line { font-weight: 700; }
 .results-card .score { font-family: var(--font-mono); font-weight: 700; }
 .results-card .results-actions { margin: var(--space-4) 0; justify-content: flex-start; }
+.record-scores { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-3); }
 .rec-scope { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-3); }
 .rec-scope .btn[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
 .review { padding-left: 0; list-style: none; display: grid; gap: 8px; font-size: 0.92rem; }
@@ -5416,8 +5417,182 @@ function createSaveStore({ storage = () => window.localStorage, newGeneration = 
 return { SEEN_MAX, cleanBestMeta, validTrail, canonicalCosmetics, validOpenQuestion, FRESH_PROFILE_SETTINGS, liveStreak, DAILY_CALENDAR_DAYS, dailyHistory, dailyTaken, isNewerSave, repairTrailCosmetics, restoreDecision, createSaveStore };
 })();
 
-// ── js/ui.js
+// ── js/scores.js
 const __m14 = (() => {
+const { ERA_MODES } = __m1;
+
+const TIMER = [0, 10, 20, 30];
+const OPPONENTS = ['human', 'easy', 'medium', 'hard'];
+const timerKey = (n) => (n === 0 ? 'off' : String(n));
+const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
+const validDay = (d) => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d)
+  && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
+
+function randomId(cryptoObj = globalThis.crypto) {
+  if (cryptoObj?.randomUUID) return cryptoObj.randomUUID();
+  const bytes = cryptoObj.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
+function seats(t) {
+  const roles = [];
+  if (!Array.isArray(t?.players) || !integer(t.players.length, 1, 6)) return null;
+  for (const [index, p] of t.players.entries()) {
+    const role = p?.kind === 'human' ? 'human' : p?.kind === 'ai' && p.level !== 'human' ? p.level : null;
+    if (!OPPONENTS.includes(role) || p.id !== index) return null;
+    roles.push(role);
+  }
+  return roles;
+}
+
+function trailResult(t, history, lastRecord) {
+  const field = seats(t);
+  if (!field || history.roster !== field.join() || t.phase !== 'over'
+      || !integer(t.winner, 0, field.length - 1) || t.winner !== t.turn
+      || field[t.winner] !== 'human' || !integer(t.round, 1, 1000000)) return null;
+  const difficulty = t.qdiff === undefined ? 'adaptive' : t.qdiff;
+  if (![4, 6, 8].includes(t.target) || !['relaxed', 'adaptive', 'expert'].includes(difficulty)
+      || difficulty !== history.difficulty || t.target !== history.target) return null;
+  const timer = (t.timerMixed === true || history.timer === 'mixed'
+    || (t.timerStart !== undefined && !TIMER.includes(t.timerStart))) ? 'mixed' : history.timer;
+  if (!['off', '10', '20', '30', 'mixed'].includes(timer)) return null;
+  field.splice(t.winner, 1);
+  const table = field.sort((a, b) => OPPONENTS.indexOf(a) - OPPONENTS.indexOf(b)).join('-') || 'solo';
+  if (!lastRecord || typeof lastRecord.runId !== 'string' || !lastRecord.runId || !lastRecord.snapshot) return null;
+  const snap = lastRecord.snapshot;
+  if (snap.board !== 'trail' || snap.value !== t.round || snap.runId !== lastRecord.runId
+      || snap.dimensions?.stamps !== String(t.target) || snap.dimensions?.difficulty !== difficulty
+      || snap.dimensions?.table !== table || snap.dimensions?.timer !== timer) return null;
+  return {
+    board: 'trail',
+    dimensions: { stamps: String(t.target), difficulty, table, timer },
+    value: t.round,
+    runId: lastRecord.runId,
+  };
+}
+
+function quizResult(q, history, savedDaily, savedOk) {
+  const daily = q.kind === 'daily', total = daily ? 7 : 10;
+  if (!['quick', 'era', 'daily'].includes(q.kind) || q.practice || q.done !== true || q.idx !== total
+      || q.total !== total || !Array.isArray(q.results) || q.results.length !== total
+      || history.count !== total || !['off', '10', '20', '30'].includes(history.timer)) return null;
+  const dimensions = { timer: history.timer };
+  if (daily) {
+    if (q.visitOnly || !history.counted || q.date !== history.date || !validDay(q.date)) return null;
+    if (savedOk === false || !savedDaily) return null;
+    const marks = q.results.map((r) => (r.correct ? '1' : '0')).join('');
+    if (savedDaily.score !== q.score || savedDaily.marks !== marks) return null;
+    dimensions.date = q.date;
+  } else if (q.kind === 'era') {
+    if (!ERA_MODES.some((m) => m.id === q.era)) return null;
+    dimensions.era = q.era;
+  }
+  const cap = (daily ? 1395 : 2700) + (history.timer === 'off' ? 0 : total * 50);
+  if (!integer(q.score, 0, cap) || q.score !== q.results.reduce((sum, row) => sum + row.points, 0)) return null;
+  return { board: q.kind, dimensions, value: q.score };
+}
+
+function createScores() {
+  const histories = new WeakMap(), dates = new Set();
+  let host, parent, origin, ready = false, direct = false, pending = null;
+  const header = { channel: 'hsg-scores-v1', game: 'trivia' };
+  const observe = (h, n) => {
+    if (!TIMER.includes(n)) h.invalid = true;
+    else if (!h.timer) h.timer = timerKey(n);
+    else if (h.timer !== timerKey(n)) h.timer = 'mixed';
+  };
+  return {
+    get ready() { return ready; },
+    get direct() { return direct; },
+    get pending() { return !!pending; },
+    connect(frame, redraw) {
+      if (host) return;
+      host = frame;
+      const loc = host.location;
+      if (!['https:', 'http:'].includes(loc.protocol) || !loc.origin || loc.origin === 'null') return;
+      if (host.parent === host) {
+        direct = loc.hostname === 'www.hsargames.com' && /^\/g\/trivia\/(?:index\.html)?$/.test(loc.pathname);
+        return;
+      }
+      parent = host.parent; origin = loc.origin;
+      host.addEventListener('message', (e) => {
+        const m = e.data;
+        if (e.source !== parent || e.origin !== origin || !m || typeof m !== 'object' || Array.isArray(m)
+            || m.channel !== header.channel || m.game !== header.game) return;
+        if (m.type === 'ready' && !ready) { ready = true; redraw(); }
+        if (m.type === 'closed' && pending) {
+          const restore = pending; pending = null; restore();
+        }
+      });
+      try { parent.postMessage({ ...header, type: 'hello' }, origin); } catch { /* local play continues */ }
+    },
+    beginTrip(t, timer, resumed = false) {
+      const difficulty = t.qdiff === undefined ? 'adaptive' : t.qdiff;
+      const h = { target: t.target, difficulty, roster: seats(t)?.join(), timer: resumed || t.timerMixed ? 'mixed' : null };
+      if (t.timerStart !== undefined && TIMER.includes(t.timerStart)) observe(h, t.timerStart);
+      observe(h, timer);
+      histories.set(t, h);
+    },
+    tripTimer(t, timer) {
+      const h = histories.get(t);
+      if (h && !h.finished && t.phase !== 'over' && t.winner === null) observe(h, timer);
+    },
+    dailyStart(q, claim) {
+      const allowed = !!(claim && claim.ok && claim.reserved && claim.status === 'reserved' && !dates.has(q.date));
+      histories.set(q, { date: q.date, counted: allowed, count: 0 });
+      if (q.date) dates.add(q.date); // even an interrupted attempt consumes this visit's first chance
+    },
+    quizQuestion(q, question) {
+      if (q.practice) { if (q.date) dates.add(q.date); return; }
+      const h = histories.get(q) || { count: 0 };
+      if (!h.finished && q.idx === h.count) {
+        observe(h, question.timeMax);
+        h.count++;
+        histories.set(q, h);
+      }
+    },
+    finish(run, opts = {}) {
+      if (!run) return;
+      const h = histories.get(run);
+      if (!h || h.finished) return;
+      if (run.kind) {
+        h.finished = true;
+        if (!h.invalid) h.result = quizResult(run, h, opts.savedDaily, opts.savedOk);
+        return;
+      }
+      if (!h.invalid) {
+        const res = trailResult(run, h, opts.lastRecord);
+        if (res) { h.result = res; h.finished = true; return; }
+      }
+      if (!opts.allowRetry) h.finished = true;
+    },
+    eligible(run) { return ready && !!histories.get(run)?.result; },
+    launch(run, restore) {
+      const result = run === null ? null : histories.get(run)?.result;
+      if (!ready || pending || (run !== null && !result)) return false;
+      try {
+        if (result && !result.runId) result.runId = randomId(host.crypto);
+        pending = restore;
+        const payload = result
+          ? { ...header, type: 'share', board: result.board, dimensions: { ...result.dimensions }, value: result.value, runId: result.runId }
+          : { ...header, type: 'open' };
+        parent.postMessage(payload, origin);
+        return true;
+      } catch { pending = null; return false; }
+    },
+  };
+}
+
+const scores = createScores();
+
+return { scores, randomId, createScores };
+})();
+
+// ── js/ui.js
+const __m15 = (() => {
 const { esc, hash32 } = __m0;
 const { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } = __m1;
 const { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TRAIL_FORK, TOWER, hops, climbInfo, stampCount, ventPartner, isColdSpring } = __m2;
@@ -5428,6 +5603,7 @@ const Quiz = __m9;
 const { sfx } = __m6;
 const Assets = __m10;
 const { liveStreak, dailyHistory } = __m13;
+const { scores } = __m14;
 const { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES, TARGET_SIZES, TARGET_NAMES, coverOf, coverUnlocked, titleName } = __m12;
 
 const $ = (s) => document.querySelector(s);
@@ -5792,6 +5968,10 @@ function updateTopbar() {
   const b = $('#btn-sound'); if (b) { b.setAttribute('aria-pressed', String(!s.sound)); b.setAttribute('aria-label', s.sound ? 'Mute sound (M)' : 'Unmute sound (M)'); b.classList.toggle('off', !s.sound); }
   const z = $('#btn-zoom'); if (z) { const v = G.view; z.textContent = v && v.mode === 'follow' ? 'Whole map' : 'Close-up'; }
 }
+
+const highScores = () => (scores.ready ? btn('high-scores', 'High Scores', { cls: 'ghost small' })
+  : scores.direct ? '<a class="btn ghost small" data-key="high-scores:" href="/scores/?game=trivia" target="_blank" rel="noopener">High Scores</a>' : '');
+const shareScore = (run) => (scores.eligible(run) ? btn('share-score', 'Share Score', { cls: 'ghost small' }) : '');
 
 function titleHTML() {
   const sv = G.save.data; const has = G.save.data.trail && !G.save.trailDiscarded && G.save.data.trail.phase !== 'over' && G.save.data.trail.winner == null;
@@ -6375,7 +6555,7 @@ function resultsHTML() {
     ${qz.practice ? '<p class="practice">Practice (not counted): today’s Daily was already taken, so this run changes no result and no streak.</p>' : ''}
     ${qz.kind === 'daily' && !qz.practice ? `<p>Daily streak: <strong>${(G.save.data.daily && G.save.data.daily.streak) || 1}</strong></p><label for="share" class="sr-only">Share text</label><textarea id="share" readonly rows="3" data-key="share">${esc(Quiz.shareText(qz))}</textarea>${btn('copy-share', 'Copy result')}<p class="hint" id="share-note" aria-hidden="true"></p>` : ''}
     ${saveWarn()}
-    <div class="row results-actions">${qz.kind === 'daily' ? '' : btn(qz.kind === 'era' ? 'era-start' : 'quick', 'Play again', { arg: qz.era || '', cls: 'primary', auto: true })}${btn('goto', 'Play Trail Game', { arg: 'setup', cls: qz.kind === 'daily' ? 'primary' : '', auto: qz.kind === 'daily' })}${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}</div>
+    <div class="row results-actions">${qz.kind === 'daily' ? '' : btn(qz.kind === 'era' ? 'era-start' : 'quick', 'Play again', { arg: qz.era || '', cls: 'primary', auto: true })}${btn('goto', 'Play Trail Game', { arg: 'setup', cls: qz.kind === 'daily' ? 'primary' : '', auto: qz.kind === 'daily' })}${shareScore(qz)}${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}</div>
     <ol class="review">${rows}</ol></div>`;
 }
 
@@ -6402,7 +6582,7 @@ function winHTML() {
     ${order.map((p) => `<tr><td>${tokenIco(p, 18)} ${esc(p.name)}</td><td>${stampCount(p)}</td><td>${p.tickets}</td><td>${p.correct}/${p.answered}</td></tr>`).join('')}</tbody></table>
     ${castHTML(t)}
     ${winRecordHTML()}
-    <div class="row">${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}${btn('restart', 'Play again', { cls: 'primary', auto: true })}</div></div>`;
+    <div class="row">${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}${shareScore(t)}${btn('restart', 'Play again', { cls: 'primary', auto: true })}</div></div>`;
 }
 
 const joinNames = (l) => (l.length < 3 ? l.join(' and ') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
@@ -6489,8 +6669,10 @@ function recordHTML() {
   const titles = wear('title', '', 'No title', true, '', !d.profile.title) + TITLES.map((x) => wear('title', x.id, x.name, !!d.ach[x.need], ACH[x.need].text, d.profile.title === x.id)).join('');
   const covers = COVERS.map((c) => `<span class="cover-opt"><i class="cover-sw" style="background:linear-gradient(180deg,${c.from},${c.to})" aria-hidden="true"></i>${wear('cover', c.id, c.name, coverUnlocked(d, c), c.need ? ACH[c.need].text : '', coverOf(d).id === c.id)}</span>`).join('');
   const backTo = ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : 'title';
+  const boardAction = highScores();
   return `<div class="page-card record-card"><p class="eyebrow">${d.profile.title ? esc(titleName(d.profile.title)) : 'Valley of Vapors'}</p><h2>Trail record</h2>${saveWarn()}
     <p class="hint">Kept in this browser. Trail statistics count trips with a human traveler.</p>
+    ${boardAction ? `<div class="record-scores">${boardAction}</div>` : ''}
     <ul class="rec-tiles">${tiles}</ul>
     <h3>Against the computer</h3><table class="rec-table"><thead><tr><th scope="col">Level</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th></tr></thead><tbody>${levels}</tbody></table>
     <h3>Fastest wins</h3><ul class="rec-list">${fastest}</ul>
@@ -6756,7 +6938,7 @@ return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, repaintIcons, spaceLabel
 })();
 
 // ── js/main.js
-const __m15 = (() => {
+const __m16 = (() => {
 const { makeRng, deepMerge, todayISO } = __m0;
 const { BANK, CAT, getQ } = __m1;
 const { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, SPUR_ENTRY, BOARD_W, BOARD_H, GEO_META, stampCount } = __m2;
@@ -6764,11 +6946,12 @@ const Game = __m8;
 const { G } = __m8;
 const Quiz = __m9;
 const R = __m11;
-const UI = __m14;
-const { ui } = __m14;
+const UI = __m15;
+const { ui } = __m15;
 const { sfx, cancelCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, setAudioHostHold, audioList, audioRender, audioInfo } = __m6;
 const { ART } = __m10;
 const { createSaveStore, validTrail, restoreDecision, repairTrailCosmetics, SEEN_MAX } = __m13;
+const { scores, randomId } = __m14;
 
 const SAVE_KEY = 'hs-trivia-v1';
 const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
@@ -6833,7 +7016,7 @@ function commitSnapshot(extra) {
   if (payload.finish && r.ok) {
     G.lastRecord = r;
     if (payload.finish.won && payload.finish.rankable !== false && !G.save.newer) {
-      r.runId = globalThis.crypto?.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+      r.runId = randomId(globalThis.crypto);
       r.snapshot = Object.freeze({
         board: 'trail',
         value: payload.finish.rounds,
@@ -6845,6 +7028,10 @@ function commitSnapshot(extra) {
         }),
         runId: r.runId,
       });
+    }
+    if (G.state.scene === 'win' && G.state.trail?.phase === 'over') {
+      scores.finish(G.state.trail, { lastRecord: G.lastRecord });
+      UI.update();
     }
     UI.toastAchievements(r.earned);
   }
@@ -6896,7 +7083,10 @@ const mq = (q) => (window.matchMedia ? window.matchMedia(q).matches : false);
 let appliedTheme = null;
 function applySettings() {
   const s = G.state.settings;
-  if (G.state.trail && G.state.trail.phase !== 'over' && G.state.trail.winner === null) Game.noteTrailTimer(G.state.trail, s.timer);
+  if (G.state.trail && G.state.trail.phase !== 'over' && G.state.trail.winner === null) {
+    Game.noteTrailTimer(G.state.trail, s.timer);
+    scores.tripTimer(G.state.trail, s.timer);
+  }
   setAudio({ on: s.sound, volume: s.volume, effects: s.effects, music: s.music, ambience: s.ambience, softSteam: s.softSteam });
   const dark = s.theme === 'dark' || (s.theme === 'auto' && mq('(prefers-color-scheme: dark)'));
   document.body.dataset.theme = dark ? 'dark' : 'light';
@@ -6933,6 +7123,12 @@ function changeSettings(changes) {
 function scene(name) {
   cancelBoardPress();
   if ((name === 'title' || name === 'win') && turnSnap?.finish) retryUnsavedTrail();
+  if (name === 'results' && G.state.quiz) {
+    scores.finish(G.state.quiz, { savedDaily: G.save.data.daily?.results?.[G.state.quiz.date], savedOk: G.save.ok && !G.save.newer });
+  }
+  if (name === 'win' && G.state.trail) {
+    scores.finish(G.state.trail, { lastRecord: G.lastRecord, allowRetry: !!(turnSnap?.finish && G.save.pending.trail) });
+  }
   const detour = name === 'settings' || name === 'help';
   if (name !== 'game' && !detour) {
     Game.stopAI();
@@ -6986,7 +7182,11 @@ function goto(name) {
 
 G.hooks.syncPause = syncPause;
 G.hooks.hostHold = on => { hostHeld = !!on; syncPause(); };
-G.hooks.update = () => UI.update();
+G.hooks.update = () => {
+  const st = G.state;
+  if (st.mode !== 'trail' && st.quiz && st.question) scores.quizQuestion(st.quiz, st.question);
+  UI.update();
+};
 G.hooks.markDirty = () => R.markDirty();
 G.hooks.setTravelOffer = (o, pan = false) => R.setTravelOffer(o, pan);
 G.hooks.announce = (m) => UI.announce(m);
@@ -6994,7 +7194,11 @@ G.hooks.save = saveTrail;
 G.hooks.finish = () => R.finishAnims();
 G.hooks.say = (p, text) => R.say(p, text);
 G.hooks.saveQuiz = saveQuiz;
-G.hooks.dailyStart = (date) => noted(G.save.commitDailyStart(date));
+G.hooks.dailyStart = (date) => {
+  const claim = noted(G.save.commitDailyStart(date));
+  scores.dailyStart(G.state.quiz, claim);
+  return claim;
+};
 G.hooks.seen = () => noted(G.save.commitSeen(G.state.asked.slice(-SEEN_MAX)));
 G.hooks.record = (intent) => {
   const r = noted(applyCommittedSettings(G.save.commitProgress({ ...intent, today: G.today() })));
@@ -7082,6 +7286,7 @@ function startTrail(opts = {}, offer, kind) {
   cancelCues();
   R.resetTokens();
   Game.newTrail(opts);
+  scores.beginTrip(G.state.trail, G.state.settings.timer);
   scene('game');
   UI.departure(G.state.trail);
 }
@@ -7124,6 +7329,7 @@ const ACTIONS = {
     const restored = restoreDecision(saved.trail, Game);
     G.state.question = restored?.question || null;
     if (restored?.question) Game.noteTrailTimer(saved.trail, restored.question.timeMax);
+    scores.beginTrip(saved.trail, G.state.settings.timer, saved.trail.timerMixed || !Game.VALID_TIMERS.includes(saved.trail.timerStart));
     if (restored) {
       turnSnap = {
         trail: JSON.parse(JSON.stringify(restored.question ? { ...saved.trail, question: restored.question } : saved.trail)),
@@ -7281,6 +7487,20 @@ const ACTIONS = {
 };
 function act(name, arg) { const f = ACTIONS[name]; if (f) f(arg); }
 
+function launchScores(button) {
+  const st = G.state, sc = st.scene, action = button.dataset.act;
+  if (hostHeld || ui.crash || ui.saveConflict || ui.confirm || !button.closest('#scene-' + sc)) return;
+  const run = sc === 'results' ? st.quiz : sc === 'win' ? st.trail : null;
+  if (action === 'high-scores' ? sc !== 'record' : !run) return;
+  const sent = scores.launch(run, () => {
+    G.hooks.hostHold(false);
+    if (G.state.scene !== sc || ui.crash || ui.saveConflict || ui.confirm) return;
+    const el = document.querySelector('#scene-' + sc + ' [data-act="' + action + '"]');
+    if (el && el.getClientRects().length) UI.revealControl(el);
+  });
+  if (sent) G.hooks.hostHold(true);
+}
+
 function wireInput() {
   let lastMouse = null;
   document.addEventListener('pointerdown', (e) => {
@@ -7325,8 +7545,10 @@ function wireInput() {
     const b = e.target.closest('[data-act]');
     if (!b) { if (!UI.blockingSheet() && e.target.closest('#panel, #modal') && !ui.modal && !ui.menuOpen && !ui.confirm) Game.skipBeat(); return; } // a tap on an AI's card or the panel skips its beat
     if (b.disabled) return;
-    if (['passport', 'quiz-quit', 'restart', 'start-trail'].includes(b.dataset.act)) b.focus({ preventScroll: true });
-    e.preventDefault(); act(b.dataset.act, b.dataset.arg);
+    if (['passport', 'quiz-quit', 'restart', 'start-trail', 'high-scores', 'share-score'].includes(b.dataset.act)) b.focus({ preventScroll: true });
+    e.preventDefault();
+    if (b.dataset.act === 'high-scores' || b.dataset.act === 'share-score') return launchScores(b);
+    act(b.dataset.act, b.dataset.arg);
   });
   document.addEventListener('input', (e) => {
     const el = e.target;
@@ -7582,7 +7804,7 @@ const PAD_KEYS = { 0: 'Enter', 1: 'Escape', 2: 'r', 4: 'f', 5: 'f', 8: 'p', 9: '
 let padHeld = {};
 function stepControl(root, dir) {
   const skipPreview = !!root.querySelector('.map-list .preview-btn');
-  const items = [...root.querySelectorAll('button:enabled, select:enabled, input[type=range]:enabled')]
+  const items = [...root.querySelectorAll('button:enabled, select:enabled, input[type=range]:enabled, a[href]')]
     .filter(b => b.offsetParent !== null && !b.closest('[inert]') && (!skipPreview || !b.classList.contains('preview-btn')));
   if (!items.length) return;
   const at = items.indexOf(document.activeElement);
@@ -7617,7 +7839,7 @@ function padPress(i) {
     return;
   }
   const ae = document.activeElement;
-  if (i === 0 && ae && ae.tagName === 'BUTTON' && !ae.disabled && (menuLike || !ae.closest('#topbar'))) return ae.click();
+  if (i === 0 && ae && (ae.tagName === 'BUTTON' || ae.tagName === 'A') && !ae.disabled && (menuLike || !ae.closest('#topbar'))) return ae.click();
   if (PAD_KEYS[i]) onKey({ key: PAD_KEYS[i], preventDefault() {} });
 }
 const $modalEl = () => document.querySelector('#modal');
@@ -7626,7 +7848,7 @@ function pollPad() {
   if (!pads) return;
   const now = {};
   for (const g of pads) if (g && g.connected) g.buttons.forEach((b, i) => { if (b && b.pressed) now[i] = true; });
-  for (const i in now) if (!padHeld[i]) padPress(+i);
+  for (const i in now) if (!scores.pending && !padHeld[i]) padPress(+i);
   padHeld = now;
 }
 
@@ -7766,6 +7988,7 @@ window.addEventListener('popstate', () => {
   const was = BG.armed;
   BG.armed = onGuardEntry();
   if (BG.skip) { BG.skip--; return; }
+  if (hostHeld) return;
   if (!was || BG.armed) return;
   BG.caught++;
   cancelBoardPress();
@@ -7915,6 +8138,7 @@ function boot() {
   }
   window.addEventListener('resize', () => UI.syncToastHeight());
   wireInput();
+  scores.connect(window, () => { if (['record', 'win', 'results'].includes(G.state.scene)) UI.update(); });
   scene('title');
   requestFrame();
 }

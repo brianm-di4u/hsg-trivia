@@ -11,6 +11,7 @@ import { ui } from './ui.js';
 import { sfx, cancelCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, setAudioHostHold, audioList, audioRender, audioInfo } from './audio.js';
 import { ART } from './assets.js';
 import { createSaveStore, validTrail, restoreDecision, repairTrailCosmetics, SEEN_MAX } from './save.js';
+import { scores, randomId } from './scores.js';
 
 const SAVE_KEY = 'hs-trivia-v1';
 // Android browsers turn a swipe in from either side edge into Back (see --edge-guard in feel.css and the Back guard below).
@@ -85,7 +86,7 @@ function commitSnapshot(extra) {
     // Only a confirmed human finish can supply a comparison. Its ephemeral
     // identity and dimensions are frozen before the saved trip clears.
     if (payload.finish.won && payload.finish.rankable !== false && !G.save.newer) {
-      r.runId = globalThis.crypto?.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+      r.runId = randomId(globalThis.crypto);
       r.snapshot = Object.freeze({
         board: 'trail',
         value: payload.finish.rounds,
@@ -97,6 +98,10 @@ function commitSnapshot(extra) {
         }),
         runId: r.runId,
       });
+    }
+    if (G.state.scene === 'win' && G.state.trail?.phase === 'over') {
+      scores.finish(G.state.trail, { lastRecord: G.lastRecord });
+      UI.update();
     }
     UI.toastAchievements(r.earned);
   }
@@ -153,7 +158,10 @@ const mq = (q) => (window.matchMedia ? window.matchMedia(q).matches : false);
 let appliedTheme = null;
 function applySettings() {
   const s = G.state.settings;
-  if (G.state.trail && G.state.trail.phase !== 'over' && G.state.trail.winner === null) Game.noteTrailTimer(G.state.trail, s.timer);
+  if (G.state.trail && G.state.trail.phase !== 'over' && G.state.trail.winner === null) {
+    Game.noteTrailTimer(G.state.trail, s.timer);
+    scores.tripTimer(G.state.trail, s.timer);
+  }
   setAudio({ on: s.sound, volume: s.volume, effects: s.effects, music: s.music, ambience: s.ambience, softSteam: s.softSteam });
   const dark = s.theme === 'dark' || (s.theme === 'auto' && mq('(prefers-color-scheme: dark)'));
   document.body.dataset.theme = dark ? 'dark' : 'light';
@@ -192,6 +200,12 @@ function changeSettings(changes) {
 function scene(name) {
   cancelBoardPress();
   if ((name === 'title' || name === 'win') && turnSnap?.finish) retryUnsavedTrail();
+  if (name === 'results' && G.state.quiz) {
+    scores.finish(G.state.quiz, { savedDaily: G.save.data.daily?.results?.[G.state.quiz.date], savedOk: G.save.ok && !G.save.newer });
+  }
+  if (name === 'win' && G.state.trail) {
+    scores.finish(G.state.trail, { lastRecord: G.lastRecord, allowRetry: !!(turnSnap?.finish && G.save.pending.trail) });
+  }
   const detour = name === 'settings' || name === 'help';
   if (name !== 'game' && !detour) {
     Game.stopAI();
@@ -247,7 +261,11 @@ function goto(name) {
 G.hooks.syncPause = syncPause;
 // The same-origin scores adapter owns this hold, after validating the parent.
 G.hooks.hostHold = on => { hostHeld = !!on; syncPause(); };
-G.hooks.update = () => UI.update();
+G.hooks.update = () => {
+  const st = G.state;
+  if (st.mode !== 'trail' && st.quiz && st.question) scores.quizQuestion(st.quiz, st.question);
+  UI.update();
+};
 G.hooks.markDirty = () => R.markDirty();
 G.hooks.setTravelOffer = (o, pan = false) => R.setTravelOffer(o, pan);
 G.hooks.announce = (m) => UI.announce(m);
@@ -255,7 +273,11 @@ G.hooks.save = saveTrail;
 G.hooks.finish = () => R.finishAnims();
 G.hooks.say = (p, text) => R.say(p, text);
 G.hooks.saveQuiz = saveQuiz;
-G.hooks.dailyStart = (date) => noted(G.save.commitDailyStart(date));
+G.hooks.dailyStart = (date) => {
+  const claim = noted(G.save.commitDailyStart(date));
+  scores.dailyStart(G.state.quiz, claim);
+  return claim;
+};
 G.hooks.seen = () => noted(G.save.commitSeen(G.state.asked.slice(-SEEN_MAX)));
 // The Trail record: a human's play (see record.js for the intents). Achievements earned show a toast; the result goes back to the rules engine.
 G.hooks.record = (intent) => {
@@ -351,6 +373,7 @@ function startTrail(opts = {}, offer, kind) {
   cancelCues();
   R.resetTokens();
   Game.newTrail(opts);
+  scores.beginTrip(G.state.trail, G.state.settings.timer);
   scene('game');
   UI.departure(G.state.trail);
 }
@@ -393,6 +416,7 @@ const ACTIONS = {
     const restored = restoreDecision(saved.trail, Game);
     G.state.question = restored?.question || null;
     if (restored?.question) Game.noteTrailTimer(saved.trail, restored.question.timeMax);
+    scores.beginTrip(saved.trail, G.state.settings.timer, saved.trail.timerMixed || !Game.VALID_TIMERS.includes(saved.trail.timerStart));
     if (restored) {
       // Bind the verified fallback only after validation succeeds, tied to the exact adopted group.
       turnSnap = {
@@ -554,6 +578,20 @@ const ACTIONS = {
 function act(name, arg) { const f = ACTIONS[name]; if (f) f(arg); }
 
 // ---------- input ----------
+function launchScores(button) {
+  const st = G.state, sc = st.scene, action = button.dataset.act;
+  if (hostHeld || ui.crash || ui.saveConflict || ui.confirm || !button.closest('#scene-' + sc)) return;
+  const run = sc === 'results' ? st.quiz : sc === 'win' ? st.trail : null;
+  if (action === 'high-scores' ? sc !== 'record' : !run) return;
+  const sent = scores.launch(run, () => {
+    G.hooks.hostHold(false);
+    if (G.state.scene !== sc || ui.crash || ui.saveConflict || ui.confirm) return;
+    const el = document.querySelector('#scene-' + sc + ' [data-act="' + action + '"]');
+    if (el && el.getClientRects().length) UI.revealControl(el);
+  });
+  if (sent) G.hooks.hostHold(true);
+}
+
 function wireInput() {
   let lastMouse = null;
   document.addEventListener('pointerdown', (e) => {
@@ -602,8 +640,10 @@ function wireInput() {
     if (b.disabled) return;
     // Some touch browsers activate buttons without giving them focus. Keep
     // the actual opener for dismissal without changing the P shortcut.
-    if (['passport', 'quiz-quit', 'restart', 'start-trail'].includes(b.dataset.act)) b.focus({ preventScroll: true });
-    e.preventDefault(); act(b.dataset.act, b.dataset.arg);
+    if (['passport', 'quiz-quit', 'restart', 'start-trail', 'high-scores', 'share-score'].includes(b.dataset.act)) b.focus({ preventScroll: true });
+    e.preventDefault();
+    if (b.dataset.act === 'high-scores' || b.dataset.act === 'share-score') return launchScores(b);
+    act(b.dataset.act, b.dataset.arg);
   });
   document.addEventListener('input', (e) => {
     const el = e.target;
@@ -875,7 +915,7 @@ const PAD_KEYS = { 0: 'Enter', 1: 'Escape', 2: 'r', 4: 'f', 5: 'f', 8: 'p', 9: '
 let padHeld = {};
 function stepControl(root, dir) {
   const skipPreview = !!root.querySelector('.map-list .preview-btn');
-  const items = [...root.querySelectorAll('button:enabled, select:enabled, input[type=range]:enabled')]
+  const items = [...root.querySelectorAll('button:enabled, select:enabled, input[type=range]:enabled, a[href]')]
     .filter(b => b.offsetParent !== null && !b.closest('[inert]') && (!skipPreview || !b.classList.contains('preview-btn')));
   if (!items.length) return;
   const at = items.indexOf(document.activeElement);
@@ -914,7 +954,7 @@ function padPress(i) {
     return;
   }
   const ae = document.activeElement;
-  if (i === 0 && ae && ae.tagName === 'BUTTON' && !ae.disabled && (menuLike || !ae.closest('#topbar'))) return ae.click();
+  if (i === 0 && ae && (ae.tagName === 'BUTTON' || ae.tagName === 'A') && !ae.disabled && (menuLike || !ae.closest('#topbar'))) return ae.click();
   if (PAD_KEYS[i]) onKey({ key: PAD_KEYS[i], preventDefault() {} });
 }
 const $modalEl = () => document.querySelector('#modal');
@@ -923,7 +963,7 @@ function pollPad() {
   if (!pads) return;
   const now = {};
   for (const g of pads) if (g && g.connected) g.buttons.forEach((b, i) => { if (b && b.pressed) now[i] = true; });
-  for (const i in now) if (!padHeld[i]) padPress(+i);
+  for (const i in now) if (!scores.pending && !padHeld[i]) padPress(+i);
   padHeld = now;
 }
 
@@ -1084,6 +1124,7 @@ window.addEventListener('popstate', () => {
   const was = BG.armed;
   BG.armed = onGuardEntry();
   if (BG.skip) { BG.skip--; return; }
+  if (hostHeld) return;
   if (!was || BG.armed) return;
   BG.caught++;
   cancelBoardPress();
@@ -1240,6 +1281,7 @@ function boot() {
   }
   window.addEventListener('resize', () => UI.syncToastHeight());
   wireInput();
+  scores.connect(window, () => { if (['record', 'win', 'results'].includes(G.state.scene)) UI.update(); });
   scene('title');
   requestFrame();
 }

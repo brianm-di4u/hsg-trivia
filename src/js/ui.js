@@ -10,6 +10,7 @@ import * as Quiz from './quiz.js';
 import { sfx } from './audio.js';
 import * as Assets from './assets.js';
 import { liveStreak, dailyHistory } from './save.js';
+import { scores } from './scores.js';
 import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES, TARGET_SIZES, TARGET_NAMES, coverOf, coverUnlocked, titleName } from './record.js';
 
 const $ = (s) => document.querySelector(s);
@@ -397,6 +398,11 @@ function updateTopbar() {
   const b = $('#btn-sound'); if (b) { b.setAttribute('aria-pressed', String(!s.sound)); b.setAttribute('aria-label', s.sound ? 'Mute sound (M)' : 'Unmute sound (M)'); b.classList.toggle('off', !s.sound); }
   const z = $('#btn-zoom'); if (z) { const v = G.view; z.textContent = v && v.mode === 'follow' ? 'Whole map' : 'Close-up'; }
 }
+
+// Optional public boards stay separate from the stored Trail statistics.
+const highScores = () => (scores.ready ? btn('high-scores', 'High Scores', { cls: 'ghost small' })
+  : scores.direct ? '<a class="btn ghost small" data-key="high-scores:" href="/scores/?game=trivia" target="_blank" rel="noopener">High Scores</a>' : '');
+const shareScore = (run) => (scores.eligible(run) ? btn('share-score', 'Share Score', { cls: 'ghost small' }) : '');
 
 // ---------- title ----------
 function titleHTML() {
@@ -1004,7 +1010,7 @@ function resultsHTML() {
     ${qz.practice ? '<p class="practice">Practice (not counted): today’s Daily was already taken, so this run changes no result and no streak.</p>' : ''}
     ${qz.kind === 'daily' && !qz.practice ? `<p>Daily streak: <strong>${(G.save.data.daily && G.save.data.daily.streak) || 1}</strong></p><label for="share" class="sr-only">Share text</label><textarea id="share" readonly rows="3" data-key="share">${esc(Quiz.shareText(qz))}</textarea>${btn('copy-share', 'Copy result')}<p class="hint" id="share-note" aria-hidden="true"></p>` : ''}
     ${saveWarn()}
-    <div class="row results-actions">${qz.kind === 'daily' ? '' : btn(qz.kind === 'era' ? 'era-start' : 'quick', 'Play again', { arg: qz.era || '', cls: 'primary', auto: true })}${btn('goto', 'Play Trail Game', { arg: 'setup', cls: qz.kind === 'daily' ? 'primary' : '', auto: qz.kind === 'daily' })}${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}</div>
+    <div class="row results-actions">${qz.kind === 'daily' ? '' : btn(qz.kind === 'era' ? 'era-start' : 'quick', 'Play again', { arg: qz.era || '', cls: 'primary', auto: true })}${btn('goto', 'Play Trail Game', { arg: 'setup', cls: qz.kind === 'daily' ? 'primary' : '', auto: qz.kind === 'daily' })}${shareScore(qz)}${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}</div>
     <ol class="review">${rows}</ol></div>`;
 }
 
@@ -1031,7 +1037,7 @@ function winHTML() {
     ${order.map((p) => `<tr><td>${tokenIco(p, 18)} ${esc(p.name)}</td><td>${stampCount(p)}</td><td>${p.tickets}</td><td>${p.correct}/${p.answered}</td></tr>`).join('')}</tbody></table>
     ${castHTML(t)}
     ${winRecordHTML()}
-    <div class="row">${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}${btn('restart', 'Play again', { cls: 'primary', auto: true })}</div></div>`;
+    <div class="row">${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}${shareScore(t)}${btn('restart', 'Play again', { cls: 'primary', auto: true })}</div></div>`;
 }
 
 // The line under the winner's name: who won, and by how much (S4-07). When a computer traveler wins, the people are told they were beaten to the summit.
@@ -1125,8 +1131,10 @@ function recordHTML() {
   const titles = wear('title', '', 'No title', true, '', !d.profile.title) + TITLES.map((x) => wear('title', x.id, x.name, !!d.ach[x.need], ACH[x.need].text, d.profile.title === x.id)).join('');
   const covers = COVERS.map((c) => `<span class="cover-opt"><i class="cover-sw" style="background:linear-gradient(180deg,${c.from},${c.to})" aria-hidden="true"></i>${wear('cover', c.id, c.name, coverUnlocked(d, c), c.need ? ACH[c.need].text : '', coverOf(d).id === c.id)}</span>`).join('');
   const backTo = ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : 'title';
+  const boardAction = highScores();
   return `<div class="page-card record-card"><p class="eyebrow">${d.profile.title ? esc(titleName(d.profile.title)) : 'Valley of Vapors'}</p><h2>Trail record</h2>${saveWarn()}
     <p class="hint">Kept in this browser. Trail statistics count trips with a human traveler.</p>
+    ${boardAction ? `<div class="record-scores">${boardAction}</div>` : ''}
     <ul class="rec-tiles">${tiles}</ul>
     <h3>Against the computer</h3><table class="rec-table"><thead><tr><th scope="col">Level</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th></tr></thead><tbody>${levels}</tbody></table>
     <h3>Fastest wins</h3><ul class="rec-list">${fastest}</ul>
