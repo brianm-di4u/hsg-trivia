@@ -9,7 +9,8 @@ export const DAILY_LEN = 7;
 
 export function newQuiz(kind, { era, date } = {}) {
   const total = kind === 'daily' ? DAILY_LEN : 10;
-  const q = { kind, era: era || null, date: kind === 'daily' ? date || todayISO() : null, idx: -1, total, score: 0, streak: 0, bestStreak: 0, skill: 0.35, results: [], ids: [], timer: G.state.settings.timer | 0 };
+  const startTimer = [0, 10, 20, 30].includes(G.state.settings?.timer) ? G.state.settings.timer : 0;
+  const q = { kind, era: era || null, date: kind === 'daily' ? date || todayISO() : null, idx: -1, total, score: 0, streak: 0, bestStreak: 0, skill: 0.35, results: [], ids: [], timer: startTimer };
   if (kind === 'daily') q.ids = dailyIds(q.date);
   G.state.quiz = q; G.state.mode = kind; G.state.question = null;
   next();
@@ -60,7 +61,8 @@ export function next() {
     q.practice = !claim?.reserved;
     q.visitOnly = claim?.status === 'visit';
   }
-  const tm = G.state.settings.timer;
+  // W1-S4-05: every card in a solo quiz uses the quiz's starting timer; settings changes apply to the next quiz.
+  const tm = q.timer;
   G.state.question.timeMax = tm; G.state.question.timeLeft = tm;
   sfx('ask');
   G.hooks.update();
@@ -69,18 +71,18 @@ export function next() {
 // Called after answer() has marked the question.
 export function settle() {
   const q = G.state.quiz; const qq = G.state.question;
-  let pts = 0;
+  let pts = 0, streakBonus = 0;
   if (qq.correct) {
     q.streak++; q.bestStreak = Math.max(q.bestStreak, q.streak);
     const base = 100 * MULT[qq.difficulty];
     const speed = qq.timeMax ? Math.round(50 * Math.max(0, qq.timeLeft) / qq.timeMax) : 0;
-    const streakBonus = Math.min(0.5, 0.1 * (q.streak - 1));
+    streakBonus = Math.min(0.5, 0.1 * (q.streak - 1));
     pts = Math.round(base * (1 + streakBonus)) + speed;
   } else q.streak = 0;
   q.skill = updateSkill(q.skill, qq.difficulty, qq.correct);
   q.score += pts;
   q.results.push({ id: qq.id, correct: qq.correct, points: pts, difficulty: qq.difficulty });
-  qq.outcome = qq.correct ? [`+${pts} points${q.streak > 1 ? ` · streak ×${q.streak}` : ''}`] : ['Streak reset'];
+  qq.outcome = qq.correct ? [`+${pts} points${q.streak > 1 ? ` · streak ${q.streak} (+${Math.round(streakBonus * 100)}%)` : ''}`] : ['Streak reset'];
   G.hooks.update();
 }
 

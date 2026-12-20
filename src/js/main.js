@@ -83,9 +83,20 @@ function commitSnapshot(extra) {
   if (payload.finish && r.ok) {
     G.lastRecord = r;
     // Only a confirmed human finish can supply a comparison. Its ephemeral
-    // identity is independent of both the saved trip and its terminal token.
+    // identity and dimensions are frozen before the saved trip clears.
     if (payload.finish.won && payload.finish.rankable !== false && !G.save.newer) {
       r.runId = globalThis.crypto?.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+      r.snapshot = Object.freeze({
+        board: 'trail',
+        value: payload.finish.rounds,
+        dimensions: Object.freeze({
+          stamps: String(payload.finish.target),
+          difficulty: payload.finish.difficulty,
+          table: payload.finish.table,
+          timer: payload.finish.timer,
+        }),
+        runId: r.runId,
+      });
     }
     UI.toastAchievements(r.earned);
   }
@@ -112,6 +123,7 @@ function saveOnLeave() {
   const live = underlyingScene() === 'game' && t && Game.cur().kind === 'human';
   if (live && t.phase === 'question' && q && q.chosen === null) saveTrail({ inQuestion: true });
   else if (live && ['choose', 'stuck', 'summit', 'wager', 'jury'].includes(t.phase)) saveTrail({ decision: true });
+  else if (live && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed) saveTrail();
   else retryUnsavedTrail();
 }
 function retryUnsavedTrail() {
@@ -141,6 +153,7 @@ const mq = (q) => (window.matchMedia ? window.matchMedia(q).matches : false);
 let appliedTheme = null;
 function applySettings() {
   const s = G.state.settings;
+  if (G.state.trail && G.state.trail.phase !== 'over' && G.state.trail.winner === null) Game.noteTrailTimer(G.state.trail, s.timer);
   setAudio({ on: s.sound, volume: s.volume, effects: s.effects, music: s.music, ambience: s.ambience, softSteam: s.softSteam });
   const dark = s.theme === 'dark' || (s.theme === 'auto' && mq('(prefers-color-scheme: dark)'));
   document.body.dataset.theme = dark ? 'dark' : 'light';
@@ -328,7 +341,13 @@ function startQuiz(kind, opts) { cancelCues(); Quiz.newQuiz(kind, opts); scene('
 
 const ACTIONS = {
   goto: (a) => { if (G.state.scene !== a) sfx('click'); goto(a); },
-  back: () => { sfx('click'); scene(G.state.trail && prevScene === 'game' ? 'game' : prevScene === 'game' ? 'title' : prevScene || 'title'); },
+  back: () => {
+    sfx('click');
+    const fromSettings = G.state.scene === 'settings' && prevScene === 'game';
+    const t = G.state.trail;
+    if (fromSettings && t && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed && !ui.saveConflict) saveOnLeave();
+    scene(t && prevScene === 'game' ? 'game' : prevScene === 'game' ? 'title' : prevScene || 'title');
+  },
   'continue-trail': () => {
     if (turnSnap?.finish) {
       retryUnsavedTrail();
@@ -352,6 +371,7 @@ const ACTIONS = {
     R.resetTokens();
     const restored = restoreDecision(saved.trail, Game);
     G.state.question = restored?.question || null;
+    if (restored?.question) Game.noteTrailTimer(saved.trail, restored.question.timeMax);
     if (restored) {
       // Bind the verified fallback only after validation succeeds, tied to the exact adopted group.
       turnSnap = {
@@ -1028,10 +1048,10 @@ function publicState() {
   const st = G.state; const t = st.trail;
   return JSON.parse(JSON.stringify({
     scene: st.scene, mode: st.mode, settings: st.settings, asked: st.asked,
-    trail: t ? { target: t.target, qdiff: Game.qdiffOf(t), round: t.round, turn: t.turn, phase: t.phase, roll: t.roll, rerolled: t.rerolled, sel: t.sel,
+    trail: t ? { target: t.target, qdiff: Game.qdiffOf(t), timerStart: t.timerStart ?? null, timerMixed: t.timerMixed === true, timer: Game.trailTimer(t), round: t.round, turn: t.turn, phase: t.phase, roll: t.roll, rerolled: t.rerolled, sel: t.sel,
       dests: t.dests.map((d) => d.node), destPaths: t.dests.map((d) => d.path),
       players: t.players.map(({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap }) => ({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap: lap | 0 })),
-      pending: t.pending, winner: t.winner, runId: G.lastRecord?.runId, lapBell: !!t.lapBell, final: t.final || null, log: t.log.slice(0, 6) } : null,
+      pending: t.pending, winner: t.winner, runId: G.lastRecord?.runId, finishSnapshot: G.lastRecord?.snapshot || null, lapBell: !!t.lapBell, final: t.final || null, log: t.log.slice(0, 6) } : null,
     question: st.question, quiz: st.quiz,
     board: { nodes: NODES.length, start: START, tower: TOWER, trailhead: TRAILHEAD, spurEntry: SPUR_ENTRY, trolleys: TROLLEYS, landmarks: LANDMARK, vents: VENT_PAIRS,
       types: NODES.map((n) => n.type), cats: NODES.map((n) => n.cat || null), costs: NODES.map((n) => n.cost) },

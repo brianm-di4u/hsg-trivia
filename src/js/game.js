@@ -186,13 +186,43 @@ const HUMAN_WAIT = 700; // how long a human sees a stuck roll or a sit-out turn 
 const AUTO_END = { landed: () => (isAI() ? aiDelay(500) : 450), stuck: () => (isAI() ? 1200 : HUMAN_WAIT), skipped: () => (isAI() ? aiDelay(900) : HUMAN_WAIT) };
 function armAutoEnd(t) { const ph = t.phase; later(AUTO_END[ph](), () => { if (T() === t && t.phase === ph) endTurn(); }); }
 
+export const VALID_TIMERS = [0, 10, 20, 30];
+export const timerDim = (v) => (v === 0 ? 'off' : VALID_TIMERS.includes(v) ? String(v) : 'mixed');
+export function trailTimer(t = T()) {
+  if (!t || t.timerMixed || !VALID_TIMERS.includes(t.timerStart)) return 'mixed';
+  return timerDim(t.timerStart);
+}
+// W1-S4-05: sticky Trail timer provenance — any rule change, reversion, synced edit, or unknown legacy history stays mixed.
+export function noteTrailTimer(t, currentTimer) {
+  if (!t || t.phase === 'over' || t.winner !== null) return false;
+  const had = t.timerMixed === true;
+  if (!VALID_TIMERS.includes(t.timerStart) || typeof t.timerMixed !== 'boolean') {
+    t.timerMixed = true;
+    if (!VALID_TIMERS.includes(t.timerStart)) t.timerStart = null;
+  } else if (VALID_TIMERS.includes(currentTimer) && currentTimer !== t.timerStart) {
+    t.timerMixed = true;
+  }
+  return t.timerMixed !== had;
+}
+const TABLE_ORDER = ['human', 'easy', 'medium', 'hard'];
+export function trailTable(t = T()) {
+  if (!t || !Array.isArray(t.players) || t.winner == null) return null;
+  const others = t.players.filter((p) => p.id !== t.winner)
+    .map((p) => (p.kind === 'human' ? 'human' : p.level))
+    .filter((role) => TABLE_ORDER.includes(role))
+    .sort((a, b) => TABLE_ORDER.indexOf(a) - TABLE_ORDER.indexOf(b));
+  return others.length ? others.join('-') : 'solo';
+}
+
 // ---------- setup ----------
 export function newTrail({ players, target = 6, qdiff = 'adaptive' }) {
   clearTimers();
   const seats = (players && players.length ? players : [{ kind: 'human' }, { kind: 'ai', level: 'medium' }]).slice(0, 6);
   const defaults = defaultNames(seats);
+  const startTimer = VALID_TIMERS.includes(G.state.settings?.timer) ? G.state.settings.timer : 30;
   G.state.trail = {
-    target, qdiff: QDIFF[qdiff] ? qdiff : 'adaptive', round: 1, turn: 0, phase: 'roll', roll: null, rerolled: false, dests: [], sel: 0,
+    target, qdiff: QDIFF[qdiff] ? qdiff : 'adaptive', timerStart: startTimer, timerMixed: false,
+    round: 1, turn: 0, phase: 'roll', roll: null, rerolled: false, dests: [], sel: 0,
     players: seats.map((s, i) => {
       const name = (s.name || '').trim() || defaults[i];
       const persona = s.kind === 'ai' ? (s.persona && AI_PERSONAS[s.persona] ? s.persona : defaults[i]) : undefined;
@@ -328,6 +358,7 @@ function ask(category, purpose, extra = {}) {
   G.state.question = makeQuestion(q, G.rng, purpose);
   Object.assign(G.state.question, { hadStamp: p.stamps.includes(category) }, extra);
   const tm = p.kind === 'human' ? G.state.settings.timer : 0;
+  if (p.kind === 'human') noteTrailTimer(t, tm);
   G.state.question.timeMax = tm; G.state.question.timeLeft = tm;
   t.phase = 'question';
   if (p.kind === 'human') sfx('ask', { at: purpose === 'wager' ? 0.12 : 0 }); // the question opens with a rising pair of notes, just after the wager chip
@@ -587,6 +618,7 @@ function finishRecord(t) {
   const cats = {};
   for (const h of humans) for (const [c, a] of Object.entries(h.catStats || {})) { const r = cats[c] || (cats[c] = [0, 0]); r[0] += a[0]; r[1] += a[1]; }
   return { kind: 'trail', won: w?.kind === 'human', rankable, target: t.target, rounds: t.round,
+    difficulty: qdiffOf(t), table: trailTable(t), timer: trailTimer(t),
     levels: [...new Set(t.players.filter((x) => x.kind === 'ai').map((x) => x.level))], cats, streak: Math.max(...humans.map((h) => Math.max(h.bestStreak | 0, h.streak | 0))) };
 }
 

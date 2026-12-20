@@ -808,7 +808,7 @@ function resultsHTML() {
   return `<div class="page-card results-card"><p class="eyebrow">${title}${qz.practice ? ' · Practice' : ''}</p>
     <div class="rc-head"><span class="pc-stamp" aria-hidden="true">${right}/${qz.total}</span><p class="pc-greet">Greetings from Hot Springs</p><p class="rc-tier">${esc(quizTier(right, qz.total))}</p></div>
     <h2>${right} of ${qz.total} right</h2>
-    <p class="score">${pts(qz.score)} points (${right} of ${qz.total} right${qz.timer ? ', ' + timerWords(qz.timer) : ''}) · best streak ${qz.bestStreak}${best ? ` · personal best ${bestWords(best, bestMeta)}` : ''}</p>
+    <p class="score">${pts(qz.score)} points (${right} of ${qz.total} right, ${timerWords(qz.timer)}) · best streak ${qz.bestStreak}${best ? ` · personal best ${bestWords(best, bestMeta)}` : ''}</p>
     ${qz.practice ? '<p class="practice">Practice (not counted): today’s Daily was already taken, so this run changes no result and no streak.</p>' : ''}
     ${qz.kind === 'daily' && !qz.practice ? `<p>Daily streak: <strong>${(G.save.data.daily && G.save.data.daily.streak) || 1}</strong></p><label for="share" class="sr-only">Share text</label><textarea id="share" readonly rows="3" data-key="share">${esc(Quiz.shareText(qz))}</textarea>${btn('copy-share', 'Copy result')}<p class="hint" id="share-note" aria-hidden="true"></p>` : ''}
     ${saveWarn()}<ol class="review">${rows}</ol>
@@ -1175,6 +1175,15 @@ function settingsHTML() {
   const s = G.state.settings;
   const SEG_LABEL = { sound: 'Sound', effects: 'Sound effects', music: 'Music', ambience: 'Ambience', softSteam: 'Steam sound', haptics: 'Vibration', timer: 'Answer timer', motion: 'Motion', textScale: 'Text size', theme: 'Theme', passScreen: 'Hot-seat pass screen', aiSpeed: 'AI speed' };
   const seg = (key, opts) => `<div class="seg" role="radiogroup" aria-label="${SEG_LABEL[key] || key}">${opts.map(([v, l], i) => `<button class="seg-b${String(s[key]) === String(v) ? ' on' : ''}" role="radio" aria-checked="${String(s[key]) === String(v)}" tabindex="${stop(String(s[key]) === String(v), i, opts.some(([w]) => String(s[key]) === String(w)))}" data-act="set" data-arg="${key}=${v}" data-key="set-${key}-${v}">${l}</button>`).join('')}</div>`;
+  const activeQuiz = G.state.mode !== 'trail' && G.state.quiz && !G.state.quiz.done ? G.state.quiz : null;
+  const activeTrail = G.state.mode === 'trail' && G.state.trail && G.state.trail.phase !== 'over' ? G.state.trail : null;
+  const timerNote = activeQuiz
+    ? (s.timer !== activeQuiz.timer
+      ? `This quiz keeps its starting ${timerWords(activeQuiz.timer)}. Your new choice (${timerWords(s.timer)}) applies to the next quiz.`
+      : `This quiz stays on ${timerWords(activeQuiz.timer)}; changes apply to the next quiz.`)
+    : activeTrail
+      ? 'In Trail Game, timer changes apply to future questions (marking the trip as mixed). Quizzes keep their starting timer until the next quiz.'
+      : 'Quizzes keep their starting timer; changes apply to the next quiz. In Trail Game, changes apply to future questions.';
   return `<div class="page-card settings-card"><h2>Settings</h2>${saveWarn()}
     <h3>Sound</h3>${seg('sound', [[true, 'On'], [false, 'Off']])}
     <label class="slider">Volume <input type="range" min="0" max="100" value="${Math.round(s.volume * 100)}" data-key="volume" data-setting="volume" aria-label="Volume"></label>
@@ -1183,7 +1192,7 @@ function settingsHTML() {
     <h3>Ambience</h3>${seg('ambience', [[true, 'On'], [false, 'Off']])}
     <h3>Steam sound</h3>${seg('softSteam', [[false, 'Classic'], [true, 'Softer']])}
     ${canVibrate() ? `<h3>Vibration</h3>${seg('haptics', [[true, 'On'], [false, 'Off']])}` : ''}
-    <h3>Answer timer</h3>${seg('timer', [[0, 'Off'], [30, '30 s'], [20, '20 s'], [10, '10 s']])}
+    <h3>Answer timer</h3>${seg('timer', [[0, 'Off'], [30, '30 s'], [20, '20 s'], [10, '10 s']])}<p class="hint" id="timer-note">${timerNote}</p>
     <h3>Motion</h3>${seg('motion', [['auto', 'System'], ['full', 'Full'], ['reduced', 'Reduced']])}
     <h3>Text size</h3>${seg('textScale', [[1, '100%'], [1.15, '115%'], [1.3, '130%']])}
     <h3>Theme</h3>${seg('theme', [['auto', 'System'], ['light', 'Day'], ['dark', 'Night'], ['dusk', 'Day to dusk']])}
