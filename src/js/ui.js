@@ -404,7 +404,7 @@ function stampPips(p, target = null) {
 function expressOffer(p) {
   const to = !Game.eligible(p) && Game.expressTarget(p); if (to === null || to === false) return '';
   const free = Game.expressCost(p) === 0; // the Final Lap bell (S3-03 / W2-P-N02)
-  return btn('express', `Express to ${esc(NODES[to].name)} · ${free ? `free, Final Lap · ${plural(p.lap, 'free ride')} left` : plural(ECON.EXPRESS_COST, 'ticket')} · landmark question`, { cls: free ? '' : 'ghost', hint: 'E', dis: p.tickets < Game.expressCost(p) });
+  return btn('express', `Express to ${esc(NODES[to].name)} · ${free ? `free, Final Lap · ${p.lap} left<span class="sr-only"> (${plural(p.lap, 'free ride')})</span>` : plural(ECON.EXPRESS_COST, 'ticket')} · landmark question`, { cls: free ? '' : 'ghost', hint: 'E', dis: p.tickets < Game.expressCost(p) });
 }
 
 // What a space is, and where: the destination list's second line, and the name label on the board (S1-07).
