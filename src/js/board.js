@@ -179,18 +179,24 @@ export function reachable(from, steps, eligible) {
   return [...out.entries()].map(([node, p]) => ({ node, path: p }));
 }
 
-// Shortest hop distance (BFS, ignoring costs), used by the AI.
+// Shortest weighted movement distance (Dijkstra over entering-node costs, respecting spur eligibility).
 export function hops(from, to, eligible = true) {
   if (from === to) return 0;
-  const dist = new Map([[from, 0]]); const q = [from];
-  while (q.length) {
-    const n = q.shift();
+  const dist = new Map([[from, 0]]);
+  const settled = new Set();
+  while (settled.size < dist.size) {
+    let n = -1, best = Infinity;
+    for (const [id, d] of dist) {
+      if (!settled.has(id) && d < best) { best = d; n = id; }
+    }
+    if (n < 0) break;
+    if (n === to) return best;
+    settled.add(n);
     for (const nb of ADJ[n]) {
-      if (dist.has(nb)) continue;
+      if (settled.has(nb)) continue;
       if (nb === SPUR_ENTRY && n === TRAILHEAD && !eligible) continue;
-      dist.set(nb, dist.get(n) + NODES[nb].cost);
-      if (nb === to) return dist.get(nb);
-      q.push(nb);
+      const next = best + NODES[nb].cost;
+      if (next < (dist.get(nb) ?? Infinity)) dist.set(nb, next);
     }
   }
   return 99;

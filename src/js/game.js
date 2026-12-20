@@ -587,7 +587,7 @@ export function scoreDest(p, node) {
   if (node === TOWER) return el ? 1000 : -5;
   let s = 0;
   if (n.type === 'landmark') s = p.stamps.includes(n.cat) ? 18 : 120;
-  else if (n.spur) s = el ? 200 - hops(node, TOWER) * 10 : 0;
+  else if (n.spur) s = el ? 200 - hops(node, TOWER, el) * 10 : 0;
   else if (n.type === 'warp') s = stampCount(p) < 8 ? 60 : 10;
   else if (n.type === 'vent') {
     const to = ventPartner(node);
