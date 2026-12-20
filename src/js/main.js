@@ -212,7 +212,7 @@ function scene(name) {
     if (name !== 'win' && name !== 'results') cancelCues();
     if (R.view.journey || R.view.anims.length) R.resetTokens();
   }
-  if (!detour && name !== 'game' && name !== 'quiz') hostHeld = false;
+  if (!detour && name !== 'game' && name !== 'quiz') { hostHeld = false; lastActKey = -1e9; }
   const backdrop = name !== 'game';
   R.view.backdrop = backdrop;
   if (backdrop) { R.view.mode = 'fit'; const tw = R.towerTop(); R.view.backdropFocus = name === 'win' ? { x: tw.x - 40, y: tw.y + 20, at: 0.72 } : null; }
@@ -507,7 +507,7 @@ const ACTIONS = {
     if (G.state.mode === 'trail') { if (Game.cur().kind === 'human') Game.answer(+a); }
     else { Game.answer(+a); Quiz.settle(); }
   },
-  lifeline: () => Game.lifeline(),
+  lifeline: () => { ui.revealGuardAt = -1e9; Game.lifeline(); },
   proceed: () => Game.proceed(),
   pass: () => Game.pass(),
   vent: (a) => Game.vent(a === '1' || a === true),
@@ -786,21 +786,27 @@ function onKey(e) {
   const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT' || ae.tagName === 'TEXTAREA');
   if (typing && k !== 'Escape') return;
   if (e.repeat && !/^(Arrow|Tab$)/.test(k)) return e.preventDefault();
-  if ((k === 'Enter' || k === ' ' || k.toLowerCase() === 'r') && (G.state.scene === 'game' || G.state.scene === 'quiz') && !ui.crash && !ui.saveConflict) {
-    if (keyGuardLeft() > 0) return e.preventDefault();
-    lastActKey = performance.now();
-  }
-  // S1-04: the first answer of a question that has just appeared is focused, and so is the first place of a list: an Enter or Space meant
-  // for the card before it must not answer or choose. They are ignored for the same moment after a question or a list is shown.
-  if ((k === 'Enter' || k === ' ') && !ui.modal && !ui.menuOpen && !ui.confirm && !ui.crash && !ui.saveConflict) {
+  const now = performance.now();
+  const inPlay = (G.state.scene === 'game' || G.state.scene === 'quiz') && !ui.crash && !ui.saveConflict;
+  const isConfirm = k === 'Enter' || k === ' ';
+  // S1-04 / W5-P-N01: the first answer of a question that has just appeared is focused, and so is the first place of a list: an Enter or Space meant
+  // for the card or launch control before it must not answer or choose. Check this before updating lastActKey so a rejected key cannot extend keyGuard.
+  if (isConfirm && !ui.modal && !ui.menuOpen && !ui.confirm && !ui.crash && !ui.saveConflict) {
     const ph = G.state.scene === 'game' ? G.state.trail?.phase : null;
-    const solo = G.state.scene === 'quiz' && G.state.question?.chosen === null && ae?.matches('[data-act=answer]');
-    const shown = solo || ph === 'question' ? ui.revealAt : ph === 'choose' ? ui.listAt : -1e9;
-    if (performance.now() - shown < keyGuardMs()) return e.preventDefault();
+    const autoAns = !!ae?.matches('[data-act=answer][data-autofocus]');
+    const solo = G.state.scene === 'quiz' && G.state.question?.chosen === null && autoAns;
+    const trailQ = ph === 'question' && G.state.question?.chosen === null && autoAns;
+    const shown = solo || trailQ ? ui.revealGuardAt : ph === 'choose' ? ui.listAt : -1e9;
+    if (now - shown < keyGuardMs()) return e.preventDefault();
   }
+  if ((isConfirm || k.toLowerCase() === 'r') && inPlay) {
+    if (keyGuardLeft() > 0) return e.preventDefault();
+    lastActKey = now;
+  }
+  if (k === 'Tab' && inPlay) ui.revealGuardAt = -1e9; // an intentional focus move lifts the fresh-answer guard
   if (k.startsWith('Arrow') && G.state.scene === 'game') ui.listAt = -1e9; // a player who moves the choice knows what is under it
   // Let a focused button handle its own Enter/Space activation.
-  if ((k === 'Enter' || k === ' ') && ae && ae.tagName === 'BUTTON') return;
+  if (isConfirm && ae && ae.tagName === 'BUTTON') return;
   const st = G.state; const sc = st.scene; const lower = k.toLowerCase();
   const done = () => e.preventDefault();
   // Inside a radio group (the Settings choices, the length of a trip) the arrow keys move to the next option and choose it.
@@ -1164,7 +1170,7 @@ function publicState() {
       held: G.paused, framePending: frameId !== null, waits: Game.waits(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
-      ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
+      ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (performance.now() - ui.revealGuardAt))), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
     art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok), states: Object.fromEntries(Object.entries(ART.imgs).map(([k, r]) => [k, r.state])) },
   }));

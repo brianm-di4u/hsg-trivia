@@ -15,7 +15,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', setupBack: 'title' };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', setupBack: 'title' };
 
 // ---------- small render helpers ----------
 // Painted art (assets/), tracked through Assets.observe() for single-settlement decode/failure fallback.
@@ -389,6 +389,7 @@ function focusFirst(root) {
     const card = el.closest('.qcard');
     // Do not jump past a long prompt. Tab moves from the paper to the first answer.
     const start = card && el.matches('.ans') && !G.state.question?.removed.length && el.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom - 5;
+    if (start) ui.revealGuardAt = -1e9;
     (start ? card : el).focus({ preventScroll: true });
   }
 }
@@ -726,7 +727,7 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
   const c = CAT[q.category];
   const answered = q.chosen !== null;
   const fresh = !answered && ui.revealQ !== q;
-  if (fresh) { ui.revealQ = q; ui.revealAt = performance.now(); ui.badgeNotes.live = false; }
+  if (fresh) { ui.revealQ = q; ui.revealAt = performance.now(); ui.revealGuardAt = ui.revealAt; ui.badgeNotes.live = false; }
   if (answered && ui.answeredQ !== q) { ui.answeredQ = q; ui.answerAt = performance.now(); }
   const noteOpen = !!ui.badgeNotes.live;
   const badge = confidenceBadgeHTML(q.confidence, { key: answered ? '' : 'live', open: noteOpen });
