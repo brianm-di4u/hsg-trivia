@@ -1,5 +1,6 @@
 // Intent-scoped v1 persistence. A preference never writes a cached progress snapshot.
-import { NODES, LANDMARK } from './board.js';
+import { NODES, LANDMARK, isLandmarkCat } from './board.js';
+import { TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import { freshRecord, cleanRecord, applyIntent, settleJournal } from './record.js';
 const KEY = 'hs-trivia-v1';
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -25,13 +26,27 @@ const PHASES = new Set(['pass', 'roll', 'choose', 'moving', 'landed', 'stuck', '
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const validPlayer = (p) => object(p) && int(p.node, 0, NODES.length - 1) && (p.kind === 'human' || p.kind === 'ai') && typeof p.name === 'string'
-  && typeof p.shape === 'string' && typeof p.color === 'string' && Array.isArray(p.stamps) && p.stamps.every((s) => typeof s === 'string')
+  && Array.isArray(p.stamps) && p.stamps.every(isLandmarkCat)
   && num(p.tickets) && num(p.skill) && num(p.correct) && num(p.answered) && num(p.streak) && object(p.catStats) && (p.kind !== 'ai' || ['easy', 'medium', 'hard'].includes(p.level));
 export const validTrail = (t) => object(t) && int(t.target, 1, 8) && int(t.round, 1, 1e6) && Array.isArray(t.players) && t.players.length >= 1 && t.players.length <= 6
   && t.players.every((p, i) => validPlayer(p) && p.id === i && new Set(p.stamps).size === p.stamps.length
-    && p.stamps.every(s => own(LANDMARK, s))
     && (!own(p, 'rerolls') || int(p.rerolls, 0, 1e6))) && int(t.turn, 0, t.players.length - 1) && PHASES.has(t.phase) && Array.isArray(t.log) && Array.isArray(t.dests)
-  && (t.pending === null || object(t.pending));
+  && (t.pending === null || object(t.pending))
+  && (!own(t, 'winner') || t.winner === null || int(t.winner, 0, t.players.length - 1));
+export const canonicalCosmetics = (t) => validTrail(t) && t.players.every((p, i) => p.shape === TOKEN_SHAPES[i] && p.color === TOKEN_COLORS[i]);
+export function repairTrailCosmetics(t) {
+  if (!validTrail(t)) return false;
+  let repaired = false;
+  t.players.forEach((p, i) => {
+    const shape = TOKEN_SHAPES[i], color = TOKEN_COLORS[i];
+    if (p.shape !== shape || p.color !== color) {
+      p.shape = shape;
+      p.color = color;
+      repaired = true;
+    }
+  });
+  return repaired;
+}
 export const validOpenQuestion = (q) => object(q) && typeof q.id === 'string' && typeof q.category === 'string' && typeof q.text === 'string' && ['easy', 'medium', 'hard'].includes(q.difficulty)
   && Array.isArray(q.choices) && q.choices.length === 4 && q.choices.every((c) => typeof c === 'string') && int(q.correctIndex, 0, 3)
   && Array.isArray(q.removed) && [0, 2].includes(q.removed.length) && new Set(q.removed).size === q.removed.length
@@ -340,8 +355,16 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     trailBase = group(next); store.pending.trail = null; store.trailDiscarded = false;
     return { ok: true, ...awards };
   };
+  store.discardTrail = () => {
+    if (store.newer) return false;
+    store.trailDiscarded = true;
+    quarantine();
+    return true;
+  };
   store.adoptTrail = () => {
+    const wasNewer = store.newer;
     const current = readOrNull(); if (!current) return null;
+    if (store.newer && !wasNewer) { store.data.trail = null; return null; }
     store.data = clone(current);
     if (!current.trail) return null;
     trailBase = group(current); conflictNotified = false; store.pending.reservation = null; store.pending.trail = null;

@@ -3,8 +3,8 @@
 // photographs). Spaces and plates are drawn crisply on top into a cache once per size/theme; each frame adds
 // highlights, steam, tokens and effects. A camera fits the board or follows the active token. Without the art
 // (?art=0, or a failed load) the same layers sit on a plain parchment board, so the game is never blank.
-import { THEMES, drawIcon, roundRect, SPECIAL_ICON, drawToken as drawVectorToken } from './art.js';
-import { NODES, ADJ, TOWER, VENT_PAIRS, START, BOARD_W, BOARD_H, GEO_META, DISTRICT } from './board.js';
+import { THEMES, TOKEN_SHAPES, TOKEN_COLORS, drawIcon, roundRect, SPECIAL_ICON, drawToken as drawVectorToken } from './art.js';
+import { NODES, ADJ, TOWER, VENT_PAIRS, START, LANDMARK, BOARD_W, BOARD_H, GEO_META, DISTRICT, distinctStamps, stampCount } from './board.js';
 import { CAT } from './data.js';
 import { easeInOut, lerp, makeRng } from './util.js';
 import * as Assets from './assets.js';
@@ -79,7 +79,7 @@ export function setDusk(on) { if (view.duskOn !== !!on) { view.duskOn = !!on; vi
 function duskGoal(st) {
   const t = st && st.scene === 'game' && st.mode === 'trail' ? st.trail : null;
   if (!view.duskOn || !t) return 0;
-  const most = Math.max(0, ...t.players.map((p) => p.stamps.length));
+  const most = Math.max(0, ...t.players.map((p) => stampCount(p)));
   const atTower = t.players.some((p) => NODES[p.node] && NODES[p.node].district === 'mountain' && most >= t.target);
   return atTower ? DUSK_AT_SUMMIT : DUSK_AT_STAMPS * Math.min(1, most / Math.max(1, t.target));
 }
@@ -349,7 +349,14 @@ export function panBy(dx, dy) {
 }
 
 // ---------- tokens and animation ----------
-export function tokenPos(p) { if (!view.tok[p.id]) { const n = NODES[p.node]; view.tok[p.id] = { x: n.x, y: n.y, lift: 0, sq: 0 }; } return view.tok[p.id]; }
+export function tokenPos(p) {
+  const id = Number.isInteger(p?.id) ? p.id : 0;
+  if (!view.tok[id]) {
+    const n = NODES[p?.node] || NODES[START];
+    view.tok[id] = { x: n.x, y: n.y, lift: 0, sq: 0 };
+  }
+  return view.tok[id];
+}
 export function resetTokens() {
   view.tok = {}; view.anims = []; view.journey = null; view.particles = [];
   view.bubble = null; view.nudge = null; view.tip = null; view.dirty = true;
@@ -510,7 +517,7 @@ function draw(st, dt) {
   ctx.drawImage(view.cache, 0, 0, BW, BH);
   const trail = st && st.mode === 'trail' && !view.backdrop ? st.trail : null;
   const active = trail ? trail.players[trail.turn] : null;
-  const el = active && active.stamps.length >= trail.target;
+  const el = active && stampCount(active) >= trail.target;
   const tt = towerTopY();
   if (el && tt) towerGlow(ctx, tt, view.reduced ? 0.8 : 0.6 + 0.4 * Math.sin(view.time * 4));
   drawAmbient(ctx, dt);
@@ -608,7 +615,7 @@ function drawDestRings(ctx, trail) {
     ctx.strokeStyle = pc; ctx.lineWidth = 3.6; ctx.setLineDash([1.5, 6.5]); ctx.lineDashOffset = view.reduced ? 0 : -view.time * 18; strokePath(ctx, sel.path);
     ctx.restore();
   }
-  trail.dests.forEach((d, i) => choiceRing(ctx, NODES[d.node], i === index));
+  trail.dests.forEach((d, i) => { const n = NODES[d.node]; if (n) choiceRing(ctx, n, i === index); });
 }
 
 const CHOICE_INK = '#132039', CHOICE_PAPER = '#fffaf0';
@@ -628,7 +635,7 @@ function previewIndex(trail) {
 function drawTargets(ctx, ids) {
   const focus = document.activeElement;
   const selected = focus?.matches('[data-act=warp],[data-act=route]') ? Number(focus.dataset.arg) : -1;
-  for (const id of ids) choiceRing(ctx, NODES[id], id === selected);
+  for (const id of ids) { const n = NODES[id]; if (n) choiceRing(ctx, n, id === selected); }
 }
 
 // Screen-space tickets and earned ticks share one set of occupied rectangles.
@@ -676,7 +683,10 @@ function markSlot(x, y, rx, size, boxes) {
 function drawTravelMarks(ctx, trail, active, s) {
   const ids = destIds(trail);
   view.offsetTickets = [];
-  if (!ids.length && !active.stamps.length) return;
+  const earned = active ? distinctStamps(active.stamps)
+    .map(cat => NODES[LANDMARK[cat]])
+    .filter(n => n && Number.isFinite(n.x) && Number.isFinite(n.y)) : [];
+  if (!ids.length && !earned.length) return;
   const boxes = trail.players.map(p => {
     const pos = tokenPos(p), [x, y] = worldToScreen(pos.x, pos.y);
     const k = s * TOK.r / TOK.unit;
@@ -684,8 +694,7 @@ function drawTravelMarks(ctx, trail, active, s) {
       t: y - TOK.fy * k, b: y + (TOK.h - TOK.fy) * k, weight: 15 };
   });
   if (view.zoomBox) boxes.push(view.zoomBox);
-  const earned = active.stamps.map(cat => NODES.find(n => n.type === 'landmark' && n.cat === cat)).filter(Boolean);
-  const targets = ids.map(id => NODES[id]);
+  const targets = ids.map(id => NODES[id]).filter(n => n && Number.isFinite(n.x) && Number.isFinite(n.y));
   for (const n of [...targets, ...earned]) {
     const [x, y] = worldToScreen(n.x, n.y), r = spaceR(n) * s;
     boxes.push({ l: x - r, r: x + r, t: y - r * SQ, b: y + r * SQ, weight: 1 });
@@ -722,16 +731,19 @@ function drawTravelMarks(ctx, trail, active, s) {
 
 function drawTokens(ctx, trail, T) {
   const groups = {};
-  for (const p of trail.players) { const tp = tokenPos(p); const key = Math.round(tp.x) + ',' + Math.round(tp.y); (groups[key] = groups[key] || []).push(p); }
+  trail.players.forEach((p, seat) => { const tp = tokenPos(p); const key = Math.round(tp.x) + ',' + Math.round(tp.y); (groups[key] = groups[key] || []).push({ p, seat }); });
   const list = [];
   for (const key in groups) {
     const g = groups[key];
-    g.forEach((p, i) => { const tp = tokenPos(p); const off = g.length > 1 ? 9 : 0; const a = (i / g.length) * Math.PI * 2 - Math.PI / 2; list.push({ p, x: tp.x + Math.cos(a) * off, y: tp.y + Math.sin(a) * off * SQ, lift: tp.lift, sq: tp.sq || 0, lean: tp.lean || 0 }); });
+    g.forEach(({ p, seat }, i) => { const tp = tokenPos(p); const off = g.length > 1 ? 9 : 0; const a = (i / g.length) * Math.PI * 2 - Math.PI / 2; list.push({ p, seat, x: tp.x + Math.cos(a) * off, y: tp.y + Math.sin(a) * off * SQ, lift: tp.lift, sq: tp.sq || 0, lean: tp.lean || 0 }); });
   }
   list.sort((a, b) => a.y - b.y);
-  const activeId = trail.players[trail.turn].id;
+  const activePlayer = trail.players[trail.turn];
   for (const it of list) {
-    const act = it.p.id === activeId;
+    const act = it.p === activePlayer;
+    const fallbackIdx = it.seat % TOKEN_SHAPES.length;
+    const shape = TOKEN_SHAPES.includes(it.p.shape) ? it.p.shape : TOKEN_SHAPES[fallbackIdx];
+    const color = typeof it.p.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(it.p.color) ? it.p.color : TOKEN_COLORS[fallbackIdx];
     // the active pawn bounces gently in place, with a small squash each time it touches down
     const idle = act && !view.reduced && !view.anims.some(a => a.owner === it.p.id);
     const ph = view.time * 3, bob = idle ? Math.abs(Math.sin(ph)) * 2.6 : 0;
@@ -741,11 +753,11 @@ function drawTokens(ctx, trail, T) {
     const sh = Math.max(0.45, 1 - lift / 70);
     ctx.fillStyle = `rgba(0,0,0,${0.38 * sh})`; ctx.beginPath(); ctx.ellipse(it.x + 1.5, it.y + 1.2, TOK.r * 1.05 * sh, TOK.r * 0.62 * sh, 0, 0, 7); ctx.fill();
     if (act) {
-      const pc = it.p.color === '#F4F1EA' ? '#FFFFFF' : it.p.color;
+      const pc = color === '#F4F1EA' ? '#FFFFFF' : color;
       ctx.lineWidth = 2.4; ctx.strokeStyle = pc; ctx.globalAlpha = view.reduced ? 0.9 : 0.6 + 0.4 * Math.sin(view.time * 4);
       ell(ctx, it.x, it.y, TOK.r + 5); ctx.stroke(); ctx.globalAlpha = 1;
     }
-    const spr = Assets.img('token-' + it.p.shape);
+    const spr = Assets.img('token-' + shape);
     if (spr) {
       const k = TOK.r / TOK.unit; const sx = 1 + it.sq * 0.12, sy = 1 - it.sq * 0.14;
       const w = TOK.w * k * sx, h = TOK.h * k * sy;
@@ -754,7 +766,7 @@ function drawTokens(ctx, trail, T) {
     } else {
       ctx.save(); ctx.translate(it.x, it.y - lift); ctx.rotate(it.lean);
       ctx.scale(1 + it.sq * 0.12, 1 - it.sq * 0.14);
-      drawVectorToken(ctx, it.p.shape, it.p.color, 0, 0, 8.5, { lift: 8.5, shadow: false, T });
+      drawVectorToken(ctx, shape, color, 0, 0, 8.5, { lift: 8.5, shadow: false, T });
       ctx.restore();
     }
   }

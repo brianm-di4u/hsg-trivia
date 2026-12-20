@@ -2,8 +2,8 @@
 // Rendering is "compute HTML → write only if changed" per region, preserving focus by data-key.
 import { esc, hash32 } from './util.js';
 import { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } from './data.js';
-import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TOWER, hops } from './board.js';
-import { drawIcon, drawStamp, tokenPath, THEMES, TOKEN_NAMES } from './art.js';
+import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TOWER, hops, stampCount } from './board.js';
+import { drawIcon, drawStamp, tokenPath, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import * as Game from './game.js';
 import { G, ECON } from './game.js';
 import * as Quiz from './quiz.js';
@@ -18,9 +18,14 @@ export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(poi
 
 // ---------- small render helpers ----------
 const ico = (icon, color, ink, size = 28, cls = '') => `<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}" aria-hidden="true"></canvas>`;
-const tokenIco = (p, size = 22) => (Assets.has('pawn-' + p.shape)
-  ? `<img class="tok pawn" src="assets/pawn-${p.shape}.webp" alt="" width="${Math.round(size * 0.87)}" height="${size}" aria-hidden="true">`
-  : `<canvas class="tok" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-shape="${p.shape}" data-tcolor="${p.color}" aria-hidden="true"></canvas>`);
+const tokenIco = (p, size = 22) => {
+  const idx = Number.isInteger(p?.id) && p.id >= 0 ? p.id % TOKEN_SHAPES.length : 0;
+  const shape = TOKEN_SHAPES.includes(p?.shape) ? p.shape : TOKEN_SHAPES[idx];
+  const color = typeof p?.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.color) ? p.color : TOKEN_COLORS[idx];
+  return (Assets.has('pawn-' + shape)
+    ? `<img class="tok pawn" src="assets/pawn-${shape}.webp" alt="" width="${Math.round(size * 0.87)}" height="${size}" aria-hidden="true">`
+    : `<canvas class="tok" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-shape="${shape}" data-tcolor="${color}" aria-hidden="true"></canvas>`);
+};
 const btn = (act, label, { arg = '', cls = '', key = '', hint = '', dis = false, auto = false } = {}) =>
   `<button class="btn ${cls}" data-act="${act}" data-arg="${esc(arg)}" data-key="${esc(key || act + ':' + arg)}"${dis ? ' disabled' : ''}${auto ? ' data-autofocus' : ''}>${label}${hint ? `<span class="kbd" aria-hidden="true">${hint}</span>` : ''}</button>`;
 // A radio group is one Tab stop (the chosen option; the first when none matches) and the arrow keys move inside it (see main.js).
@@ -279,7 +284,7 @@ function setupHTML() {
   const su = ui.setup || (ui.setup = defaultSetup());
   const names = Game.defaultNames(su.seats);
   const rows = su.seats.map((s, i) => `<li class="seat">
-      ${tokenIco({ shape: ['circle', 'square', 'triangle', 'diamond', 'star', 'hexagon'][i], color: ['#D7263D', '#1D5BD6', '#14904A', '#F2A90C', '#8A43C4', '#F4F1EA'][i] }, 26)}
+      ${tokenIco({ id: i, shape: TOKEN_SHAPES[i], color: TOKEN_COLORS[i] }, 26)}
       <label class="sr-only" for="seat-name-${i}">Seat ${i + 1} name (${TOKEN_NAMES[i]} token)</label>
       <input id="seat-name-${i}" data-key="name${i}" data-seat="${i}" class="seat-name" maxlength="16" placeholder="${esc(names[i])}" value="${esc(s.name)}">
       <label class="sr-only" for="seat-kind-${i}">Seat ${i + 1} player type</label>
@@ -327,7 +332,7 @@ function stampPips(p, target = null) {
   });
   if (podium) return `<span class="pstamps">${held.join('')}</span>`;
   const empty = Array.from({ length: Math.max(0, target - held.length) }, () => '<span class="pip empty"></span>');
-  return `<span class="pips" role="group" aria-label="${p.stamps.length} of ${target} stamps">${held.concat(empty).join('')}</span>`;
+  return `<span class="pips" role="group" aria-label="${held.length} of ${target} stamps">${held.concat(empty).join('')}</span>`;
 }
 
 // The Express ticket, shown from the roll until the stamp target is met: where it goes and what it costs, before anything is spent.
@@ -355,7 +360,7 @@ function nearestLine(p) {
 }
 // The one traveler ahead on stamps, then tickets; nobody when two are level (and nobody in a solo trip).
 function leaderOf(t) {
-  const score = (q) => q.stamps.length * 1000 + q.tickets;
+  const score = (q) => stampCount(q) * 1000 + q.tickets;
   if (t.players.length < 2) return null;
   const top = Math.max(...t.players.map(score)); const lead = t.players.filter((q) => score(q) === top);
   return lead.length === 1 ? lead[0] : null;
@@ -398,14 +403,14 @@ function panelHTML() {
   const leader = leaderOf(t);
   const players = t.players.map((q, i) => `<li class="pl${i === t.turn ? ' on' : ''}${q === leader ? ' ahead' : ''}" style="--pc:${q.color}">${tokenIco(q, 30)}
       <span class="pname">${esc(q.name)}${q.kind === 'ai' ? ` <small>AI · ${q.level}</small>` : ''}${q === leader ? ' <small class="lead">ahead</small>' : ''}${q.skip ? ' <small class="warn">skips next</small>' : ''}${q.kind === 'ai' && Game.personaTrait(q.persona) ? `<small class="trait">${esc(Game.personaTrait(q.persona))}</small>` : ''}</span>
-      ${stampPips(q, t.target)}<span class="pstat"><span>${q.stamps.length}/${t.target}</span><span class="tix" title="Bath tickets">${TICKET}<span class="sr-only">tickets:</span> ${q.tickets}</span></span></li>`).join('');
+      ${stampPips(q, t.target)}<span class="pstat"><span>${stampCount(q)}/${t.target}</span><span class="tix" title="Bath tickets">${TICKET}<span class="sr-only">tickets:</span> ${q.tickets}</span></span></li>`).join('');
   const el = Game.eligible(p);
   // Where the active token stands: the district painting, its blurb and the space name.
   const here = NODES[p.node]; const hd = here.district && DISTRICT[here.district];
   const hsrc = hd ? artSrc('land-' + hd.key) : here.district === 'mountain' ? artSrc('land-tower') : artSrc('land-row');
   const hname = hd ? hd.name : here.district === 'mountain' ? 'Hot Springs Mountain' : 'Downtown';
   const herecard = hsrc ? `<figure class="here"><img src="${hsrc}" alt="" aria-hidden="true"><figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>` : '';
-  return `<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn</div><div class="tsub">Round ${t.round} · ${p.stamps.length}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
+  return `<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn</div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
     ${saveWarn()}<p class="lastline" aria-hidden="true">${esc(t.log[0] || '')}</p>
     <p class="objective">${esc(objective(t))}</p>${coachHTML('panel')}
     <div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>
@@ -566,7 +571,7 @@ function passportHTML() {
     return `<li class="stamp${have ? ' have' : ''}">${stampImg(d, have)}
       <div><strong>${esc(d.name)}</strong><small>${esc(d.cat)} · ${have ? 'stamped' : 'not yet'}</small><small>${esc(d.blurb)}</small><small>${cs[1] ? `${cs[0]}/${cs[1]} right` : 'no questions yet'}</small></div></li>`; }).join('');
   return `<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${esc(p.name)}’s passport</h2><span class="pp-sub">${worn ? esc(worn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>
-    <p>${p.stamps.length} of ${t.target} stamps needed · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>
+    <p>${stampCount(p)} of ${t.target} stamps needed · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>
     ${pages ? `<p class="pp-journal">Read ${plural(pages, 'earned page')} in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>` : ''}
     <ul class="stamps">${stamps}</ul>
     <p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${Game.eligible(p) ? 'Your trail to the Mountain Tower is open — head to the Grand Promenade trailhead behind Bathhouse Row.' : ''}</p>
@@ -676,15 +681,15 @@ function eraHTML() {
 function winHTML() {
   const t = Game.T(); if (!t || t.winner === null) return '';
   const w = t.players[t.winner];
-  const order = t.players.slice().sort((a, b) => (b.id === t.winner) - (a.id === t.winner) || b.stamps.length - a.stamps.length || b.tickets - a.tickets);
+  const order = t.players.slice().sort((a, b) => (b.id === t.winner) - (a.id === t.winner) || stampCount(b) - stampCount(a) || b.tickets - a.tickets);
   const tw = artSrc('land-tower');
-  const podium = order.slice(0, 3).map((p, i) => `<li class="pod p${i + 1}"><span class="place">${['1st', '2nd', '3rd'][i]}</span>${tokenIco(p, 30)}<strong>${esc(p.name)}</strong>${stampPips(p)}<small>${plural(p.stamps.length, 'stamp')} · ${plural(p.tickets, 'ticket')}</small></li>`).join('');
+  const podium = order.slice(0, 3).map((p, i) => `<li class="pod p${i + 1}"><span class="place">${['1st', '2nd', '3rd'][i]}</span>${tokenIco(p, 30)}<strong>${esc(p.name)}</strong>${stampPips(p)}<small>${plural(stampCount(p), 'stamp')} · ${plural(p.tickets, 'ticket')}</small></li>`).join('');
   return `<div class="page-card win-card">${saveWarn()}${tw ? `<div class="win-art"><img src="${tw}" alt="" aria-hidden="true"></div>` : ''}<p class="eyebrow">Summit reached · round ${t.round}</p><div class="plinth" aria-hidden="true">${tokenIco(w, 96)}<span class="plinth-top"></span></div><div class="win-stamps" aria-hidden="true">${DISTRICTS.filter((d) => w.stamps.includes(d.cat)).map((d, i) => `<span style="--i:${i}">${stampImg(d, true, 46)}</span>`).join('')}</div><h2>${esc(w.name)} ${w.kind === 'ai' && t.players.some((x) => x.kind === 'human') ? 'reached the Mountain Tower first!' : 'conquered the Mountain Tower!'}</h2>
     ${winLine(t) ? `<p class="win-line">${esc(winLine(t))}</p>` : ''}
     <p>Three towers have stood on Hot Springs Mountain since 1877; today’s rises 216 feet.</p>
     <ol class="podium">${podium}</ol>
     <table class="standings"><thead><tr><th>Traveler</th><th>Stamps</th><th>Tickets</th><th>Right</th></tr></thead><tbody>
-    ${order.map((p) => `<tr><td>${tokenIco(p, 18)} ${esc(p.name)}</td><td>${p.stamps.length}</td><td>${p.tickets}</td><td>${p.correct}/${p.answered}</td></tr>`).join('')}</tbody></table>
+    ${order.map((p) => `<tr><td>${tokenIco(p, 18)} ${esc(p.name)}</td><td>${stampCount(p)}</td><td>${p.tickets}</td><td>${p.correct}/${p.answered}</td></tr>`).join('')}</tbody></table>
     ${castHTML(t)}
     ${winRecordHTML()}
     <div class="row">${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}${btn('restart', 'Play again', { cls: 'primary', auto: true })}</div></div>`;
@@ -697,8 +702,8 @@ export function winLine(t) {
   const humans = t.players.filter((p) => p.kind === 'human'); const others = t.players.filter((p) => p.id !== w.id);
   if (w.kind === 'ai') return !humans.length ? '' : humans.length === 1 ? 'You were beaten to the summit. The mountain will wait.' : `${joinNames(humans.map((p) => p.name))} were beaten to the summit. The mountain will wait.`;
   if (!others.length) return 'A quiet climb, all to yourself.';
-  const run = others.slice().sort((a, b) => b.stamps.length - a.stamps.length)[0];
-  return run.stamps.length >= t.target ? `A close race: ${run.name} held all ${t.target} stamps too.` : `The next traveler, ${run.name}, held ${run.stamps.length} of ${t.target} stamps.`;
+  const run = others.slice().sort((a, b) => stampCount(b) - stampCount(a))[0];
+  return stampCount(run) >= t.target ? `A close race: ${run.name} held all ${t.target} stamps too.` : `The next traveler, ${run.name}, held ${stampCount(run)} of ${t.target} stamps.`;
 }
 
 // The computer travelers' last words, in their own voices, under the podium.
@@ -860,7 +865,7 @@ const COACH = [
 export const coachTexts = (input = ui.input, target = 6) => { const was = ui.input; ui.input = input; try { return COACH.map((c) => c.text({ target })); } finally { ui.input = was; } };
 export const objective = (t) => {
   const p = t.players[t.turn];
-  if (p.node === TRAILHEAD && p.stamps.length >= t.target) return `Grand Promenade · ${hops(TRAILHEAD, TOWER)} movement points to the Mountain Tower.`;
+  if (p.node === TRAILHEAD && stampCount(p) >= t.target) return `Grand Promenade · ${hops(TRAILHEAD, TOWER)} movement points to the Mountain Tower.`;
   return `Collect ${t.target} stamps, then climb to the Mountain Tower.`;
 };
 // Moves the tips along with the game and returns the one to show now (or null). A tip that was shown is over once its moment has passed;

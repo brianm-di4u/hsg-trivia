@@ -1,7 +1,7 @@
 // Boot, main loop, save/load, input wiring and the window.__game test hooks.
 import { makeRng, deepMerge, todayISO } from './util.js';
 import { BANK, getQ } from './data.js';
-import { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, SPUR_ENTRY, BOARD_W, BOARD_H, GEO_META } from './board.js';
+import { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, SPUR_ENTRY, BOARD_W, BOARD_H, GEO_META, stampCount } from './board.js';
 import * as Game from './game.js';
 import { G } from './game.js';
 import * as Quiz from './quiz.js';
@@ -10,7 +10,7 @@ import * as UI from './ui.js';
 import { ui } from './ui.js';
 import { sfx, cancelCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, audioList, audioRender, audioInfo } from './audio.js';
 import { ART } from './assets.js';
-import { createSaveStore, validTrail, restoreDecision, SEEN_MAX } from './save.js';
+import { createSaveStore, validTrail, restoreDecision, repairTrailCosmetics, SEEN_MAX } from './save.js';
 
 const SAVE_KEY = 'hs-trivia-v1';
 // Android browsers turn a swipe in from either side edge into Back (see --edge-guard in feel.css and the Back guard below).
@@ -84,7 +84,7 @@ function commitSnapshot(extra) {
     G.lastRecord = r;
     // Only a confirmed human finish can supply a comparison. Its ephemeral
     // identity is independent of both the saved trip and its terminal token.
-    if (payload.finish.won && !G.save.newer) {
+    if (payload.finish.won && payload.finish.rankable !== false && !G.save.newer) {
       r.runId = globalThis.crypto?.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
     }
     UI.toastAchievements(r.earned);
@@ -320,11 +320,13 @@ const ACTIONS = {
     turnSnap = null;
     ui.recoveryNote = null;
     const saved = G.save.adoptTrail();
-    if (saved && (!validTrail(saved.trail) || saved.trail.players.some(p => NODES[p.node].spur && p.stamps.length < saved.trail.target))) {
-      G.save.trailDiscarded = true; UI.update(); return;
+    noted({ ok: G.save.ok });
+    if (saved && (!validTrail(saved.trail) || saved.trail.players.some(p => NODES[p.node].spur && stampCount(p) < saved.trail.target))) {
+      G.save.discardTrail(); syncSavedSettings(); UI.update(); UI.notice('A saved trip could not be read, so it was set aside.'); return;
     } // never adopt a trip the game cannot draw
-    if (!saved) { UI.update(); return; }
+    if (!saved) { syncSavedSettings(); UI.update(); return; }
     const expected = JSON.parse(JSON.stringify(saved));
+    const repairedCosmetics = repairTrailCosmetics(saved.trail);
     ui.saveConflict = false;
     G.lastRecord = null;
     G.state.trail = saved.trail; G.state.mode = 'trail'; G.state.asked = [...new Set([...(G.save.data.seen || []), ...(saved.asked || [])])].slice(-SEEN_MAX); // this trip's own history, after what other visits asked
@@ -342,6 +344,7 @@ const ACTIONS = {
         expected,
       };
       scene('game');
+      if (repairedCosmetics) UI.notice('Traveler pieces were restored from the saved seat order.');
     } else {
       const recover = saved.trail.phase !== 'roll';
       Object.assign(saved.trail, { phase: 'roll', pending: null, dests: [], roll: null });
@@ -353,6 +356,7 @@ const ACTIONS = {
       };
       scene('game'); Game.beginTurn();
       if (recover) UI.notice('That saved choice is no longer available. Start this turn again.');
+      else if (repairedCosmetics) UI.notice('Traveler pieces were restored from the saved seat order.');
     }
   },
   'start-trail': () => {
@@ -1042,7 +1046,7 @@ window.__game = {
     if (s.trail && st.trail) {
       const { players, ...rest } = s.trail;
       Object.assign(st.trail, rest);
-      if (players) players.forEach((pp, i) => { if (pp && st.trail.players[i]) { Object.assign(st.trail.players[i], pp); if (pp.node !== undefined) { const n = NODES[pp.node]; const tp = R.tokenPos(st.trail.players[i]); tp.x = n.x; tp.y = n.y; } } });
+      if (players) players.forEach((pp, i) => { if (pp && st.trail.players[i]) { Object.assign(st.trail.players[i], pp); if (pp.node !== undefined && NODES[pp.node]) { const n = NODES[pp.node]; const tp = R.tokenPos(st.trail.players[i]); tp.x = n.x; tp.y = n.y; } } });
     }
     if (s.question !== undefined) st.question = s.question === null ? null : Object.assign(st.question || {}, s.question);
     if (s.asked) st.asked = s.asked.slice();

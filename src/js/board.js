@@ -144,6 +144,14 @@ export const VENT_PAIRS = [[at('row', 2), at('lakes', 1)], [at('bridge', 5), at(
 export const ventPartner = (id) => { for (const [a, b] of VENT_PAIRS) { if (a === id) return b; if (b === id) return a; } return null; };
 export const TROLLEYS = NODES.filter((n) => n.type === 'trolley' || n.type === 'start').map((n) => n.id);
 export const LANDMARK = Object.fromEntries(DISTRICTS.map((d) => [d.cat, ids[d.key][d.types.indexOf('landmark')]]));
+export const isLandmarkCat = (cat) => typeof cat === 'string' && Object.prototype.hasOwnProperty.call(LANDMARK, cat);
+export const distinctStamps = (stamps) => {
+  if (!Array.isArray(stamps)) return [];
+  const seen = new Set();
+  for (const s of stamps) if (isLandmarkCat(s)) seen.add(s);
+  return [...seen];
+};
+export const stampCount = (p) => distinctStamps(p && p.stamps).length;
 export const districtOf = (id) => DISTRICT[NODES[id].district] || null;
 
 // All destinations reachable with exactly `steps` (MECHANICS §4). A path never revisits a node; each

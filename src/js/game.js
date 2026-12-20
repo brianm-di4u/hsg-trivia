@@ -2,7 +2,7 @@
 // static board data lives in board.js. UI and renderer read the state and call these actions.
 import { makeRng, clamp } from './util.js';
 import { CATS, CAT, pickQuestion, makeQuestion, updateSkill, pickOrdering, pickPostcard, getQ, ERA } from './data.js';
-import { NODES, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, DISTRICTS, DISTRICT, reachable, ventPartner, hops } from './board.js';
+import { NODES, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, DISTRICTS, DISTRICT, reachable, ventPartner, hops, isLandmarkCat, stampCount } from './board.js';
 import { TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import { sfx } from './audio.js';
 import { AI_LINES } from './voices.js';
@@ -126,7 +126,7 @@ function closing(t) {
   }
   return out;
 }
-const eligible = (p) => p.stamps.length >= T().target;
+const eligible = (p) => stampCount(p) >= T().target;
 export const isAI = (p = cur()) => p.kind === 'ai';
 // The Trail record only counts what a human seat does (a computer traveler earns nothing for the player).
 const record = (p, intent) => (p.kind === 'human' ? G.hooks.record({ kind: 'event', ...intent }) : null);
@@ -386,7 +386,7 @@ export function answer(choice) {
       const cat = q.landmarkCat || NODES[p.node].cat;
       if (q.correct) {
         p.tickets += ECON.LANDMARK_PAY;
-        if (!p.stamps.includes(cat)) { p.stamps.push(cat); out.push(`Stamp earned: ${DISTRICTS.find((d) => d.cat === cat).stamp}!`); const bell = finalLap(p); if (bell) out.push(bell); G.hooks.effect('stamp', p); record(p, { ev: 'stamp', count: p.stamps.length, d: DISTRICTS.find((d) => d.cat === cat).key }); }
+        if (isLandmarkCat(cat) && !p.stamps.includes(cat)) { p.stamps.push(cat); out.push(`Stamp earned: ${DISTRICTS.find((d) => d.cat === cat).stamp}!`); const bell = finalLap(p); if (bell) out.push(bell); G.hooks.effect('stamp', p); record(p, { ev: 'stamp', count: stampCount(p), d: DISTRICTS.find((d) => d.cat === cat).key }); }
         out.push(`+${ECON.LANDMARK_PAY} tickets`);
       } else if (!p.stamps.includes(cat)) out.push('No stamp this time. Land here again to retry.');
       break;
@@ -546,9 +546,12 @@ export function express() {
 function finishRecord(t) {
   const humans = t.players.filter((x) => x.kind === 'human');
   if (!humans.length) return null;
+  const w = t.players[t.winner];
+  const rankable = !!w && w.kind === 'human' && !t.damaged && stampCount(w) >= t.target
+    && t.players.every((p, i) => p.id === i && Array.isArray(p.stamps) && p.stamps.every(isLandmarkCat) && new Set(p.stamps).size === p.stamps.length);
   const cats = {};
   for (const h of humans) for (const [c, a] of Object.entries(h.catStats || {})) { const r = cats[c] || (cats[c] = [0, 0]); r[0] += a[0]; r[1] += a[1]; }
-  return { kind: 'trail', won: t.players[t.winner].kind === 'human', target: t.target, rounds: t.round,
+  return { kind: 'trail', won: w?.kind === 'human', rankable, target: t.target, rounds: t.round,
     levels: [...new Set(t.players.filter((x) => x.kind === 'ai').map((x) => x.level))], cats, streak: Math.max(...humans.map((h) => Math.max(h.bestStreak | 0, h.streak | 0))) };
 }
 
@@ -571,7 +574,7 @@ export function scoreDest(p, node) {
   let s = 0;
   if (n.type === 'landmark') s = p.stamps.includes(n.cat) ? 18 : 120;
   else if (n.spur) s = el ? 200 - hops(node, TOWER) * 10 : 0;
-  else if (n.type === 'warp') s = p.stamps.length < 8 ? 60 : 10;
+  else if (n.type === 'warp') s = stampCount(p) < 8 ? 60 : 10;
   else if (n.type === 'vent') {
     const to = ventPartner(node);
     const best = (from) => Math.min(...DISTRICTS.filter((d) => !p.stamps.includes(d.cat)).map((d) => hops(from, LANDMARK[d.cat])), 99);
@@ -626,7 +629,7 @@ export function aiMaybe() {
     case 'vent': return go(900, () => vent(scoreDest(p, t.pending.to) >= scoreDest(p, p.node)));
     case 'wager': {
       const cap = { easy: 1, medium: 2, hard: 4 }[p.level];
-      const behind = T().players.some((o) => o !== p && o.stamps.length > p.stamps.length);
+      const behind = T().players.some((o) => o !== p && stampCount(o) > stampCount(p));
       return go(900, () => setWager(Math.min(p.tickets, cap + (p.level === 'hard' && behind ? 1 : 0))));
     }
     case 'order': {
