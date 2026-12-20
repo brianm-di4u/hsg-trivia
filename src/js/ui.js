@@ -255,7 +255,7 @@ function updateTopbar() {
 
 // ---------- title ----------
 function titleHTML() {
-  const sv = G.save.data; const has = G.save.data.trail && !G.save.trailDiscarded && G.save.data.trail.phase !== 'over';
+  const sv = G.save.data; const has = G.save.data.trail && !G.save.trailDiscarded && G.save.data.trail.phase !== 'over' && G.save.data.trail.winner == null;
   ui.dailyOffer = G.today();
   const daily = sv.daily?.results?.[ui.dailyOffer], taken = G.save.dailyUsed(ui.dailyOffer);
   const hero = artSrc('land-row');

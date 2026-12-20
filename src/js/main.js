@@ -281,7 +281,7 @@ function newState() {
 function requestTrail(opts, kind, changed = false) {
   if (turnSnap?.finish) retryUnsavedTrail();
   const offer = G.save.inspectTrail();
-  const trip = validTrail(offer.trip) && offer.trip.phase !== 'over' ? offer.trip : null;
+  const trip = validTrail(offer.trip) && offer.trip.phase !== 'over' && offer.trip.winner == null ? offer.trip : null;
   const current = kind === 'restart' && Game.T()?.phase !== 'over' ? Game.T() : null;
   if (trip || current || changed) {
     const player = trip?.players[trip.turn];
@@ -321,7 +321,7 @@ const ACTIONS = {
     ui.recoveryNote = null;
     const saved = G.save.adoptTrail();
     noted({ ok: G.save.ok });
-    if (saved && (!validTrail(saved.trail) || saved.trail.players.some(p => NODES[p.node].spur && stampCount(p) < saved.trail.target))) {
+    if (saved && (!validTrail(saved.trail) || saved.trail.phase === 'over' || saved.trail.winner != null || saved.trail.players.some(p => NODES[p.node].spur && stampCount(p) < saved.trail.target))) {
       G.save.discardTrail(); syncSavedSettings(); UI.update(); UI.notice('A saved trip could not be read, so it was set aside.'); return;
     } // never adopt a trip the game cannot draw
     if (!saved) { syncSavedSettings(); UI.update(); return; }
@@ -347,7 +347,7 @@ const ACTIONS = {
       if (repairedCosmetics) UI.notice('Traveler pieces were restored from the saved seat order.');
     } else {
       const recover = saved.trail.phase !== 'roll';
-      Object.assign(saved.trail, { phase: 'roll', pending: null, dests: [], roll: null });
+      Object.assign(saved.trail, { phase: 'roll', pending: null, dests: [], roll: null, rerolled: false, sel: 0 });
       turnSnap = {
         trail: JSON.parse(JSON.stringify(saved.trail)),
         asked: (saved.asked || []).slice(-300),

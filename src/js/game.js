@@ -328,7 +328,7 @@ export function summitRedraw() {
 // The usual most a traveler may wager: 5, or a quarter of the hoard when that is more, never above 10 or what they hold.
 export const usualWagerCap = (p = cur()) => Math.min(Math.max(0, p.tickets), Math.max(ECON.WAGER_BASE_CAP, Math.min(ECON.WAGER_MAX_CAP, Math.floor(p.tickets * ECON.WAGER_HOARD_SHARE))));
 // On a Grand Tour the whole hoard may go in (S3-14); on any other trip it is the usual cap.
-export const wagerCap = (p = cur()) => (ECON.WAGER_ALL_IN_TARGET && T().target === ECON.WAGER_ALL_IN_TARGET ? Math.max(0, p.tickets) : usualWagerCap(p));
+export const wagerCap = (p = cur(), t = T()) => (ECON.WAGER_ALL_IN_TARGET && t?.target === ECON.WAGER_ALL_IN_TARGET ? Math.max(0, p.tickets) : usualWagerCap(p));
 export function setWager(n) {
   const t = T(); const p = cur(); if (t.phase !== 'wager') return false;
   const w = clamp(n | 0, 0, wagerCap(p));
@@ -547,7 +547,7 @@ function finishRecord(t) {
   const humans = t.players.filter((x) => x.kind === 'human');
   if (!humans.length) return null;
   const w = t.players[t.winner];
-  const rankable = !!w && w.kind === 'human' && !t.damaged && stampCount(w) >= t.target
+  const rankable = !!w && w.kind === 'human' && !t.damaged && w.node === TOWER && TARGETS.some((x) => x.n === t.target) && stampCount(w) >= t.target
     && t.players.every((p, i) => p.id === i && Array.isArray(p.stamps) && p.stamps.every(isLandmarkCat) && new Set(p.stamps).size === p.stamps.length);
   const cats = {};
   for (const h of humans) for (const [c, a] of Object.entries(h.catStats || {})) { const r = cats[c] || (cats[c] = [0, 0]); r[0] += a[0]; r[1] += a[1]; }

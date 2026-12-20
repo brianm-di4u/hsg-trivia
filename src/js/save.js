@@ -1,7 +1,7 @@
 // Intent-scoped v1 persistence. A preference never writes a cached progress snapshot.
-import { NODES, LANDMARK, isLandmarkCat } from './board.js';
+import { NODES, LANDMARK, isLandmarkCat, stampCount } from './board.js';
 import { TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
-import { freshRecord, cleanRecord, applyIntent, settleJournal } from './record.js';
+import { TARGET_SIZES, freshRecord, cleanRecord, applyIntent, settleJournal } from './record.js';
 const KEY = 'hs-trivia-v1';
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -28,11 +28,11 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const validPlayer = (p) => object(p) && int(p.node, 0, NODES.length - 1) && (p.kind === 'human' || p.kind === 'ai') && typeof p.name === 'string'
   && Array.isArray(p.stamps) && p.stamps.every(isLandmarkCat)
   && num(p.tickets) && num(p.skill) && num(p.correct) && num(p.answered) && num(p.streak) && object(p.catStats) && (p.kind !== 'ai' || ['easy', 'medium', 'hard'].includes(p.level));
-export const validTrail = (t) => object(t) && int(t.target, 1, 8) && int(t.round, 1, 1e6) && Array.isArray(t.players) && t.players.length >= 1 && t.players.length <= 6
+export const validTrail = (t) => object(t) && TARGET_SIZES.includes(t.target) && int(t.round, 1, 1e6) && Array.isArray(t.players) && t.players.length >= 1 && t.players.length <= 6
   && t.players.every((p, i) => validPlayer(p) && p.id === i && new Set(p.stamps).size === p.stamps.length
     && (!own(p, 'rerolls') || int(p.rerolls, 0, 1e6))) && int(t.turn, 0, t.players.length - 1) && PHASES.has(t.phase) && Array.isArray(t.log) && Array.isArray(t.dests)
   && (t.pending === null || object(t.pending))
-  && (!own(t, 'winner') || t.winner === null || int(t.winner, 0, t.players.length - 1));
+  && (!own(t, 'winner') || t.winner === null || (t.phase === 'over' && int(t.winner, 0, t.players.length - 1) && stampCount(t.players[t.winner]) >= t.target));
 export const canonicalCosmetics = (t) => validTrail(t) && t.players.every((p, i) => p.shape === TOKEN_SHAPES[i] && p.color === TOKEN_COLORS[i]);
 export function repairTrailCosmetics(t) {
   if (!validTrail(t)) return false;
@@ -67,7 +67,7 @@ export function restoreDecision(t, rules) {
     t.dests = options;
     return { question: null };
   }
-  const summit = at.type === 'tower' && pd?.kind === 'summit' && own(LANDMARK, pd.cat)
+  const summit = at.type === 'tower' && stampCount(p) >= t.target && pd?.kind === 'summit' && own(LANDMARK, pd.cat)
     && int(pd.redraws ?? 0, 0, rules.ECON.SUMMIT_REDRAWS);
   if (t.phase === 'summit' ? summit : ['jury', 'wager'].includes(t.phase) && at.type === t.phase && pd?.kind === t.phase) {
     return { question: null };
@@ -86,7 +86,7 @@ export function restoreDecision(t, rules) {
       // spending reserved tickets. Their existing loss is capped at settlement.
       const available = p.tickets + (q.removed.length ? rules.lifelineCost(q) : 0);
       if (at.type !== 'wager' || pd?.kind !== 'wager' || q.wager !== pd.wager ||
-          !int(q.wager, 0, rules.wagerCap({ tickets: available }))) return null;
+          !int(q.wager, 0, rules.wagerCap({ tickets: available }, t))) return null;
       extra.wager = q.wager;
       break;
     }
@@ -95,17 +95,19 @@ export function restoreDecision(t, rules) {
       break;
     case 'district':
       if (at.type !== 'cat' || at.cat !== bank.category) return null;
+      t.pending = null;
       break;
     case 'landmark': case 'expressLandmark': case 'warpLandmark':
       if (at.type !== 'landmark' || at.cat !== bank.category || (q.landmarkCat && q.landmarkCat !== at.cat)) return null;
       if (q.purpose !== 'landmark') extra.landmarkCat = at.cat;
+      t.pending = null;
       break;
     default: return null;
   }
   return { question: { id: bank.id, text: bank.question, explanation: bank.explanation, category: bank.category,
     era: bank.era, difficulty: bank.difficulty, confidence: bank.confidence, source: bank.source, sourceUrl: bank.sourceUrl,
-    correctIndex: q.correctIndex, choices: q.choices, chosen: null, correct: null, purpose: q.purpose,
-    removed: q.removed, timeLeft: q.timeLeft, timeMax: q.timeMax, hadStamp: p.stamps.includes(bank.category), ...extra } };
+    correctIndex: q.correctIndex, choices: q.choices.slice(), chosen: null, correct: null, purpose: q.purpose,
+    removed: q.removed.slice(), timeLeft: q.timeLeft, timeMax: q.timeMax, hadStamp: p.stamps.includes(bank.category), ...extra } };
 }
 const SETTINGS = new Set(['sound', 'effects', 'music', 'ambience', 'softSteam', 'volume', 'timer', 'motion', 'textScale', 'theme', 'passScreen', 'aiSpeed', 'seenCoach', 'haptics']);
 // A brand-new profile gets the Brisk AI speed written with its first save. A save from before this setting existed has no aiSpeed: that player played at Normal and keeps it.
