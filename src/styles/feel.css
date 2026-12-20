@@ -51,11 +51,7 @@ img.tok.pawn { display: block; object-fit: contain; filter: drop-shadow(0 2px 1.
 #panel:has(.rolled) :is(.turn, .lastline) { order: -2; flex: none; }
 #panel:has(.rolled) .action { order: -1; flex: none; }
 .dest.sel .num { border-radius: 4px; }
-.btn[data-act="warp"] { grid-template-columns: 22px 24px minmax(0,1fr) minmax(0,1fr); overflow-wrap: anywhere; }
-.btn[data-act="warp"] .num { font-weight: 800; }
 @media (max-width: 430px) {
-  .btn[data-act="warp"] { grid-template-columns: 22px 24px minmax(0,1fr); }
-  .btn[data-act="warp"] small { grid-column: 3; }
   #panel:has(.rolled) .turn { padding-block: 2px; }
   #panel:has(.rolled) .lastline { -webkit-line-clamp: 1; }
   body.scene-game #panel:has(.rolled) { gap: 7px; }
@@ -206,8 +202,7 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
 .coach-btns, .slider { flex-wrap: wrap; max-width: 100%; }
 .slider input { flex: 1 1 132px; }
 .badge { white-space: normal; }
-.btn[data-act="warp"] { grid-template-columns: 22px 24px minmax(0,1fr); padding-inline: 8px; }
-.btn[data-act="warp"] small { grid-column: 3; }
+.travel-row .btn.listb { grid-template-columns: 22px 24px minmax(0,1fr) auto; padding-inline: 8px; }
 
 @media (max-width: 760px) {
   body.scene-game #stage { right: var(--sar); bottom: auto; }
@@ -226,8 +221,6 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
     padding-left: max(calc(8px + var(--sal)), 20px);
     padding-right: max(calc(8px + var(--sar)), 20px);
   }
-  .btn.listb:not([data-act="warp"]) { grid-template-columns: 24px minmax(0,1fr) auto; gap: 4px 6px; }
-  .btn.listb:not([data-act="warp"]) small { grid-column: 2; }
 }
 @media (max-width: 430px) {
   .toast-i { padding: 5px 8px; gap: 1px; font-size: .86rem; line-height: 1.1; }

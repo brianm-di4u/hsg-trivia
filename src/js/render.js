@@ -19,7 +19,7 @@ export const view = {
   canvas: null, ctx: null, w: 0, h: 0, dpr: 1, theme: 'light', T: THEMES.light, fontsReady: false,
   cache: null, cacheKey: '', cacheBase: '', cacheBuilds: 0, resizedAt: -1e9, settleMs: 150, settleTimer: 0, cam: { x: BW / 2, y: BH / 2, z: 1 }, camTarget: { x: BW / 2, y: BH / 2, z: 1 },
   duskOn: false, duskA: 0, duskStep: 0, mode: 'fit', backdrop: true, reduced: false, tok: {}, anims: [], particles: [], fx: { slump: 0, chill: 0 }, drag: null, manual: false, time: 0,
-  edge: 0, gl: 0, gr: 0, lost: false, recoveries: 0, onRestore: null,
+  edge: 0, gl: 0, gr: 0, lost: false, recoveries: 0, onRestore: null, travelOffer: null,
 };
 
 // Edge polylines by node pair, for path previews that follow the baked route.
@@ -461,6 +461,15 @@ function backdropCenter() {
   return { x: cl(f.x, hw, BW - hw), y: cl(f.y - ((f.at ?? 0.5) - 0.5) * view.h / s, hh, BH - hh) };
 }
 export function setCameraMode(mode) { view.dirty = true; view.mode = mode; view.manual = false; }
+export function setTravelOffer(offer, pan = false) {
+  const prev = view.travelOffer;
+  const same = (!prev && !offer) || (prev && offer && prev.kind === offer.kind && prev.from === offer.from
+    && prev.selected === offer.selected && !!prev.panned === !!offer.panned && prev.options.length === offer.options.length
+    && prev.options.every((id, i) => id === offer.options[i]));
+  if (pan && offer) view.manual = false;
+  if (!same) { view.travelOffer = offer; view.dirty = true; }
+  else if (pan && offer) view.dirty = true;
+}
 function camGoal(focus) {
   if (view.backdrop) return { ...backdropCenter(), z: 1 };
   if (view.mode === 'follow' && focus) {
@@ -639,15 +648,16 @@ export function frame(dt, st, held = false) {
   }
   const trail = st && st.trail;
   const active = trail && st.mode === 'trail' && !view.backdrop ? trail.players[trail.turn] : null;
-  view.focus = active ? tokenPos(active) : null;
+  const previewNode = view.travelOffer && view.travelOffer.panned && !view.backdrop && view.travelOffer.selected != null ? NODES[view.travelOffer.selected] : null;
+  view.focus = previewNode || (active ? tokenPos(active) : null);
   if (!view.manual) Object.assign(view.camTarget, camGoal(view.focus));
-  const k = view.reduced ? 1 : held ? 0 : Math.min(1, dt * 5);
+  const k = view.reduced ? 1 : (held && !view.travelOffer) ? 0 : Math.min(1, dt * 5);
   view.cam.x = lerp(view.cam.x, view.camTarget.x, k); view.cam.y = lerp(view.cam.y, view.camTarget.y, k); view.cam.z = lerp(view.cam.z, view.camTarget.z, k);
   if (view.backdrop && !view.reduced) { const f = backdropCenter(); view.cam.x = f.x + Math.sin(view.time * 0.05) * 16; view.cam.y = f.y + Math.cos(view.time * 0.04) * 10; }
   // With only ambient motion (steam, backdrop drift, the active token's bob) a 30 fps redraw is enough;
   // tweens, particles, camera moves and destination pulses draw every frame.
-  const t = st && st.trail; const pulsing = t && st.mode === 'trail' && !view.backdrop && ['choose', 'warp'].includes(t.phase);
-  const busy = view.anims.length || view.particles.length || !camSettled() || (pulsing && !view.reduced) || view.dirty || view.bubble || view.tip || view.nudge;
+  const t = st && st.trail; const pulsing = t && st.mode === 'trail' && !view.backdrop && (['choose', 'warp'].includes(t.phase) || !!view.travelOffer);
+  const busy = view.anims.length || view.particles.length || !camSettled() || (pulsing && !view.reduced && !held) || view.dirty || view.bubble || view.tip || view.nudge;
   view.odd = !view.odd;
   if (view.reduced && !busy) { view.idleFor = (view.idleFor || 0) + dt; if (view.idleFor < IDLE_REDRAW_S) return; }
   view.idleFor = 0;
@@ -680,9 +690,10 @@ function draw(st, dt) {
   drawSteam(ctx);
   if (trail) {
     drawTrailGate(ctx, !!el);
-    if (trail.phase === 'choose') drawDests(ctx, trail); else { view.destSig = ''; view.ringFirst = null; }
-    if (trail.phase === 'warp' && trail.pending) drawTargets(ctx, trail.pending.options);
-    if (view.nudge) { if (['choose', 'warp'].includes(trail.phase)) drawNudge(ctx); else view.nudge = null; }
+    if (trail.phase === 'choose' && !view.travelOffer) drawDests(ctx, trail); else { view.destSig = ''; view.ringFirst = null; }
+    if (view.travelOffer) drawTravelOffer(ctx, view.travelOffer, active);
+    else if (trail.phase === 'warp' && trail.pending) drawTargets(ctx, trail.pending.options);
+    if (view.nudge) { if (['choose', 'warp'].includes(trail.phase) || view.travelOffer) drawNudge(ctx); else view.nudge = null; }
     drawTokens(ctx, trail, T);
     drawTravelMarks(ctx, trail, active, s);
   }
@@ -826,6 +837,25 @@ function drawTargets(ctx, ids) {
   const selected = focus?.matches('[data-act=warp],[data-act=route]') ? Number(focus.dataset.arg) : -1;
   for (const id of ids) { const n = NODES[id]; if (n) choiceRing(ctx, n, id === selected); }
 }
+// One temporary curved link from the active traveler to the single inspected Trolley/Warp stop (no idle web).
+function drawTravelOffer(ctx, offer, active) {
+  const from = NODES[offer.from];
+  const sel = offer.selected != null ? NODES[offer.selected] : null;
+  if (from && sel && from !== sel) {
+    const mx = (from.x + sel.x) / 2;
+    const my = (from.y + sel.y) / 2 - Math.min(72, Math.max(24, Math.hypot(sel.x - from.x, sel.y - from.y) * 0.18));
+    const linkCol = offer.kind === 'warp' ? '#5B4A8B' : (active && active.color !== '#F4F1EA' ? active.color : '#1F2F5C');
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.quadraticCurveTo(mx, my, sel.x, sel.y);
+    ctx.strokeStyle = 'rgba(255,250,240,0.92)'; ctx.lineWidth = 6.2; ctx.stroke();
+    ctx.strokeStyle = linkCol; ctx.lineWidth = 3.2; ctx.setLineDash([4, 6]);
+    ctx.lineDashOffset = view.reduced ? 0 : -view.time * 20;
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (const id of offer.options) { const n = NODES[id]; if (n) choiceRing(ctx, n, id === offer.selected); }
+}
 
 // Screen-space tickets and earned ticks share one set of occupied rectangles.
 // Use the near edge of the rim first, then try the other quadrants around a pawn.
@@ -892,13 +922,16 @@ function drawTravelMarks(ctx, trail, active, s) {
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
   ctx.font = 'bold 13px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const focus = document.activeElement;
-  const index = trail.phase === 'choose' ? previewIndex(trail) : focus?.matches('[data-act=warp],[data-act=route]') ? ids.indexOf(+focus.dataset.arg) : -1;
-  ctx.globalAlpha = trail.phase === 'choose' ? view.ringAlpha : 1;
+  const index = view.travelOffer
+    ? ids.indexOf(view.travelOffer.selected)
+    : trail.phase === 'choose' ? previewIndex(trail) : focus?.matches('[data-act=warp],[data-act=route]') ? ids.indexOf(+focus.dataset.arg) : -1;
+  ctx.globalAlpha = !view.travelOffer && trail.phase === 'choose' ? view.ringAlpha : 1;
+  const offerRef = view.travelOffer ? view.travelOffer.options : trail.phase === 'warp' ? trail.pending.options : trail.dests;
   targets.forEach((n, i) => {
     const [cx, cy] = worldToScreen(n.x, n.y);
     const [x, y] = markSlot(cx, cy, spaceR(n) * s, 11, boxes);
     if (ctx.globalAlpha && Math.max(Math.abs(cx - x), Math.abs(cy - y)) + 10 > Math.max(22, spaceR(n) * s)) {
-      view.offsetTickets.push({ x, y, id: n.id, offer: trail.phase === 'warp' ? trail.pending.options : trail.dests });
+      view.offsetTickets.push({ x, y, id: n.id, offer: offerRef });
     }
     const selected = i === index;
     ctx.beginPath();
@@ -1235,7 +1268,7 @@ function drawParticles(ctx, dt = 1 / 60) {
 
 // Ground ellipses locate the inspection label. Travel uses CSS pixels below.
 const hitRadius = () => Math.max(26, 24 / (baseScale() * view.cam.z));
-const destIds = (trail) => (trail.phase === 'choose' ? trail.dests.map((d) => d.node) : trail.phase === 'warp' ? trail.pending.options : []);
+const destIds = (trail) => (view.travelOffer ? view.travelOffer.options : trail.phase === 'choose' ? trail.dests.map((d) => d.node) : trail.phase === 'warp' ? trail.pending.options : []);
 function nearestOf(ids, sx, sy, limit) {
   const [x, y] = screenToWorld(sx, sy);
   let best = null, bd = limit * limit;
@@ -1260,7 +1293,7 @@ export function hitDest(sx, sy, trail) {
   });
   // A displaced number may extend beyond the stop's own square. Offer
   // the printed name there too, never silently travel to a neighbor.
-  const offer = trail.phase === 'warp' ? trail.pending.options : trail.dests;
+  const offer = view.travelOffer ? view.travelOffer.options : trail.phase === 'warp' ? trail.pending.options : trail.dests;
   for (const mark of view.offsetTickets || []) {
     if (mark.offer === offer && Math.abs(mark.x - sx) <= 10 && Math.abs(mark.y - sy) <= 10 && !ids.includes(mark.id)) {
       ids.push(mark.id);

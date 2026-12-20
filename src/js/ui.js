@@ -14,7 +14,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null };
 
 // ---------- small render helpers ----------
 const ico = (icon, color, ink, size = 28, cls = '', landmark = false) => `<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}"${landmark ? ' data-landmark="1"' : ''} aria-hidden="true"></canvas>`;
@@ -105,6 +105,61 @@ export function markDestination(index) {
   });
 }
 
+const PIN_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>';
+function activeTravelOffer(t) {
+  if (G.state.scene !== 'game' || !t || ui.menuOpen || ui.confirm || ui.saveConflict || ui.crash) return null;
+  const p = Game.cur();
+  if (!p) return null;
+  if (ui.modal === 'trolley') {
+    const options = Game.trolleyOptions(p);
+    return options.length ? { kind: 'trolley', from: p.node, options } : null;
+  }
+  if (!ui.modal && t.phase === 'warp' && t.pending?.options?.length) {
+    return { kind: 'warp', from: p.node, options: t.pending.options };
+  }
+  return null;
+}
+function syncTravelOffer(t) {
+  const offer = activeTravelOffer(t);
+  if (!offer) {
+    ui.travelSig = '';
+    ui.travelPreview = null;
+    ui.travelPanned = false;
+    G.hooks.setTravelOffer?.(null, false);
+    return null;
+  }
+  const sig = `${offer.kind}:${offer.from}:${offer.options.join(',')}`;
+  const fresh = ui.travelSig !== sig;
+  if (fresh || !offer.options.includes(ui.travelPreview)) {
+    ui.travelSig = sig;
+    ui.travelPreview = offer.options[0] ?? null;
+    ui.travelPanned = false;
+  }
+  G.hooks.setTravelOffer?.({ kind: offer.kind, from: offer.from, options: offer.options.slice(), selected: ui.travelPreview, panned: !!ui.travelPanned }, false);
+  return { ...offer, selected: ui.travelPreview };
+}
+export function previewTravelStop(nodeId, { say = false, pan = true } = {}) {
+  const offer = activeTravelOffer(Game.T());
+  if (!offer || !offer.options.includes(nodeId)) return false;
+  ui.travelPreview = nodeId;
+  if (pan) ui.travelPanned = true;
+  G.hooks.setTravelOffer?.({ kind: offer.kind, from: offer.from, options: offer.options.slice(), selected: nodeId, panned: !!ui.travelPanned }, !!pan);
+  last.modal = '';
+  const list = document.querySelector('#modal .map-list');
+  if (list) {
+    list.querySelectorAll('.travel-row').forEach((row) => {
+      const main = row.querySelector('[data-act="trolley"], [data-act="warp"]');
+      const prev = row.querySelector('[data-act="preview-stop"]');
+      const on = Number(main?.dataset.arg) === nodeId;
+      row.classList.toggle('sel', on);
+      if (main) main.setAttribute('aria-current', String(on));
+      if (prev) prev.setAttribute('aria-pressed', String(on));
+    });
+  }
+  if (say && NODES[nodeId]) announce(`Previewing ${NODES[nodeId].name} on the map.`);
+  return true;
+}
+
 function write(el, html, key) {
   if (!el) return false;
   if (last[key] === html) return false;
@@ -178,6 +233,7 @@ export function update() {
     if (st.question?.chosen != null && !ui.confirm) focusFirst($('#scene-quiz'));
   }
   const panelChanged = sc === 'game' && write($('#panel'), panelHTML(), 'panel');
+  syncTravelOffer(st.trail);
   const m = ui.crash ? crashHTML() : ui.saveConflict ? saveConflictHTML() : ui.confirm ? confirmHTML() : sc === 'game' ? modalHTML() : '';
   const modal = $('#modal');
   isolateSheet();
@@ -198,7 +254,7 @@ export function update() {
     if (changed) {
       if (sheet.querySelector('.qcard, .map-list, .summit')) sheet.scrollTop = 0;
       if (sheet.querySelector('.qcard')) fitChoices();
-      if (!modal.contains(document.activeElement)) focusFirst(modal);
+      if (!modal.contains(document.activeElement) && !(sheet.querySelector('.map-list') && document.activeElement?.id === 'btn-zoom')) focusFirst(modal);
       if (document.activeElement.matches('.ev:enabled, .events + .order-key + .mfoot button')) revealControl(document.activeElement);
       if (st.question?.removed.length && document.activeElement.matches('.ans:enabled')) revealControl(document.activeElement);
     }
@@ -671,14 +727,18 @@ function modalHTML() {
     }
     case 'warp': {
       const toTrailhead = pd.options.every((id) => NODES[id].type !== 'landmark');
+      const selId = pd.options.includes(ui.travelPreview) ? ui.travelPreview : pd.options[0];
       const list = pd.options.map((id, i) => {
         const n = NODES[id];
         const c = n.type === 'landmark' && n.cat ? CAT[n.cat] : null;
         const badge = c ? ico(c.icon, c.color, c.ink, 22, '', true) : ico('trailhead', '', 'currentColor', 22);
-        const sub = c ? (DISTRICT[n.district] ? DISTRICT[n.district].name : '') : `${hops(id, TOWER, true)} movement points to Tower · ends turn`;
-        return btn('warp', `<span class="num">${i + 1}</span>${badge}<span>${esc(n.name)}</span><small>${esc(sub)}</small>`, { arg: String(id), cls: 'listb', auto: i === 0, dis: ai });
+        const sub = c ? `${DISTRICT[n.district] ? DISTRICT[n.district].name + ' · ' : ''}landmark question` : `${hops(id, TOWER, true)} movement points to Tower · ends turn`;
+        const on = id === selId;
+        const main = `<button class="btn listb" data-act="warp" data-arg="${id}" data-key="warp:${id}" aria-current="${on}"${ai ? ' disabled' : ''}${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${badge}<span class="dtext"><span class="dname">${esc(n.name)}</span><small class="dsub">${esc(sub)}</small></span></button>`;
+        const prev = ai ? '' : `<button type="button" class="btn ghost icon preview-btn" data-act="preview-stop" data-arg="${id}" data-key="preview:${id}" aria-label="Preview ${esc(n.name)} on map" aria-pressed="${on}" title="Show on map">${PIN_SVG}</button>`;
+        return `<div class="travel-row${on ? ' sel' : ''}">${main}${prev}</div>`;
       }).join('');
-      return `<div class="mcard map-list"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">${toTrailhead ? 'Warp to the trailhead' : 'Warp to a landmark'}</h2></div><p>${toTrailhead ? 'You hold all eight stamps. Warp to the Grand Promenade trailhead for the mountain climb — your turn ends there with no landmark question.' : 'Pick a landmark you don’t have yet. You’ll answer its question right away.'}</p><div class="list">${list}</div></div>`;
+      return `<div class="mcard map-list warp-list"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">${toTrailhead ? 'Warp to the trailhead' : 'Warp to a landmark'}</h2></div><p>${toTrailhead ? 'You hold all eight stamps. Warp to the Grand Promenade trailhead for the mountain climb — your turn ends there with no landmark question.' : 'Pick a landmark you don’t have yet. You’ll answer its question right away.'}</p><div class="list">${list}</div></div>`;
     }
     case 'postcard': {
       const ev = pd.ev; const era = ERA[ev.era];
@@ -725,8 +785,17 @@ function passportHTML() {
 }
 
 function trolleyHTML() {
-  const list = Game.trolleyOptions().map((id, i) => { const n = NODES[id]; return btn('trolley', `${ico('trolley', '', 'currentColor', 22)}<span>${esc(n.name)}</span><small>${esc(n.district ? DISTRICT[n.district].name : 'Downtown')}</small>`, { arg: String(id), cls: 'listb', hint: String(i + 1), auto: i === 0 }); }).join('');
-  return `<div class="mcard"><div class="mhead">${ico('trolley', '#1F2F5C', '#FFFFFF', 44)}<h2 id="mtitle">Ride the trolley</h2></div><p>Pay 2 tickets to ride to another stop. Your turn ends there.</p><div class="list">${list}</div><div class="mfoot">${btn('close-modal', 'Cancel', { cls: 'ghost', hint: 'Esc' })}</div></div>`;
+  const opts = Game.trolleyOptions();
+  const selId = opts.includes(ui.travelPreview) ? ui.travelPreview : opts[0];
+  const list = opts.map((id, i) => {
+    const n = NODES[id];
+    const on = id === selId;
+    const dist = n.district ? DISTRICT[n.district].name : 'Downtown';
+    const main = `<button class="btn listb" data-act="trolley" data-arg="${id}" data-key="trolley:${id}" aria-current="${on}"${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${ico('trolley', '', 'currentColor', 22)}<span class="dtext"><span class="dname">${esc(n.name)}</span><small class="dsub">${esc(dist)} · ${plural(ECON.TROLLEY_COST, 'ticket')} · ends turn</small></span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
+    const prev = `<button type="button" class="btn ghost icon preview-btn" data-act="preview-stop" data-arg="${id}" data-key="preview:${id}" aria-label="Preview ${esc(n.name)} on map" aria-pressed="${on}" title="Show on map">${PIN_SVG}</button>`;
+    return `<div class="travel-row${on ? ' sel' : ''}">${main}${prev}</div>`;
+  }).join('');
+  return `<div class="mcard map-list trolley-list"><div class="mhead">${ico('trolley', '#1F2F5C', '#FFFFFF', 44)}<h2 id="mtitle">Ride the trolley</h2></div><p>Pay 2 tickets to ride to another stop. Your turn ends there.</p><div class="list">${list}</div><div class="mfoot">${btn('close-modal', 'Cancel', { cls: 'ghost', hint: 'Esc' })}</div></div>`;
 }
 
 // Drawn straight into the dialog layer: update() may be the very thing that is failing.

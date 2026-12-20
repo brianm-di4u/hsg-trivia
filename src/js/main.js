@@ -229,6 +229,7 @@ G.hooks.syncPause = syncPause;
 // The same-origin scores adapter owns this hold, after validating the parent.
 G.hooks.hostHold = on => { hostHeld = !!on; syncPause(); };
 G.hooks.update = () => UI.update();
+G.hooks.setTravelOffer = (o, pan = false) => R.setTravelOffer(o, pan);
 G.hooks.announce = (m) => UI.announce(m);
 G.hooks.save = saveTrail;
 G.hooks.finish = () => R.finishAnims();
@@ -478,6 +479,7 @@ const ACTIONS = {
     syncPause();
     if (warp) Game.warp(id); else Game.choose(id);
   },
+  'preview-stop': (a) => { if (UI.previewTravelStop(Number(a), { say: true })) sfx('click'); },
   'trolley-open': () => { if (Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
   trolley: (a) => { ui.modal = null; syncPause(); Game.trolley(+a); },
   passport: () => { ui.modal = 'passport'; UI.update(); sfx('page'); },
@@ -536,10 +538,15 @@ function wireInput() {
     // until native activation completes (including pointerup on touch).
     const list = $modalEl().querySelector('.map-list');
     if (list) {
-      for (const row of list.querySelectorAll('[data-act=route], [data-act=warp]')) {
-        row.setAttribute('aria-current', String(row === e.target));
+      if (e.target.matches('[data-act=trolley], [data-act=warp], [data-act=preview-stop]')) {
+        const id = Number(e.target.dataset.arg);
+        UI.previewTravelStop(id, { pan: id !== ui.travelPreview || e.target.matches('[data-act=preview-stop]') });
+      } else {
+        for (const row of list.querySelectorAll('[data-act=route]')) {
+          row.setAttribute('aria-current', String(row === e.target));
+        }
+        R.view.dirty = true;
       }
-      R.view.dirty = true;
     }
     if (!e.target.matches('.dest:enabled')) return;
     const t = G.state.trail;
@@ -549,6 +556,11 @@ function wireInput() {
     ui.listAt = -1e9;
     if (Game.cur().kind === 'human') saveTrail({ decision: true });
     UI.markDestination(index);
+  });
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const b = e.target.closest('#modal .map-list [data-act="trolley"], #modal .map-list [data-act="warp"]');
+    if (b && !b.disabled) UI.previewTravelStop(Number(b.dataset.arg));
   });
   document.addEventListener('click', e => {
     if (e.target.closest('[inert]')) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -593,8 +605,8 @@ function wireInput() {
   const showTip = (id) => R.setTip(id, UI.spaceLabel(id));
   const endPress = () => { if (down && down.timer) clearTimeout(down.timer); down = null; };
   cancelBoardPress = () => { endPress(); R.setTip(null); }; // a Back caught mid-drag ends the drag (see the Back guard)
-  const available = () => G.state.scene === 'game' && !G.paused && !UI.blockingSheet() && !ui.menuOpen && !ui.modal;
-  const offer = t => t.phase === 'warp' ? t.pending.options : t.dests;
+  const available = () => G.state.scene === 'game' && !UI.blockingSheet() && !ui.menuOpen && ((!G.paused && !ui.modal) || ui.modal === 'trolley');
+  const offer = t => R.view.travelOffer ? R.view.travelOffer.options : t.phase === 'warp' ? t.pending.options : t.dests;
   const inside = (x, y) => x >= R.view.gl && x < R.view.w - R.view.gr && y >= 0 && y < R.view.h;
   window.addEventListener('resize', () => {
     cancelBoardPress();
@@ -617,9 +629,9 @@ function wireInput() {
     const t = G.state.trail;
     // A compatibility mouse press after pointerup would take the newly
     // focused choice back to the canvas on a touchscreen.
-    if (t.phase === 'choose' || t.phase === 'warp') e.preventDefault();
+    if (t.phase === 'choose' || t.phase === 'warp' || ui.modal === 'trolley') e.preventDefault();
     down = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY,
-      t, turn: t.turn, phase: t.phase, offer: offer(t), camera: R.view.mode,
+      t, turn: t.turn, phase: t.phase, modal: ui.modal, offer: offer(t), camera: R.view.mode,
       anchor: R.worldToScreen(0, 0), scale: R.view.cam.z, moved: false, long: false };
     cv.setPointerCapture(e.pointerId); unlockAudio();
     down.timer = setTimeout(() => {
@@ -631,7 +643,7 @@ function wireInput() {
   });
   cv.addEventListener('pointermove', (e) => {
     if (!down) {
-      if (e.pointerType === 'mouse' && G.state.scene === 'game' && !R.view.backdrop && !ui.saveConflict && !ui.menuOpen && !ui.modal) { const id = R.spaceAt(...here(e)); if (id === null) R.setTip(null); else showTip(id); }
+      if (e.pointerType === 'mouse' && G.state.scene === 'game' && !R.view.backdrop && !ui.saveConflict && !ui.menuOpen && (!ui.modal || ui.modal === 'trolley')) { const id = R.spaceAt(...here(e)); if (id === null) R.setTip(null); else showTip(id); }
       return;
     }
     if (down.id !== e.pointerId) return;
@@ -648,8 +660,8 @@ function wireInput() {
     if (long) { clearTimeout(tipTimer); tipTimer = setTimeout(() => R.setTip(null), TIP_HOLD_MS); return; }
     if (moved || !available() || Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > TAP_SLOP) return;
     const t = G.state.trail; if (t && Game.cur().kind === 'ai' && !ui.modal && !ui.menuOpen && !ui.confirm) return void Game.skipBeat(); // a tap on the board skips an AI beat
-    if (!t || Game.cur().kind !== 'human' || !['choose', 'warp'].includes(t.phase)) return;
-    if (press.t !== t || press.turn !== t.turn || press.phase !== t.phase || press.offer !== offer(t)
+    if (!t || Game.cur().kind !== 'human' || (!['choose', 'warp'].includes(t.phase) && ui.modal !== 'trolley')) return;
+    if (press.t !== t || press.turn !== t.turn || press.phase !== t.phase || press.modal !== ui.modal || press.offer !== offer(t)
       || press.camera !== R.view.mode || Math.abs(press.scale - R.view.cam.z) > 0.001
       || R.worldToScreen(0, 0).some((p, i) => Math.abs(p - press.anchor[i]) > 1)) return;
     const [x, y] = here(e);
@@ -665,6 +677,11 @@ function wireInput() {
     }
     const start = R.hitDest(...here({ clientX: press.sx, clientY: press.sy }), t);
     const routes = [...new Set([...start.ids, ...hit.ids])];
+    if (ui.modal === 'trolley') {
+      if (routes.length === 1 && !start.conflict && !hit.conflict) act('trolley', String(routes[0]));
+      else UI.previewTravelStop(routes[0], { say: true });
+      return;
+    }
     if (routes.length > 1 || start.conflict || hit.conflict) {
       ui.routes = routes;
       ui.modal = 'routes';
@@ -763,7 +780,11 @@ function onKey(e) {
     if (/^[1-9]$/.test(k)) act('route', t.phase === 'warp' ? t.pending.options[+k - 1] : t.dests[+k - 1]?.node);
     return done();
   }
-  if (ui.modal === 'trolley') { const n = +k; const opts = Game.trolleyOptions(); if (n >= 1 && n <= opts.length) { act('trolley', opts[n - 1]); return done(); } return; }
+  if (ui.modal === 'trolley') {
+    if (k.startsWith('Arrow')) { stepControl($modalEl(), /Left|Up/.test(k) ? -1 : 1); return done(); }
+    const n = +k; const opts = Game.trolleyOptions(); if (n >= 1 && n <= opts.length) { act('trolley', opts[n - 1]); return done(); }
+    return;
+  }
   if (ui.modal) return;
   if (lower === 'p') { act('passport'); return done(); }
   if (lower === 'z') { act('zoom'); return done(); }
@@ -817,8 +838,9 @@ function onKey(e) {
 const PAD_KEYS = { 0: 'Enter', 1: 'Escape', 2: 'r', 4: 'f', 5: 'f', 8: 'p', 9: 'Escape', 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight' };
 let padHeld = {};
 function stepControl(root, dir) {
+  const skipPreview = !!root.querySelector('.map-list .preview-btn');
   const items = [...root.querySelectorAll('button:enabled, select:enabled, input[type=range]:enabled')]
-    .filter(b => b.offsetParent !== null && !b.closest('[inert]'));
+    .filter(b => b.offsetParent !== null && !b.closest('[inert]') && (!skipPreview || !b.classList.contains('preview-btn')));
   if (!items.length) return;
   const at = items.indexOf(document.activeElement);
   UI.revealControl(items[at < 0 ? (dir > 0 ? 0 : items.length - 1) : (at + dir + items.length) % items.length]);
@@ -951,7 +973,8 @@ function frameStep(ts) {
   lastT = G.paused ? null : ts;
   fpsFrames++;
   if (G.paused) {
-    if (R.view.dirty && !ui.crash) R.frame(0, G.state, true);
+    if (ui.modal === 'trolley' && !ui.crash) R.frame(dt || 0.016, G.state, true);
+    else if (R.view.dirty && !ui.crash) R.frame(0, G.state, true);
     return;
   }
   syncSoundscape(); UI.coachTick();
@@ -1062,7 +1085,7 @@ function publicState() {
       held: G.paused, waits: Game.waits(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, cam: R.view.cam },
-      ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
+      ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
     art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok) },
   }));
