@@ -341,8 +341,8 @@ function stampPips(p, target = null) {
 // The Express ticket, shown from the roll until the stamp target is met: where it goes and what it costs, before anything is spent.
 function expressOffer(p) {
   const to = !Game.eligible(p) && Game.expressTarget(p); if (to === null || to === false) return '';
-  const free = Game.expressCost(p) === 0; // the Final Lap bell (S3-03)
-  return btn('express', `Express to ${esc(NODES[to].name)} · ${free ? `free, Final Lap · ${p.lap} left` : plural(ECON.EXPRESS_COST, 'ticket')} · answer a question`, { cls: free ? '' : 'ghost', hint: 'E', dis: p.tickets < Game.expressCost(p) });
+  const free = Game.expressCost(p) === 0; // the Final Lap bell (S3-03 / W2-P-N02)
+  return btn('express', `Express to ${esc(NODES[to].name)} · ${free ? `free, Final Lap · ${plural(p.lap, 'free ride')} left` : plural(ECON.EXPRESS_COST, 'ticket')} · landmark question`, { cls: free ? '' : 'ghost', hint: 'E', dis: p.tickets < Game.expressCost(p) });
 }
 
 // What a space is, and where: the destination list's second line, and the name label on the board (S1-07).
@@ -485,8 +485,9 @@ function panelHTML() {
         ? ' <small class="climb-dist">at Tower</small>'
         : ` <small class="climb-dist">${plural(qRem, 'pt')} to Tower<span class="sr-only"> (${plural(qRem, 'movement point')} to the Mountain Tower)</span></small>`)
       : '';
+    const lapTag = !qEl && q.lap > 0 ? ` <small class="lap-left">${plural(q.lap, 'free ride')}</small>` : '';
     return `<li class="pl${i === t.turn ? ' on' : ''}${q === leader ? ' ahead' : ''}" style="--pc:${q.color}">${tokenIco(q, 30)}
-      <span class="pname">${esc(q.name)}<span class="sr-only"> (${shapeLabel(q)})</span>${q.kind === 'ai' ? ` <small>AI · ${q.level}</small>` : ''}${q === leader ? ' <small class="lead">ahead</small>' : ''}${tiedClimbers.has(q) ? ' <small class="climb-tie">tied</small>' : ''}${climbTag}${q.id !== p.id && q.node === p.node ? ' <small class="co">same space</small>' : ''}${q.skip ? ' <small class="warn">skips next</small>' : ''}${q.kind === 'ai' && Game.personaTrait(q.persona) ? `<small class="trait">${esc(Game.personaTrait(q.persona))}</small>` : ''}</span>
+      <span class="pname">${esc(q.name)}<span class="sr-only"> (${shapeLabel(q)})</span>${q.kind === 'ai' ? ` <small>AI · ${q.level}</small>` : ''}${q === leader ? ' <small class="lead">ahead</small>' : ''}${tiedClimbers.has(q) ? ' <small class="climb-tie">tied</small>' : ''}${climbTag}${lapTag}${q.id !== p.id && q.node === p.node ? ' <small class="co">same space</small>' : ''}${q.skip ? ' <small class="warn">skips next</small>' : ''}${q.kind === 'ai' && Game.personaTrait(q.persona) ? `<small class="trait">${esc(Game.personaTrait(q.persona))}</small>` : ''}</span>
       ${stampPips(q, t.target)}<span class="pstat"><span>${stampCount(q)}/${t.target}</span><span class="tix" title="Bath tickets">${TICKET}<span class="sr-only">tickets:</span> ${q.tickets}</span></span></li>`;
   }).join('');
   const el = Game.eligible(p);

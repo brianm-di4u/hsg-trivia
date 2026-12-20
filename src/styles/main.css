@@ -350,5 +350,6 @@ textarea#share { width: 100%; font-family: var(--font-mono); border: 2px solid v
 .pname small.lead { color: var(--color-text); font-weight: 700; font-size: 0.68rem; letter-spacing: 0.04em; text-transform: uppercase; border: 1.5px solid var(--color-highlight); border-radius: 8px; padding: 0 5px; margin-left: 4px; }
 .pname small.climb-tie { color: var(--color-text); font-weight: 600; font-size: 0.68rem; letter-spacing: 0.03em; text-transform: uppercase; border: 1.5px solid var(--color-border); border-radius: 8px; padding: 0 5px; margin-left: 4px; }
 .pname small.climb-dist { color: var(--color-text); font-weight: 600; font-size: 0.74rem; margin-left: 4px; }
+.pname small.lap-left { color: var(--color-text); font-weight: 700; font-size: 0.72rem; border: 1.5px solid var(--color-success); border-radius: 8px; padding: 0 5px; margin-left: 4px; }
 .pl.ahead { box-shadow: inset 3px 0 0 var(--color-highlight); }
 .hint.nearest { margin: 8px 0 0; font-size: 0.88rem; }
