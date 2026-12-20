@@ -45,7 +45,10 @@ export function next() {
     src = BANK.find((b) => b.id === q.ids[q.idx]);
   } else {
     const eras = q.kind === 'era' ? (ERA_MODES.find((m) => m.id === q.era) || ERA_MODES[0]).eras : undefined;
-    src = pickQuestion(G.rng, G.state.asked, { eras, skill: q.skill });
+    const exclude = new Set(q.ids);
+    for (const r of q.results) if (r && r.id) exclude.add(r.id);
+    src = pickQuestion(G.rng, G.state.asked, { eras, skill: q.skill, exclude });
+    if (src) q.ids.push(src.id);
     G.hooks.seen();
   }
   if (!src) { finish(); return; }

@@ -83,17 +83,24 @@ export function updateSkill(s, diff, correct) {
 
 // Pick a question. `asked` is the session's used-id array (mutated). Filters: category, eras[],
 // Difficulty is a preference unless strict. At the Summit only the chosen hard deck can recycle.
-export function pickQuestion(rng, asked, { category, eras, difficulty, strict = false, skill = 0.35, pool, place } = {}) {
+export function pickQuestion(rng, asked, { category, eras, difficulty, strict = false, skill = 0.35, pool, place, exclude } = {}) {
   const eligible = pool || BANK.filter((q) => (!category || q.category === category) && (!eras || eras.includes(q.era)));
   const base = strict ? eligible.filter((q) => q.difficulty === difficulty) : eligible;
   if (!base.length) return null;
+  const excluded = exclude ? new Set(exclude) : null;
   const used = new Set(asked);
-  let fresh = base.filter((q) => !used.has(q.id));
+  let fresh = base.filter((q) => !used.has(q.id) && (!excluded || !excluded.has(q.id)));
   if (!fresh.length) {
-    // Pool exhausted: forget this pool's ids only.
+    // Pool exhausted: forget prior-run ids for this pool only, keeping active-run exclusions intact.
     const ids = new Set(base.map((q) => q.id));
-    for (let i = asked.length - 1; i >= 0; i--) if (ids.has(asked[i])) asked.splice(i, 1);
-    fresh = base.slice();
+    for (let i = asked.length - 1; i >= 0; i--) {
+      if (ids.has(asked[i]) && (!excluded || !excluded.has(asked[i]))) asked.splice(i, 1);
+    }
+    fresh = excluded ? base.filter((q) => !excluded.has(q.id)) : base.slice();
+    if (!fresh.length) {
+      for (let i = asked.length - 1; i >= 0; i--) if (ids.has(asked[i])) asked.splice(i, 1);
+      fresh = base.slice();
+    }
   }
   if (place) { const about = fresh.filter((q) => isAbout(q, place)); if (about.length) fresh = about; } // a landmark prefers questions about its own place
   const want = difficulty || weightedPick(diffWeights(skill), rng);
