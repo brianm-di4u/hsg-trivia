@@ -163,4 +163,76 @@ export const tests = [
       t.equal((await t.state()).quiz.idx, 1, 'one advance');
     },
   })),
+  {
+    name: 'W1-B11 category badge clears timer, card top and feedback source on Trail cards',
+    initScript: controlledFrames,
+    async run(t) {
+      const measure = () => t.page.evaluate(() => {
+        const card = document.querySelector('#modal.dock .qcard');
+        const r = s => card?.querySelector(s)?.getBoundingClientRect()?.toJSON() || null;
+        const icoEl = card?.querySelector('.qhead .ico');
+        const cs = icoEl ? getComputedStyle(icoEl) : null;
+        return {
+          hasArt: !!card?.classList.contains('has-art'),
+          card: card?.getBoundingClientRect().toJSON() || null,
+          timer: r('.timer'),
+          fb: r('.fb'),
+          src: r('.fb .src'),
+          ico: icoEl?.getBoundingClientRect().toJSON() || null,
+          icoMarginTop: cs ? parseFloat(cs.marginTop) : null,
+          icoWidth: cs ? parseFloat(cs.width) : null,
+        };
+      });
+
+      const q = await prepare(t, 390, 1, false);
+      t.equal([q.id, q.correctIndex], ['hs-0069', 1], 'timed landmark draw');
+      const open = await measure();
+      t.log('open: ' + JSON.stringify(open));
+      t.expect(open.hasArt && open.timer && open.ico, 'timed Trail card renders art, timer and badge');
+      t.expect(open.icoMarginTop === 0, 'open badge has zero top margin');
+      t.expect(open.ico.top >= open.card.top - 1, 'open badge stays inside card top');
+      t.expect(open.ico.top >= open.timer.bottom - 1, 'open badge clears sticky timer');
+      if (t.viewport === 'desktop') t.expect(open.icoWidth <= 28, 'desktop badge uses compact 26px size');
+
+      await t.page.keyboard.press('f');
+      const advised = await measure();
+      t.log('advised: ' + JSON.stringify(advised));
+      t.expect(advised.ico.top >= advised.timer.bottom - 1 && advised.ico.top >= advised.card.top - 1, 'badge clears timer after bellhop advice');
+      await t.shot('w1-b16-open-timed', { wait: false });
+
+      await t.page.keyboard.press('b');
+      await phase(t, 'feedback');
+      const award = await measure();
+      t.log('award: ' + JSON.stringify(award));
+      t.expect(award.hasArt && award.fb && award.src && award.ico, 'award feedback renders source and badge');
+      t.expect(award.icoMarginTop === 0, 'award badge has zero top margin');
+      t.expect(award.ico.top >= award.card.top - 1, 'award badge stays inside card top');
+      t.expect(award.ico.top >= award.fb.bottom - 1, 'award badge sits below feedback box');
+      t.expect(award.ico.top >= award.src.bottom - 1, 'award badge clears Source citation');
+      await t.shot('w1-b16-settled-award', { wait: false });
+
+      await press(t, 'proceed');
+      await phase(t, 'roll');
+
+      await soloGame(t, { seed: 297, target: 4, settings: { seenCoach: true, timer: 0, textScale: 1, motion: 'reduced', sound: false } });
+      await t.game('setState', { asked: [], trail: { players: [{ tickets: 5 }] } });
+      await moveTo(t, 4, 1, 5);
+      await step(t);
+      await step(t, 250);
+      await t.game('setState', { question: entry(claim) });
+      const untimed = await measure();
+      t.log('untimed: ' + JSON.stringify(untimed));
+      t.expect(untimed.hasArt && !untimed.timer && untimed.ico, 'untimed Trail card renders art and badge');
+      t.expect(untimed.icoMarginTop === 0 && untimed.ico.top >= untimed.card.top - 1, 'untimed badge stays inside card top');
+
+      await t.page.keyboard.press('d');
+      await phase(t, 'feedback');
+      const miss = await measure();
+      t.log('miss: ' + JSON.stringify(miss));
+      t.expect(miss.hasArt && miss.fb && miss.src && miss.ico, 'miss feedback renders source and badge');
+      t.expect(miss.ico.top >= miss.fb.bottom - 1 && miss.ico.top >= miss.src.bottom - 1, 'miss badge clears feedback and Source citation');
+      await t.shot('w1-b16-settled-miss', { wait: false });
+    },
+  },
 ];
+
