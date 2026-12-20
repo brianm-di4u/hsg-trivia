@@ -1862,7 +1862,7 @@ function makeAudioKit(ctx, out, opt = {}) {
     play(score, o = {}) {
       const at = o.at ?? ctx.currentTime + 0.03, fade = o.fade ?? 1.2;
       if (cur && cur.score === score) return;
-      if (cur) { memo.set(cur.score, cur); retire(cur.bus, cur.nodes, at, fade); }
+      if (cur) { memo.set(cur.score, { bar: cur.bar, mem: cur.mem, rh: cur.rh, prev: cur.prev, dir: cur.dir, sigs: cur.sigs, pitches: cur.pitches, notes: cur.notes }); retire(cur.bus, cur.nodes, at, fade); }
       cur = score ? mStart(score, at, fade) : null;
     },
     stop(fade = 1) { music.play(null, { fade }); },
@@ -1889,10 +1889,11 @@ function makeAudioKit(ctx, out, opt = {}) {
   function aStart(def, at, fade) {
     const bus = gain(0.0001, ambBus), nodes = [bus], beds = [];
     for (const b of def.beds || []) {
-      const g = gain(b.gain ?? 0.05, panTo(b.pan || 0, bus)), f = lowpass(b.freq || 600, g, b.type || 'lowpass', b.q ?? 0.7), src = noise(at);
-      src.connect(f); nodes.push(src, g, f);
-      if (b.lfo) { const l = ctx.createOscillator(); l.frequency.value = b.lfo.rate; l.connect(gain((b.gain ?? 0.05) * b.lfo.depth * 0.5, g.gain)); l.start(at); nodes.push(l); }
-      if (b.flfo) { const l = ctx.createOscillator(); l.frequency.value = b.flfo.rate; l.connect(gain(b.flfo.depth, f.frequency)); l.start(at); nodes.push(l); }
+      const pan = panTo(b.pan || 0, bus);
+      const g = gain(b.gain ?? 0.05, pan), f = lowpass(b.freq || 600, g, b.type || 'lowpass', b.q ?? 0.7), src = noise(at);
+      src.connect(f); nodes.push(src, g, f); if (pan !== bus) nodes.push(pan);
+      if (b.lfo) { const l = ctx.createOscillator(), lg = gain((b.gain ?? 0.05) * b.lfo.depth * 0.5, g.gain); l.frequency.value = b.lfo.rate; l.connect(lg); l.start(at); nodes.push(l, lg); }
+      if (b.flfo) { const l = ctx.createOscillator(), lg = gain(b.flfo.depth, f.frequency); l.frequency.value = b.flfo.rate; l.connect(lg); l.start(at); nodes.push(l, lg); }
       beds.push({ def: b, g });
     }
     bus.gain.setValueAtTime(0.0001, at); bus.gain.linearRampToValueAtTime(1, at + Math.max(fade, 0.02));
@@ -1938,22 +1939,31 @@ function makeAudioKit(ctx, out, opt = {}) {
   return {
     music, amb, scheduleUntil, INST,
     jit(cents = 25, db = 1.5) { return { f: 2 ** (rr(-cents, cents) / 1200), g: 10 ** (rr(-db, 0) / 20), o: rr(0, 1.5) }; },
-    start() { if (!held && !timer) timer = setInterval(() => { if (ctx.state === 'running') scheduleUntil(ctx.currentTime + 0.25); }, 25); },
+    start() {
+      if (held || timer) return;
+      timer = setInterval(() => {
+        if (ctx.state !== 'running') return;
+        scheduleUntil(ctx.currentTime + 0.25);
+        if (!cur && !scene && !dead.length) this.stop();
+      }, 25);
+    },
     stop() { if (timer) clearInterval(timer); timer = 0; },
     hold() {
-      if (held) return;
       held = true;
       music.stop(0); amb.stop(0); drain(true);
       this.stop();
       for (const bus of [musicBus, ambBus]) {
         bus.gain.cancelScheduledValues(ctx.currentTime);
         bus.gain.setValueAtTime(0, ctx.currentTime);
+        bus.gain.value = 0;
       }
     },
     release(tc = 0.3) {
       if (!held) return;
       held = false;
       const t = ctx.currentTime;
+      musicBus.gain.cancelScheduledValues(t);
+      ambBus.gain.cancelScheduledValues(t);
       musicBus.gain.setTargetAtTime(mLevel, t, tc);
       ambBus.gain.setTargetAtTime(aLevel, t, tc);
     },
@@ -2109,8 +2119,10 @@ function ensure() {
     kit = makeAudioKit(ac, master, { seed: (Date.now() & 0xffffff) | 1, music: MUSIC_LEVEL, ambience: AMB_LEVEL });
     syncHold();
     ac.onstatechange = () => {
-      if (hiddenNow() || ac.state === 'running') reconcileResume();
-      else if (ac.state !== 'closed' && !document.hidden) unlockAudio();
+      if (hiddenNow()) return parkHidden();
+      if (ac.state === 'running') return reconcileResume();
+      syncHold();
+      if (ac.state !== 'closed' && !paused && !hostHold && opts.on) unlockAudio();
     };
     audioStats.ctx = true;
     applyLayers();
@@ -2127,13 +2139,21 @@ function applyGains(now) {
 }
 
 let want = { music: null, ambience: null, wind: 0, tension: 0 };
+function syncLayerLevels() {
+  if (!kit) return;
+  const m = opts.on && opts.music, a = opts.on && opts.ambience;
+  kit.music.level(m ? MUSIC_LEVEL : 0);
+  kit.amb.level(a ? AMB_LEVEL : 0);
+}
 function applyLayers() {
-  if (!kit || kit.held || ac.state !== 'running') return;
+  if (!kit || kit.held || !ac || ac.state !== 'running') return;
   const m = opts.on && opts.music, a = opts.on && opts.ambience;
   kit.music.level(m ? MUSIC_LEVEL : 0); kit.amb.level(a ? AMB_LEVEL : 0);
   if (m && want.music && SCORES[want.music]) kit.music.play(SCORES[want.music], { fade: 1.8 }); else kit.music.stop(0.6);
   if (a && want.ambience && SCENES[want.ambience]) kit.amb.play(SCENES[want.ambience], { fade: 3 }); else kit.amb.stop(1);
   kit.music.intensity(want.tension); kit.amb.set('wind', want.wind);
+  if ((m && want.music && SCORES[want.music]) || (a && want.ambience && SCENES[want.ambience]) || kit.retiring > 0) kit.start();
+  else kit.stop();
 }
 function setSoundscape(next) {
   const changed = ['music', 'ambience'].some((k) => next[k] !== undefined && next[k] !== want[k]);
@@ -2152,10 +2172,11 @@ function setAudio({ on, volume, effects, music, ambience, softSteam }) {
   if (!opts.on || !opts.effects) cancelCues();
   applyGains();
   syncHold();
+  if (opts.on && !hiddenNow() && ac && ac.state !== 'running') unlockAudio();
 }
 
 let resuming = null, pending = null;
-let pageAway = false, held = typeof document !== 'undefined' && document.visibilityState === 'hidden', paused = false;
+let pageAway = false, held = typeof document !== 'undefined' && document.visibilityState === 'hidden', paused = false, hostHold = false;
 const liveCues = new Set();
 function track(source) {
   if (source.context !== ac || typeof ac.startRendering === 'function') return;
@@ -2184,6 +2205,7 @@ function parkHidden() {
   kit.hold();
   master.gain.cancelScheduledValues(ac.currentTime);
   master.gain.setValueAtTime(0, ac.currentTime);
+  master.gain.value = 0;
   if (ac.state === 'running') return ac.suspend().catch(() => {});
 }
 function unlockAudio() {
@@ -2200,9 +2222,10 @@ function unlockAudio() {
 }
 function syncHold() {
   if (!kit) return;
-  if (held || paused || !opts.on) return kit.hold();
-  if (ac.state !== 'running') return;
-  kit.release(); applyLayers(); kit.start();
+  if (held || paused || hostHold || !opts.on || !ac || ac.state !== 'running') return kit.hold();
+  syncLayerLevels();
+  kit.release();
+  applyLayers();
 }
 function visibility() {
   held = pageAway || document.visibilityState === 'hidden';
@@ -2211,13 +2234,21 @@ function visibility() {
   } else {
     applyGains();
     syncHold();
-    if (ac && ac.state !== 'running') unlockAudio();
+    if (ac && ac.state !== 'running' && opts.on) unlockAudio();
   }
 }
 function setAudioPaused(on) {
-  if (paused === on) return;
-  paused = on;
-  if (on) cancelCues();
+  const next = !!on;
+  if (paused === next) return;
+  paused = next;
+  if (next) cancelCues();
+  syncHold();
+}
+function setAudioHostHold(on) {
+  const next = !!on;
+  if (hostHold === next) return;
+  hostHold = next;
+  if (next) cancelCues();
   syncHold();
 }
 if (typeof document !== 'undefined') {
@@ -2356,7 +2387,7 @@ const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, stamp: 5 };
 
 const MIN_GAP = { hop: 40 }, DEFAULT_GAP = 80, lastAt = {};
 function sfx(name, o = {}, current) {
-  if (hiddenNow() || !opts.on || !opts.effects || !PRESETS[name]) return;
+  if (hiddenNow() || hostHold || !opts.on || !opts.effects || !PRESETS[name]) return;
   if (paused && !['click', 'page', 'steam'].includes(name)) return;
   const c = ensure(); if (!c) return;
   pending = null; // a newer valid request supersedes the delayed event, even if already running
@@ -2374,7 +2405,9 @@ const SOUND_NAMES = Object.keys(PRESETS);
 const audioList = () => ({ music: Object.keys(SCORES), ambience: Object.keys(SCENES), cues: SOUND_NAMES });
 const audioInfo = () => ({
   scheduling: !!kit?.running, retiring: kit?.retiring || 0, pending: pending?.name || null,
-  held: held || paused, music: kit && kit.music.score ? Object.keys(SCORES).find((k) => SCORES[k] === kit.music.score) : null,
+  held: held || paused || hostHold, kitHeld: !!kit?.held,
+  holds: { hidden: held, paused, host: hostHold, muted: !opts.on, interrupted: !!ac && ac.state !== 'running' },
+  music: kit && kit.music.score ? Object.keys(SCORES).find((k) => SCORES[k] === kit.music.score) : null,
   ambience: kit && kit.amb.scene ? Object.keys(SCENES).find((k) => SCENES[k] === kit.amb.scene) : null,
   gains: { master: master ? master.gain.value : null, sfx: sfxIn ? sfxIn.gain.value : null },
   levels: { on: opts.on, effects: opts.effects, music: opts.on && opts.music ? MUSIC_LEVEL : 0, ambience: opts.on && opts.ambience ? AMB_LEVEL : 0 },
@@ -2395,7 +2428,7 @@ function audioRender(name, seconds = 30, wantWav = false, volume = DEFAULT_VOLUM
   return measureAudio(build, seconds, { wav: wantWav });
 }
 
-return { audioStats, SOUND_NAMES, audioList, audioInfo, setSoundscape, setAudio, cancelCues, unlockAudio, setAudioPaused, sfx, audioRender };
+return { audioStats, SOUND_NAMES, audioList, audioInfo, setSoundscape, setAudio, cancelCues, unlockAudio, setAudioPaused, setAudioHostHold, sfx, audioRender };
 })();
 
 // ── js/voices.js
@@ -6751,7 +6784,7 @@ const Quiz = __m9;
 const R = __m11;
 const UI = __m14;
 const { ui } = __m14;
-const { sfx, cancelCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, audioList, audioRender, audioInfo } = __m6;
+const { sfx, cancelCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, setAudioHostHold, audioList, audioRender, audioInfo } = __m6;
 const { ART } = __m10;
 const { createSaveStore, validTrail, restoreDecision, repairTrailCosmetics, SEEN_MAX } = __m13;
 
@@ -7278,7 +7311,7 @@ function wireInput() {
     if (b && !b.disabled && Number(b.dataset.arg) !== ui.travelPreview) UI.previewTravelStop(Number(b.dataset.arg));
   });
   document.addEventListener('click', e => {
-    if (e.target.closest('[inert]')) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (hostHeld || hidden() || e.target.closest('[inert]')) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   document.addEventListener('click', (e) => {
     unlockAudio();
@@ -7618,13 +7651,15 @@ function visibility() {
 }
 function syncPause() {
   const detour = ['help', 'settings'].includes(G.state.scene) && ['game', 'quiz'].includes(prevScene);
-  const blocked = !!(detour || ui.menuOpen || ui.modal || ui.confirm || ui.saveConflict || ui.crash || hostHeld);
+  const localBlocked = !!(detour || ui.menuOpen || ui.modal || ui.confirm || ui.saveConflict || ui.crash);
+  const blocked = localBlocked || hostHeld;
   const on = hidden() || blocked;
   if (on && !G.paused) cancelBoardPress();
   if (on || R.view.reduced || stampPending !== G.state.question) stampPending = null;
   if (G.paused !== on) lastT = null;
   Game.setPaused(on);
-  setAudioPaused(blocked);
+  setAudioPaused(localBlocked);
+  setAudioHostHold(hostHeld);
 }
 
 let soundKey = '';
@@ -7752,7 +7787,7 @@ function publicState() {
     coach: { step: ui.coachStep, tip: ui.coachSaid, input: ui.input },
     say: G.say,
     ui: {
-      held: G.paused, waits: Game.waits(), rng: G.rng.state,
+      held: G.paused, framePending: frameId !== null, waits: Game.waits(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
       ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },

@@ -8,7 +8,7 @@ import * as Quiz from './quiz.js';
 import * as R from './render.js';
 import * as UI from './ui.js';
 import { ui } from './ui.js';
-import { sfx, cancelCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, audioList, audioRender, audioInfo } from './audio.js';
+import { sfx, cancelCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, setAudioHostHold, audioList, audioRender, audioInfo } from './audio.js';
 import { ART } from './assets.js';
 import { createSaveStore, validTrail, restoreDecision, repairTrailCosmetics, SEEN_MAX } from './save.js';
 
@@ -568,7 +568,7 @@ function wireInput() {
     if (b && !b.disabled && Number(b.dataset.arg) !== ui.travelPreview) UI.previewTravelStop(Number(b.dataset.arg));
   });
   document.addEventListener('click', e => {
-    if (e.target.closest('[inert]')) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (hostHeld || hidden() || e.target.closest('[inert]')) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   document.addEventListener('click', (e) => {
     unlockAudio();
@@ -933,13 +933,15 @@ function visibility() {
 // spent behind an earlier layer, or choose an AI response a second time.
 function syncPause() {
   const detour = ['help', 'settings'].includes(G.state.scene) && ['game', 'quiz'].includes(prevScene);
-  const blocked = !!(detour || ui.menuOpen || ui.modal || ui.confirm || ui.saveConflict || ui.crash || hostHeld);
+  const localBlocked = !!(detour || ui.menuOpen || ui.modal || ui.confirm || ui.saveConflict || ui.crash);
+  const blocked = localBlocked || hostHeld;
   const on = hidden() || blocked;
   if (on && !G.paused) cancelBoardPress();
   if (on || R.view.reduced || stampPending !== G.state.question) stampPending = null;
   if (G.paused !== on) lastT = null;
   Game.setPaused(on);
-  setAudioPaused(blocked);
+  setAudioPaused(localBlocked);
+  setAudioHostHold(hostHeld);
 }
 
 // Which music and which place the sound should be in: the title's rag in menus, the board's swing in play, the ticking piece
@@ -1087,7 +1089,7 @@ function publicState() {
     coach: { step: ui.coachStep, tip: ui.coachSaid, input: ui.input },
     say: G.say,
     ui: {
-      held: G.paused, waits: Game.waits(), rng: G.rng.state,
+      held: G.paused, framePending: frameId !== null, waits: Game.waits(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
       ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
