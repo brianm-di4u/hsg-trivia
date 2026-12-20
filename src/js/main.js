@@ -378,7 +378,7 @@ const ACTIONS = {
   },
   restart: () => {
     const t = G.state.trail; if (!t) return;
-    const opts = { players: t.players.map((p) => ({ name: p.name, kind: p.kind, level: p.level })), target: t.target, qdiff: t.qdiff };
+    const opts = { players: t.players.map((p) => ({ name: p.name, kind: p.kind, level: p.level, persona: p.persona })), target: t.target, qdiff: t.qdiff };
     requestTrail(opts, 'restart');
   },
   'quiz-quit': leaveQuiz,

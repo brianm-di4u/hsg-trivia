@@ -24,13 +24,21 @@ const AI_EXTRA = ['Ticket Taker', 'Trail Boss', 'Lady Tufa'];
 const AI_POOL = [AI_NAMES.easy, AI_NAMES.medium, AI_NAMES.hard, ...AI_EXTRA]; // six names for up to six AI seats
 
 // Default name for every seat, never repeating: humans are "Traveler N"; each AI seat takes its level's
-// name if still free, else the next unused name in AI_POOL. Names a player typed are reserved first.
+// name if still free, else the next unused name in AI_POOL. Other seats' typed names are reserved first.
 export function defaultNames(seats) {
-  const used = new Set(seats.map((s) => (s.name || '').trim()).filter(Boolean));
+  const assigned = new Set();
+  const wantedByLater = (idx) => new Set(
+    seats.slice(idx + 1).filter((s) => s.kind === 'ai').map((s) => (s.persona && AI_PERSONAS[s.persona] ? s.persona : AI_NAMES[s.level || 'medium']))
+  );
   return seats.map((s, i) => {
-    if (s.kind !== 'ai') { const n = `Traveler ${i + 1}`; used.add(n); return n; }
-    const n = [AI_NAMES[s.level || 'medium'], ...AI_POOL].find((x) => !used.has(x)) || `Traveler ${i + 1}`;
-    used.add(n); return n;
+    if (s.kind !== 'ai') { const n = `Traveler ${i + 1}`; assigned.add(n); return n; }
+    const others = new Set(seats.filter((_, j) => j !== i).map((x) => (x.name || '').trim()).filter(Boolean));
+    const blocked = (x) => assigned.has(x) || others.has(x);
+    const pref = s.persona && AI_PERSONAS[s.persona] ? s.persona : AI_NAMES[s.level || 'medium'];
+    const later = wantedByLater(i);
+    const pool = [pref, ...AI_POOL.filter((x) => !later.has(x)), ...AI_POOL];
+    const n = pool.find((x) => !blocked(x)) || `Traveler ${i + 1}`;
+    assigned.add(n); return n;
   });
 }
 // Chance a computer traveler answers right, by level and question difficulty. S3-09 pulled the tiers together so each level beats the one below it about 65 to 35
@@ -105,13 +113,16 @@ export const cur = () => T().players[T().turn];
 // extra: a second log line (a character's quip), read out together with msg so the live region does not drop either.
 const log = (msg, extra) => { const t = T(); t.log.unshift(msg); if (extra) t.log.unshift(extra); if (t.log.length > 30) t.log.length = 30; G.hooks.announce(extra ? msg + ' ' + extra : msg); };
 
-// ---------- opponent voices (S4-01) ----------
+// ---------- opponent voices (S4-01 / W1-S5-02) ----------
 const VOICE_GAP = 2; // a hard-question or miss quip is spoken at most once every this many rounds per character, so they do not talk over every turn
+// Resolve an AI seat's voice source from its stable persona (falling back to p.name only for legacy persona-less saves).
+export const voiceKey = (p) => (p && p.kind === 'ai' ? (p.persona && AI_LINES[p.persona] ? p.persona : AI_LINES[p.name] ? p.name : null) : null);
 // A named opponent speaks: returns the log line (or null) and puts a speech bubble over the pawn. Never uses the dice, so a seeded game is unchanged.
 function speak(p, event) {
-  const set = p.kind === 'ai' && AI_LINES[p.name]; const lines = set && set[event]; if (!lines) return null;
+  const vk = voiceKey(p);
+  const set = vk && AI_LINES[vk]; const lines = set && set[event]; if (!lines) return null;
   if ((event === 'hard' || event === 'miss') && p.spoke !== undefined && T().round - p.spoke < VOICE_GAP) return null;
-  const k = p.name + ':' + event; const n = G.voiceN[k] | 0; G.voiceN[k] = n + 1;
+  const k = p.id + ':' + event; const n = G.voiceN[k] | 0; G.voiceN[k] = n + 1;
   const text = lines[n % lines.length]; p.spoke = T().round;
   G.say = { pid: p.id, text, event }; G.hooks.say(p, text);
   return `${p.name}: “${text}”`;
@@ -120,8 +131,9 @@ function speak(p, event) {
 function closing(t) {
   const out = [];
   for (const p of t.players) {
-    const set = p.kind === 'ai' && AI_LINES[p.name]; if (!set) continue;
-    const event = p.id === t.winner ? 'win' : 'lose'; const k = p.name + ':' + event; const n = G.voiceN[k] | 0; G.voiceN[k] = n + 1;
+    const vk = voiceKey(p);
+    const set = vk && AI_LINES[vk]; if (!set) continue;
+    const event = p.id === t.winner ? 'win' : 'lose'; const k = p.id + ':' + event; const n = G.voiceN[k] | 0; G.voiceN[k] = n + 1;
     out.push({ id: p.id, name: p.name, event, text: set[event][n % set[event].length] });
   }
   return out;
@@ -183,7 +195,8 @@ export function newTrail({ players, target = 6, qdiff = 'adaptive' }) {
     target, qdiff: QDIFF[qdiff] ? qdiff : 'adaptive', round: 1, turn: 0, phase: 'roll', roll: null, rerolled: false, dests: [], sel: 0,
     players: seats.map((s, i) => {
       const name = (s.name || '').trim() || defaults[i];
-      return { id: i, name, persona: s.kind === 'ai' ? defaults[i] : undefined, kind: s.kind === 'ai' ? 'ai' : 'human', level: s.level || 'medium', shape: TOKEN_SHAPES[i], color: TOKEN_COLORS[i],
+      const persona = s.kind === 'ai' ? (s.persona && AI_PERSONAS[s.persona] ? s.persona : defaults[i]) : undefined;
+      return { id: i, name, persona, kind: s.kind === 'ai' ? 'ai' : 'human', level: s.level || 'medium', shape: TOKEN_SHAPES[i], color: TOKEN_COLORS[i],
         node: START, stamps: [], tickets: ECON.START_TICKETS, rerolls: 0, skill: 0.35, skip: false, correct: 0, answered: 0, catStats: {}, streak: 0 };
     }),
     pending: null, log: [], winner: null, lastTurnAt: Date.now(),

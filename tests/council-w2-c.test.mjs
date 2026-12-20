@@ -589,12 +589,21 @@ tests.push(
     },
   },
   {
-    name: 'S4-01 humans and AI seats with a name the player typed stay quiet',
+    name: 'S4-01 aliased AI keeps its persona voice under its typed name while persona-less legacy custom seats stay quiet',
     viewports: ['desktop'],
     async run(t) {
       await cast(t, [{ kind: 'ai', level: 'medium', name: 'Zed' }, H1]);
       await aiAnswer(t, 'wrong');
-      t.expect(!/: “/.test((await logTop(t, 1))[0]), 'a custom-named AI has no lines: ' + (await logTop(t, 1))[0]);
+      const lines = await t.game('voices');
+      const top = (await logTop(t, 1))[0];
+      t.expect(lines['Miss Promenade'].miss.some((l) => top === `Zed: “${l}”`), 'aliased medium AI speaks Miss Promenade lines under Zed: ' + top);
+      t.expect((await t.state()).ui.bubble !== null, 'and shows bubble');
+      await t.game('act', 'continue');
+      // A legacy saved AI seat with no persona and a non-character name still stays quiet.
+      await cast(t, [{ kind: 'ai', level: 'medium', name: 'Zed' }, H1]);
+      await t.game('setState', { trail: { players: [{ persona: undefined }, {}] } });
+      await aiAnswer(t, 'wrong');
+      t.expect(!/: “/.test((await logTop(t, 1))[0]), 'a persona-less custom-named AI has no lines: ' + (await logTop(t, 1))[0]);
       t.equal((await t.state()).ui.bubble, null, 'and no bubble');
       await t.game('act', 'continue');
     },
