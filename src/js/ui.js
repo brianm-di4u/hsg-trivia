@@ -465,6 +465,9 @@ export const spaceLabel = (id) => {
     const cn = climbNote(p, t, id);
     return cn ? `${base} · ${cn}` : base;
   }
+  if (n.type === 'landmark') {
+    return `${base} · ${p.stamps.includes(n.cat) ? 'Stamp already held' : 'New stamp available'}`;
+  }
   return base;
 };
 
@@ -473,6 +476,34 @@ function nearestLine(p) {
   if (p.kind === 'ai' || Game.eligible(p)) return '';
   const n = Game.nearestStamp(p); if (!n) return '';
   return `<p class="hint nearest">Nearest missing stamp: <strong>${esc(NODES[n.id].name)}</strong>, ${plural(n.spaces, 'space')} away.</p>`;
+}
+// W2-S5-03: During choose, separate exact current-roll stamp opportunities from future nearest-missing-stamp planning without recommending a move.
+function chooseStampPlanHTML(t, p) {
+  if (p.kind === 'ai' || Game.eligible(p)) return '';
+  const opp = Game.rollOpportunities(t.dests, p);
+  const joinNames = (ids) => ids.map((id) => `<strong>${esc(NODES[id].name)}</strong>`).join(', ');
+  let onRoll = '';
+  if (opp.available.length && opp.held.length) {
+    onRoll = `On this roll (${t.roll}): new stamp available at ${joinNames(opp.available)}; stamp already held at ${joinNames(opp.held)}.`;
+  } else if (opp.available.length) {
+    onRoll = `On this roll (${t.roll}): new stamp available at ${joinNames(opp.available)}.`;
+  } else if (opp.held.length) {
+    onRoll = `On this roll (${t.roll}): no new stamp — ${joinNames(opp.held)} stamp already held.`;
+  } else {
+    const indirect = [];
+    if (opp.hasVent) indirect.push('spring ride');
+    if (opp.hasWarp) indirect.push('Time Warp');
+    if (opp.hasTrolley) indirect.push('trolley stop');
+    const note = indirect.length ? ` (${indirect.join(' / ')} is indirect, not a direct stamp)` : '';
+    onRoll = `On this roll (${t.roll}): no stamp landmark reachable${note}.`;
+  }
+  const future = opp.nearest
+    ? `<div class="future-plan${opp.nearestReachable ? ' reachable' : ''}">`
+      + `<p class="hint plan-kicker">${opp.nearestReachable ? `Future planning (also reachable on this ${t.roll}):` : `Future planning (not reachable on a ${t.roll}):`}</p>`
+      + `<p class="hint nearest">Nearest missing stamp: <strong>${esc(NODES[opp.nearest.id].name)}</strong>, ${plural(opp.nearest.spaces, 'space')} away.</p>`
+      + '</div>'
+    : '';
+  return `<div class="stamp-plan" aria-label="Stamp opportunities"><p class="hint roll-stamps">${onRoll}</p>${future}</div>`;
 }
 // Pre-target: ahead on stamps, then tickets. Once any traveler qualifies for the climb, compare qualified climbers
 // by minimum remaining weighted movement to the Mountain Tower (clearing the unique lead on equal distance).
@@ -510,13 +541,17 @@ function panelHTML() {
         const kind = kindOf(n); const dn = spaceDistrict(n);
         const spIcon = n.type === 'vent' && isColdSpring(n.id) ? 'ripple' : n.type === 'tower' ? 'tower' : n.type === 'trail' ? 'trailhead' : ({ start: 'star' }[n.type] || n.type);
         const cn = climbNote(p, t, d.node);
+        const stampHeld = n.type === 'landmark' && p.stamps.includes(n.cat);
+        const stampTag = n.type === 'landmark'
+          ? `<strong class="dsub stamp-state ${stampHeld ? 'held' : 'avail'}" data-stamp="${stampHeld ? 'held' : 'available'}">${stampHeld ? `✔ Stamp held · +${ECON.LANDMARK_PAY} tickets` : `Stamp available · +${ECON.LANDMARK_PAY} tickets`}</strong>`
+          : '';
         return `<li><button class="dest${i === t.sel ? ' sel' : ''}${n.type === 'landmark' ? ' lm' : ''}" data-act="choose" data-arg="${d.node}" data-key="dest${d.node}"${ai ? ' disabled' : ''} aria-current="${i === t.sel}">
           <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24, '', n.type === 'landmark') : ico(spIcon, '', 'currentColor', 24)}
-          <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${n.type === 'landmark' ? `<strong class="dsub">${p.stamps.includes(n.cat) ? '✔ Stamp held · 2 tickets' : 'Stamp available · +2 tickets'}</strong>` : ''}${cn ? `<strong class="dsub climb-note">${esc(cn)}</strong>` : ''}</span></button></li>`;
+          <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${stampTag}${cn ? `<strong class="dsub climb-note">${esc(cn)}</strong>` : ''}</span></button></li>`;
       }).join('');
       action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} rolled <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
         <ol class="dests" aria-label="Destinations">${list}</ol>
-        ${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${nearestLine(p)}`;
+        ${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${chooseStampPlanHTML(t, p)}`;
       break;
     }
     case 'moving': action = `<p class="status" tabindex="-1" data-key="moving" data-autofocus>${who} is on the move…</p>`; break;

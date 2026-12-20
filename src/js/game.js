@@ -585,6 +585,29 @@ export function expressTarget(p = cur()) {
 }
 // How far the nearest landmark this traveler has no stamp for is, in spaces (the same reckoning the Express ticket and the computer travelers use): { id, spaces }, or null.
 export function nearestStamp(p = cur()) { const id = expressTarget(p); return id === null ? null : { id, spaces: hops(p.node, id) }; }
+// W2-S5-03: Separate this roll's exact legal stamp opportunities from future nearest-stamp planning.
+export function rollOpportunities(dests, p = cur()) {
+  const list = Array.isArray(dests) ? dests : [];
+  const available = [];
+  const held = [];
+  let hasVent = false;
+  let hasWarp = false;
+  let hasTrolley = false;
+  for (const d of list) {
+    const id = typeof d === 'number' ? d : d.node;
+    const n = NODES[id];
+    if (!n) continue;
+    if (n.type === 'landmark') {
+      if (p && Array.isArray(p.stamps) && p.stamps.includes(n.cat)) held.push(id);
+      else available.push(id);
+    } else if (n.type === 'vent') hasVent = true;
+    else if (n.type === 'warp') hasWarp = true;
+    else if (n.type === 'trolley' || n.type === 'start') hasTrolley = true;
+  }
+  const nearest = p && !eligible(p) ? nearestStamp(p) : null;
+  const nearestReachable = !!nearest && list.some((d) => (typeof d === 'number' ? d : d.node) === nearest.id);
+  return { available, held, hasVent, hasWarp, hasTrolley, nearest, nearestReachable };
+}
 export const expressCost = (p = cur()) => (p.lap > 0 ? 0 : ECON.EXPRESS_COST); // a traveler holding the Final Lap ride pays nothing
 export function canExpress(p = cur()) { return T().phase === 'roll' && !eligible(p) && p.tickets >= expressCost(p) && expressTarget(p) !== null; }
 // S3-03 / W1-S5-07: the first traveler to hold every stamp rings the Final Lap bell: when trailing rivals exist, each may ride free Expresses; in solo (or when no trailing rivals exist), announce the open mountain climb without offering rival rides.
