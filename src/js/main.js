@@ -1162,6 +1162,8 @@ window.__game = {
         steamSources: R.STEAM_SRC(), thermalVents: THERMAL_VENTS.slice(), coldSpringPair: COLD_SPRING_PAIR.slice(), hasTrack: !!R.view.hasTrack, trailGate: R.view.trailGate ? { ...R.view.trailGate } : null };
       case 'tokenLayout': return t ? R.tokenLayout(t).map((it) => ({ id: it.p.id, seat: it.seat, shape: it.p.shape, act: it.act, x: it.x, y: it.y, scale: it.scale, lift: it.lift, lean: it.lean, sq: it.sq, groupSize: it.groupSize })) : [];
       case 'streetcar': return R.streetcarPose(args[0] ?? (R.view.reduced ? 30 : R.view.time));
+      case 'ambient': return R.ambientInfo();
+      case 'ambientTime': R.view.time = Number(args[0]) || 0; R.view.dirty = true; R.frame(0, G.state); return R.view.time;
       case 'mapHit': {
         const r = document.querySelector('#board').getBoundingClientRect();
         return R.hitDest(args[0] - r.left, args[1] - r.top, t);

@@ -664,6 +664,7 @@ export function frame(dt, st, held = false) {
   if (busy || view.odd || view.reduced) { view.dirty = false; view.draws = (view.draws | 0) + 1; draw(st, dt + (busy ? 0 : view.lastSkip || 0)); view.lastSkip = 0; } else view.lastSkip = dt;
 }
 
+export const PRINT_INSET = 12;
 function draw(st, dt) {
   const { ctx, dpr } = view; const T = view.T;
   ensureCache();
@@ -684,7 +685,8 @@ function draw(st, dt) {
   const el = active && stampCount(active) >= trail.target;
   const tt = towerTopY();
   if (el && tt) towerGlow(ctx, tt, view.reduced ? 0.8 : 0.6 + 0.4 * Math.sin(view.time * 4));
-  ctx.save(); ctx.beginPath(); ctx.rect(7, 7, BW - 14, BH - 14); ctx.clip();
+  // Clip all ambient scenery (sky, clouds, birds, lakes, figures) strictly inside the inner printed border (x/y = 10).
+  ctx.save(); ctx.beginPath(); ctx.rect(PRINT_INSET, PRINT_INSET, BW - PRINT_INSET * 2, BH - PRINT_INSET * 2); ctx.clip();
   drawAmbient(ctx, dt);
   ctx.restore();
   drawSteam(ctx);
@@ -1122,21 +1124,29 @@ function streetcar(ctx, t, grade = 0) {
   ctx.restore();
 }
 let SKY = null;
-function cloudSprite(seed) {
+export function cloudSprite(seed) {
   const r = makeRng(seed), W = 200, H = 80, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   const puffs = []; const n = 5 + Math.floor(r.next() * 3);
-  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; puffs.push([20 + t * 160, 52 - Math.sin(t * Math.PI) * (16 + r.next() * 12), 14 + Math.sin(t * Math.PI) * (12 + r.next() * 8)]); }
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const rr = 13 + Math.sin(t * Math.PI) * (10 + r.next() * 6);
+    const y0 = 54 - Math.sin(t * Math.PI) * (12 + r.next() * 9);
+    const y = Math.max(rr + 5, Math.min(H - rr - 6, y0));
+    puffs.push([22 + t * 156, y, rr]);
+  }
   // Lit from the lower-right sun: shaded upper-left crest, bright sunlit lower-right face.
+  // Soft continuous rounded base without any rectangular bottom cut or heavy gray outline.
   const light = g.createLinearGradient(24, 14, 176, 68);
   light.addColorStop(0, 'rgba(170,188,208,0.52)'); light.addColorStop(0.42, '#eaebe5'); light.addColorStop(1, '#fffdf6');
   g.fillStyle = light; g.beginPath();
+  g.ellipse(100, 56, 76, 12, 0, 0, Math.PI * 2);
   for (const [x, y, rr] of puffs) { g.moveTo(x + rr, y); g.arc(x, y, rr, 0, Math.PI * 2); }
   g.fill();
   return c;
 }
 function sky() {
   if (SKY) return SKY;
-  const r = makeRng(41), top = 10, bot = Math.max(30, (AMB && AMB.horizon || 140) - 40);
+  const r = makeRng(41), top = PRINT_INSET + 3, bot = Math.max(30, (AMB && AMB.horizon || 140) - 40);
   SKY = { clouds: Array.from({ length: 5 }, (_, i) => ({ img: cloudSprite(11 + i * 7), x: r.next() * (BW + 200) - 100, y: top + r.next() * (bot - top), w: 50 + r.next() * 40, v: 2 + r.next() * 2.5 })),
     glints: [] };
   for (const L of (AMB && AMB.lakes) || []) {
@@ -1148,6 +1158,16 @@ function sky() {
     }
   }
   return SKY;
+}
+export function ambientInfo() {
+  const S = sky();
+  return {
+    printInset: PRINT_INSET,
+    lakes: (AMB && AMB.lakes) || [],
+    boats: (AMB && AMB.boats) || [],
+    glints: S.glints.slice(),
+    clouds: S.clouds.map(({ x, y, w, v }) => ({ x, y, w, v })),
+  };
 }
 function alongLoop(pts, s) {   // point and heading at arc length s along a closed or open polyline
   let L = 0; const seg = []; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); L += d; }
