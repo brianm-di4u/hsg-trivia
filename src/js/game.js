@@ -517,7 +517,7 @@ function finishOrder(picks) {
   log(ok ? `${p.name} put history in order — time warp!` : `${p.name} scrambled the timeline.`);
   G.hooks.update(); aiMaybe();
 }
-function warpOptions(p) {
+export function warpOptions(p = cur()) {
   const opts = DISTRICTS.filter((d) => !p.stamps.includes(d.cat)).map((d) => LANDMARK[d.cat]);
   return opts.length ? opts : [TRAILHEAD];
 }
@@ -556,11 +556,13 @@ export function expressTarget(p = cur()) {
 export function nearestStamp(p = cur()) { const id = expressTarget(p); return id === null ? null : { id, spaces: hops(p.node, id) }; }
 export const expressCost = (p = cur()) => (p.lap > 0 ? 0 : ECON.EXPRESS_COST); // a traveler holding the Final Lap ride pays nothing
 export function canExpress(p = cur()) { return T().phase === 'roll' && !eligible(p) && p.tickets >= expressCost(p) && expressTarget(p) !== null; }
-// S3-03: the first traveler to hold every stamp rings the Final Lap bell (the answer's own line says so): each of the others may ride a free Express (ECON.FINAL_LAP_EXPRESS of them) to the nearest landmark they have no stamp for.
+// S3-03 / W1-S5-07: the first traveler to hold every stamp rings the Final Lap bell: when trailing rivals exist, each may ride free Expresses; in solo (or when no trailing rivals exist), announce the open mountain climb without offering rival rides.
 function finalLap(p) {
   const t = T(); if (!(ECON.FINAL_LAP_EXPRESS > 0) || t.lapBell || !eligible(p)) return '';
   t.lapBell = true; sfx('bell');
-  const others = t.players.filter((o) => o !== p && !eligible(o)); others.forEach((o) => { o.lap = ECON.FINAL_LAP_EXPRESS; });
+  const others = t.players.filter((o) => o !== p && !eligible(o));
+  if (!others.length) return 'The Final Lap bell rings: the Mountain Trail is open — climb from Grand Promenade to the Tower!';
+  others.forEach((o) => { o.lap = ECON.FINAL_LAP_EXPRESS; });
   return `The Final Lap bell rings: everyone else may ride ${ECON.FINAL_LAP_EXPRESS === 1 ? 'one free Express' : ECON.FINAL_LAP_EXPRESS + ' free Expresses'}.`;
 }
 export function express() {
