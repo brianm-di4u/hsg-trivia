@@ -317,8 +317,8 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
 .qcard .fb .outcome { margin: 0; font-size: .94rem; }
 .qcard .src .badge { display: inline-block; }
 .qcard .fb .src { margin-top: 8px; }
-.slammed .fb { column-gap: 4px; }
-.qcard .slam { width: clamp(60px, 19vw, 96px); height: auto; aspect-ratio: 1; }
+.slammed .fb { column-gap: 8px; }
+.qcard .slam { width: clamp(64px, 19vw, 96px); height: auto; aspect-ratio: 1; align-self: center; }
 .qcard .quiz-top { margin-top: 4px; gap: 4px 10px; padding: 5px 8px; line-height: 1.2; }
 .qcard .qt-title { flex: 1 1 auto; }
 

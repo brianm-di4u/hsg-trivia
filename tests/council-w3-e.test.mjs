@@ -254,6 +254,8 @@ export const tests = [
       await landOn(t, s0.board.types.indexOf('landmark'));
       await phase(t, 'question');
       await t.game('act', 'answer', 'correct');
+      // W2-S1-04 / wf-5/CONTRACT.md:94: stamp pulse aligns with visual thump contact (~302.5 ms) instead of t=0.
+      await t.page.waitForFunction(() => window.__vib.length >= 2, null, { timeout: 1500 }).catch(() => {});
       v = await vib(t);
       t.equal(JSON.stringify(v), JSON.stringify([20, 20]), 'a stamp is one short pulse');
       await t.game('act', 'continue'); await phase(t, ['roll', 'landed']);

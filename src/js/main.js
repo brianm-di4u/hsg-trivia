@@ -1,6 +1,6 @@
 // Boot, main loop, save/load, input wiring and the window.__game test hooks.
 import { makeRng, deepMerge, todayISO } from './util.js';
-import { BANK, getQ } from './data.js';
+import { BANK, CAT, getQ } from './data.js';
 import { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, SPUR_ENTRY, BOARD_W, BOARD_H, GEO_META, stampCount } from './board.js';
 import * as Game from './game.js';
 import { G } from './game.js';
@@ -148,9 +148,10 @@ function applySettings() {
   // setTheme throws the board cache away, so only call it when the resolved theme really changes (not on volume or mute).
   if (appliedTheme !== (dark ? 'dark' : 'light')) { appliedTheme = dark ? 'dark' : 'light'; R.setTheme(appliedTheme); R.requestArt(); }
   const reduced = s.motion === 'reduced' || (s.motion === 'auto' && mq('(prefers-reduced-motion: reduce)'));
-  if (reduced && !R.view.reduced && pulsing) {
-    try { navigator.vibrate(0); } catch (e) { /* a device may refuse cancellation */ }
+  if (reduced && !R.view.reduced && (pulsing || stampPending)) {
+    if (typeof navigator.vibrate === 'function') try { navigator.vibrate(0); } catch (e) { /* a device may refuse cancellation */ }
     pulsing = false;
+    stampPending = null;
   }
   R.setReduced(reduced);
   document.body.classList.toggle('motion-full', s.motion === 'full');
@@ -269,16 +270,20 @@ document.addEventListener('animationstart', e => {
   if (e.animationName !== 'thump' || !e.target.matches('.qcard.slammed') || !stampPending) return;
   const receipt = stampPending;
   stampPending = null;
-  if (G.state.question === receipt && !G.paused) sfx('stamp', {}, () => G.state.question === receipt);
+  if (G.state.question === receipt && !G.paused) {
+    haptic('stamp');
+    sfx('stamp', {}, () => G.state.question === receipt);
+  }
 });
 G.hooks.effect = (kind, p, purpose) => {
-  if (HAPTICS[kind]) haptic(kind);
+  if (HAPTICS[kind] && kind !== 'stamp') haptic(kind);
   if (kind === 'miss') return R.slump(p, purpose === 'summit' || purpose === 'jury');
   const tp = R.tokenPos(p);
   if (kind === 'stamp') {
     if (R.view.reduced) sfx('stamp');
     else stampPending = G.state.question;
-    R.burst(tp.x, tp.y - 10, ['#D9A23A', '#FFFFFF', '#A9432C'], 30);
+    const ink = CAT[G.state.question?.category]?.color || '#D9A23A';
+    R.burst(tp.x, tp.y - 10, [ink, '#D9A23A', '#FFFFFF'], 30);
   }
   if (kind === 'steam') R.burst(tp.x, tp.y - 10, ['rgba(255,255,255,0.9)', 'rgba(200,230,230,0.8)'], 20);
   if (kind === 'ripple') R.rippleBurst(tp.x, tp.y);
