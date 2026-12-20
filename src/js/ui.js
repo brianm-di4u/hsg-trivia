@@ -15,7 +15,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', setupBack: 'title' };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', setupBack: 'title', dailyOffer: null, recordDate: null };
 
 // ---------- small render helpers ----------
 // Painted art (assets/), tracked through Assets.observe() for single-settlement decode/failure fallback.
@@ -34,8 +34,8 @@ const tokenIco = (p, size = 22) => {
     ? `<img class="tok pawn" data-art="${key}" data-shape="${shape}" data-tcolor="${color}" data-art-size="${size}" src="${src}" alt="" width="${Math.round(size * 0.87)}" height="${size}" aria-hidden="true">`
     : `<canvas class="tok" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-shape="${shape}" data-tcolor="${color}" aria-hidden="true"></canvas>`);
 };
-const btn = (act, label, { arg = '', cls = '', key = '', hint = '', dis = false, auto = false } = {}) =>
-  `<button class="btn ${cls}" data-act="${act}" data-arg="${esc(arg)}" data-key="${esc(key || act + ':' + arg)}"${dis ? ' disabled' : ''}${auto ? ' data-autofocus' : ''}>${label}${hint ? `<span class="kbd" aria-hidden="true">${hint}</span>` : ''}</button>`;
+const btn = (act, label, { arg = '', cls = '', key = '', hint = '', dis = false, auto = false, attrs = '' } = {}) =>
+  `<button class="btn ${cls}" data-act="${act}" data-arg="${esc(arg)}" data-key="${esc(key || act + ':' + arg)}"${dis ? ' disabled' : ''}${auto ? ' data-autofocus' : ''}${attrs ? ' ' + attrs : ''}>${label}${hint ? `<span class="kbd" aria-hidden="true">${hint}</span>` : ''}</button>`;
 // A radio group is one Tab stop (the chosen option; the first when none matches) and the arrow keys move inside it (see main.js).
 const stop = (on, i, any) => (on || (!any && i === 0) ? 0 : -1);
 const TICKET = '<svg class="ticket" viewBox="0 0 24 16" aria-hidden="true"><path d="M2 2h20v4a2 2 0 0 0 0 4v4H2v-4a2 2 0 0 0 0-4z" fill="currentColor"/><path d="M15 3v10" stroke="var(--color-surface)" stroke-width="1.4" stroke-dasharray="1.6 1.4"/></svg>';
@@ -408,8 +408,10 @@ const shareScore = (run) => (scores.eligible(run) ? btn('share-score', 'Share Sc
 // ---------- title ----------
 function titleHTML() {
   const sv = G.save.data; const has = G.save.data.trail && !G.save.trailDiscarded && G.save.data.trail.phase !== 'over' && G.save.data.trail.winner == null;
-  ui.dailyOffer = G.today();
-  const daily = sv.daily?.results?.[ui.dailyOffer], taken = G.save.dailyUsed(ui.dailyOffer);
+  const offerDate = G.today();
+  const daily = sv.daily?.results?.[offerDate], taken = G.save.dailyUsed(offerDate);
+  const practice = !!(daily || taken);
+  ui.dailyOffer = { date: offerDate, practice };
   const hero = readyArtSrc('land-row');
   return `<div class="page-card title-card"${waitArtAttr('land-row', 'title-art')}>
     ${hero ? `<div class="title-art"><img data-art="land-row" src="${hero}" alt="" aria-hidden="true"></div>` : ''}
@@ -421,10 +423,10 @@ function titleHTML() {
       ${btn('goto', 'Trail Game <small>board game · 1–6 players</small>', { arg: 'setup', cls: has ? '' : 'primary', auto: !has })}
       ${btn('quick', `Quick 10 <small>ten questions, solo${sv.best.quick ? ' · best ' + pts(sv.best.quick) : ''}</small>`)}
       ${btn('goto', 'Era Express <small>pick a period of history</small>', { arg: 'era' })}
-      ${btn('daily', `Daily Challenge <small>${daily ? `done today · ${daily.score} pts · replay is practice` : taken ? 'started today · replay is practice' : '7 questions for today · Only your first try counts, even if you quit.'}</small>`)}
+      ${btn('daily', `Daily Challenge <small>${daily ? `done today · ${daily.score} pts · replay is practice` : taken ? 'started today · replay is practice' : '7 questions for today · Only your first try counts, even if you quit.'}</small>`, { attrs: `data-daily-date="${esc(offerDate)}" data-daily-practice="${practice ? '1' : '0'}"` })}
     </div>
     <div class="menu small">${btn('goto', 'How to play', { arg: 'help' })}${btn('goto', 'Settings', { arg: 'settings' })}${btn('goto', 'Trail Record', { arg: 'record' })}</div>
-    <p class="foot">${BANK.length} sourced questions · Trail wins: ${sv.stats.wins} · Best Quick 10: ${sv.best.quick || '—'} · Daily streak: ${liveStreak(sv.daily, G.today())}</p>
+    <p class="foot">${BANK.length} sourced questions · Trail wins: ${sv.stats.wins} · Best Quick 10: ${sv.best.quick || '—'} · Daily streak: ${liveStreak(sv.daily, offerDate)}</p>
     ${saveWarn()}${savedTripNote()}
   </div>`;
 }
@@ -1089,7 +1091,9 @@ function dailyCalendarHTML(dh) {
 }
 function recordHTML() {
   const d = G.save.data; const st = d.stats; const dr = d.daily || {};
-  const dh = dailyHistory(dr, G.today());
+  const today = G.today();
+  ui.recordDate = today;
+  const dh = dailyHistory(dr, today);
   const earned = ACHIEVEMENTS.filter((a) => d.ach[a.id]);
   const tiles = [['Games', st.games], ['Wins', st.wins], ['Win rate', pct(st.wins, st.games)], ['Longest streak', st.bestStreak], ['Stamps earned', st.stamps], ['Summits reached', st.summits]]
     .map(([k, v]) => `<li><strong>${v}</strong><span>${k}</span></li>`).join('');
@@ -1144,7 +1148,7 @@ function recordHTML() {
     <div class="rec-scope" role="group" aria-label="Accuracy by category">${scope}</div>
     ${ui.allModes ? '<p class="hint">Includes completed quizzes since tracking began. Practice is excluded.</p>' : ''}
     <ul class="rec-cats">${cats}</ul>
-    <h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><strong>${d.best.quick || '—'}</strong></li><li><span>Era Express chapters scored</span><strong>${eraBest} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, G.today())}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>
+    <h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><strong>${d.best.quick || '—'}</strong></li><li><span>Era Express chapters scored</span><strong>${eraBest} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, today)}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>
     ${dailyCalendarHTML(dh)}
     <h3>Passport journal <small>${opened} of ${DISTRICTS.length} pages</small></h3>${opened === DISTRICTS.length ? `<p class="journal-done${ceremony ? ' ceremony' : ''}" role="status">All eight pages are open. Your passport journal is complete.</p>` : ''}<ul class="journal${ceremony ? ' ceremony' : ''}">${pages}</ul>
     <h3>Achievements <small>${earned.length} of ${ACHIEVEMENTS.length}</small></h3><ul class="ach-list">${ach}</ul>

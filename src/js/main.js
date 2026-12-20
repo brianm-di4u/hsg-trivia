@@ -552,9 +552,19 @@ const ACTIONS = {
   'era-start': (a) => startQuiz('era', { era: a || 'gilded-spa' }),
   daily: () => {
     const date = G.today();
-    if (ui.dailyOffer !== date) {
+    const offered = ui.dailyOffer;
+    const btn = document.querySelector('#scene-title [data-act="daily"]');
+    const btnDate = btn?.dataset.dailyDate || null;
+    const btnPractice = btn ? btn.dataset.dailyPractice === '1' : null;
+    const practiceNow = G.save.dailyUsed(date);
+    const dateMismatch = !offered || offered.date !== date || (btn && btnDate !== date);
+    const wouldUpgradeToCounted = (offered?.practice || btnPractice === true) && !practiceNow;
+    if (dateMismatch || wouldUpgradeToCounted) {
       UI.update();
+      const refreshed = document.querySelector('#scene-title [data-act="daily"]:enabled');
+      if (refreshed && refreshed.getClientRects().length) UI.revealControl(refreshed);
       UI.announce('The date changed. Check today’s Daily Challenge before starting.');
+      sfx('click');
       return;
     }
     startQuiz('daily', { date });
@@ -640,7 +650,7 @@ function wireInput() {
     if (b.disabled) return;
     // Some touch browsers activate buttons without giving them focus. Keep
     // the actual opener for dismissal without changing the P shortcut.
-    if (['passport', 'quiz-quit', 'restart', 'start-trail', 'high-scores', 'share-score'].includes(b.dataset.act)) b.focus({ preventScroll: true });
+    if (['passport', 'quiz-quit', 'restart', 'start-trail', 'high-scores', 'share-score', 'daily'].includes(b.dataset.act)) b.focus({ preventScroll: true });
     e.preventDefault();
     if (b.dataset.act === 'high-scores' || b.dataset.act === 'share-score') return launchScores(b);
     act(b.dataset.act, b.dataset.arg);
@@ -687,6 +697,7 @@ function wireInput() {
     }
   });
   window.addEventListener('blur', cancelBoardPress);
+  window.addEventListener('focus', () => { refreshDailyOffer(); });
   let interruptedBy;
   document.addEventListener('pointerdown', e => {
     interruptedBy = down && e.pointerId !== down.id ? e : null;
@@ -995,6 +1006,23 @@ const hidden = () => pageAway || document.visibilityState === 'hidden';
 function requestFrame() {
   if (!hidden() && frameId === null) frameId = requestAnimationFrame(loop);
 }
+function refreshDailyOffer() {
+  if (hidden() || ui.crash || !G.state) return false;
+  const sc = G.state.scene;
+  const date = G.today();
+  if (sc === 'title') {
+    const practice = G.save.dailyUsed(date);
+    const offer = ui.dailyOffer;
+    if (!offer || offer.date !== date || offer.practice !== practice) {
+      UI.update();
+      return true;
+    }
+  } else if (sc === 'record' && ui.recordDate !== date) {
+    UI.update();
+    return true;
+  }
+  return false;
+}
 function visibility() {
   syncPause();
   if (hidden()) {
@@ -1003,6 +1031,7 @@ function visibility() {
     if (!checkpointed) { checkpointed = true; if (!ui.crash) saveOnLeave(); }
   } else {
     checkpointed = false;
+    refreshDailyOffer();
     requestFrame();
   }
 }
@@ -1170,7 +1199,7 @@ function publicState() {
       held: G.paused, framePending: frameId !== null, waits: Game.waits(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
-      ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (performance.now() - ui.revealGuardAt))), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
+      ceremony: !!ui.journalCeremony, dailyOffer: ui.dailyOffer ? { ...ui.dailyOffer } : null, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (performance.now() - ui.revealGuardAt))), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
     art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok), states: Object.fromEntries(Object.entries(ART.imgs).map(([k, r]) => [k, r.state])) },
   }));
