@@ -365,14 +365,26 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
   #modal.dock .qtext { margin-block: 5px; }
 }
 
-/* A recent award may outlast the turn. Keep the paper and clock clear
-   on the way into the next card or a solo detour. */
+/* Reserve top-rail space (--toast-h) above the map, full pages, and centered sheets
+   so Back notices and earned awards never cover the upper map, Warp, Passport, or Journal. */
+:root { --toast-h: 0px; }
+body.scene-game #stage { top: calc(var(--top) + var(--toast-h, 0px)); }
+.page, #modal:not(.dock) { top: calc(var(--top) + var(--toast-h, 0px)); }
+#modal:not(.dock) .sheet { max-height: calc(100dvh - var(--top) - var(--toast-h, 0px) - 16px); }
+@media (max-width: 760px) {
+  body.scene-game #stage { height: calc(100dvh - var(--top) - var(--toast-h, 0px) - var(--panel-h)); }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  body.scene-game #stage { top: calc(var(--top) + min(var(--toast-h, 0px), max(0px, 30dvh - var(--top) - 2px))); height: auto; bottom: var(--sab); }
+  body.scene-game #toast { top: calc(var(--top) + 2px); }
+  body.scene-game #toast .toast-i { flex-direction: row; align-items: baseline; flex-wrap: nowrap; gap: 6px; padding: 2px 8px; font-size: 0.76rem; line-height: 1.15; overflow: hidden; }
+  body.scene-game #toast .toast-i :is(.toast-k, strong, span) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: inherit; }
+}
 body:has(#modal:not([hidden]) .summit) #toast:has(.toast-k),
 body.scene-quiz #toast:has(.toast-k) { visibility: hidden; }
 @media (min-width: 761px), (orientation: landscape) and (max-height: 520px) {
-  body.scene-game:has(#modal .qcard) #toast {
+  body.scene-game:not(:has(#modal:not([hidden]):not(.dock))) #toast {
     width: min(420px, calc(100vw - var(--panel-w) - var(--sal) - 24px));
     left: calc((100vw - var(--panel-w) + var(--sal)) / 2);
   }
-  body.scene-game:has(#modal .qcard) .toast-i { line-height: 1.1; padding: 5px 8px; }
 }

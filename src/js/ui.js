@@ -164,7 +164,7 @@ export function update() {
   G.hooks.syncPause?.();
   const st = G.state; const sc = st.scene;
   if (G.view && sc === 'game') G.view.dirty = true;
-  if (sc !== 'game' || st.trail?.phase !== 'roll' || ui.menuOpen || ui.modal) retireDeparture();
+  syncToast();
   if (sc === 'title') write($('#scene-title'), titleHTML(), 'title');
   if (sc === 'setup') write($('#scene-setup'), setupHTML(), 'setup');
   if (sc === 'era') write($('#scene-era'), eraHTML(), 'era');
@@ -853,49 +853,134 @@ function recordHTML() {
     <div class="row">${btn('goto', 'Back', { arg: 'title', cls: 'primary', auto: true })}</div></div>`;
 }
 
-// ---------- achievement toasts ----------
-// A short banner that never takes focus or blocks a tap; several at once show one after another.
-let toastQueue = [], toastBusy = false, toastTimer = 0, toastNow = null;
+// ---------- achievement & priority toasts ----------
+// A short banner in a reserved top rail that never takes focus or blocks a tap.
+// Urgent notices (Android Back guard, storage warnings) take immediate priority;
+// departure retires on Roll or any sheet/scene change; achievements defer on
+// protected surfaces (Passport, Warp, Choose, Summit, Record/Journal, Quiz, menus)
+// and play one synchronized sound + live announcement on first display.
+let toastQueue = [], toastBusy = false, toastTimer = 0, toastNow = null, toastShownAt = 0;
+
+function toastProtected() {
+  const st = G.state, sc = st.scene, ph = st.trail?.phase;
+  if (ui.crash || ui.saveConflict || ui.confirm || ui.menuOpen) return true;
+  if (ui.modal === 'passport' || ui.modal === 'trolley' || ui.modal === 'routes') return true;
+  if (sc === 'quiz' || sc === 'record') return true;
+  if (sc === 'game' && ['summit', 'warp', 'pass', 'choose', 'order', 'orderResult', 'wager', 'jury', 'vent'].includes(ph)) return true;
+  return false;
+}
+function departureAllowed() {
+  return G.state.scene === 'game' && G.state.trail?.phase === 'roll' && !ui.modal && !ui.menuOpen && !blockingSheet();
+}
+function setToastSpace(px) {
+  if (typeof document === 'undefined' || !document.body) return;
+  const v = px > 0 ? `${Math.ceil(px)}px` : '0px';
+  if (document.body.style.getPropertyValue('--toast-h') !== v) document.body.style.setProperty('--toast-h', v);
+}
+export function syncToastHeight() {
+  const el = $('#toast');
+  if (!el || !el.classList.contains('on') || !el.firstElementChild) { setToastSpace(0); return; }
+  const h = el.getBoundingClientRect().height;
+  setToastSpace(h > 0 ? h + 8 : 0);
+}
+function clearToastEl() {
+  const el = $('#toast');
+  if (el) { el.classList.remove('on'); el.removeAttribute('data-kind'); el.replaceChildren(); }
+  setToastSpace(0);
+}
 export function toastAchievements(ids) {
-  const list = ids.map((i) => ACH[i]).filter(Boolean).map((a) => ({ k: 'Achievement', name: a.name, text: a.text })); if (!list.length) return;
+  const list = ids
+    .map((id) => (ACH[id] ? { id, ...ACH[id] } : null))
+    .filter((a) => a && toastNow?.id !== a.id && !toastQueue.some((q) => q.id === a.id))
+    .map((a) => ({ kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: a.text, ms: 4200, announced: false }));
+  if (!list.length) return;
   toastQueue.push(...list);
-  sfx('achieve');
-  announce(`Achievement earned: ${list.map((a) => a.name).join(', ')}.`);
   nextToast();
 }
 function nextToast() {
   const el = $('#toast'); if (!el || toastBusy || !toastQueue.length) return;
-  const a = toastQueue.shift(); toastBusy = true; toastNow = a;
+  let idx = toastQueue.findIndex((item) => item.kind === 'notice');
+  if (idx < 0) {
+    if (toastProtected()) return;
+    idx = 0;
+  }
+  const [a] = toastQueue.splice(idx, 1);
+  if (a.kind === 'departure' && !departureAllowed()) { nextToast(); return; }
+  toastBusy = true; toastNow = a; toastShownAt = performance.now();
+  el.dataset.kind = a.kind || 'notice';
   el.innerHTML = `<div class="toast-i">${a.k ? `<span class="toast-k">${esc(a.k)}</span>` : ''}<strong>${esc(a.name)}</strong>${a.text ? `<span>${esc(a.text)}</span>` : ''}</div>`;
   el.classList.add('on');
-  toastTimer = setTimeout(() => { el.classList.remove('on'); toastTimer = setTimeout(() => { toastBusy = false; toastNow = null; nextToast(); }, 350); }, a.ms || 4200);
+  syncToastHeight();
+  if (a.kind === 'achievement' && !a.announced) {
+    a.announced = true;
+    sfx('achieve');
+    announce(`Achievement earned: ${a.name}.`);
+  }
+  toastTimer = setTimeout(() => {
+    el.classList.remove('on');
+    setToastSpace(0);
+    toastTimer = setTimeout(() => {
+      toastBusy = false; toastNow = null;
+      if (!toastQueue.length) { el.removeAttribute('data-kind'); el.replaceChildren(); }
+      nextToast();
+    }, G.view?.reduced ? 0 : 350);
+  }, a.ms || 4200);
 }
-// A one-line notice (the Android Back guard's "Go back again to leave…") goes up at once; a banner it interrupts shows again after it.
+// A one-line notice (the Android Back guard's "Go back again to leave…", save warning) goes up at once;
+// an interrupted achievement resumes when space is clear without repeating its sound or announcement.
 export function notice(text, ms = 3200) {
   clearTimeout(toastTimer); toastTimer = 0;
-  if (toastNow && toastNow.notice !== true) toastQueue.unshift(toastNow);
+  if (toastNow && toastNow.kind === 'achievement') {
+    const elapsed = performance.now() - toastShownAt;
+    const rem = Math.max(1200, (toastNow.ms || 4200) - elapsed);
+    toastQueue.unshift({ ...toastNow, ms: rem });
+  } else if (toastNow && toastNow.kind === 'departure' && departureAllowed()) {
+    toastQueue.unshift(toastNow);
+  }
   toastBusy = false; toastNow = null;
-  toastQueue.unshift({ k: '', name: text, text: '', ms, notice: true });
+  toastQueue.unshift({ kind: 'notice', k: '', name: text, text: '', ms, notice: true });
   announce(text);
   nextToast();
 }
-
-// The departure card (S4-07): a short banner as a new trip begins. It takes no focus and no taps, and goes by itself (the trip is announced by its first log line already).
+// The departure card (S4-07): a short banner as a new trip begins. It takes no focus and no taps, and retires on Roll or any sheet/scene change.
 export const DEPARTURE_MS = 2600;
 function retireDeparture() {
-  // The goal stays in the panel, pause menu and opening log. A queued
-  // welcome must not reappear over a decision after an urgent notice.
-  if (toastQueue.length) toastQueue = toastQueue.filter(item => item.k !== 'Departure');
-  if (toastNow?.k !== 'Departure') return;
-  clearTimeout(toastTimer);
-  const el = $('#toast');
-  el.classList.remove('on');
-  el.replaceChildren();
+  if (toastQueue.length) toastQueue = toastQueue.filter((item) => item.kind !== 'departure' && item.k !== 'Departure');
+  if (toastNow?.kind !== 'departure' && toastNow?.k !== 'Departure') return;
+  clearTimeout(toastTimer); toastTimer = 0;
+  clearToastEl();
   toastBusy = false; toastNow = null;
   nextToast();
 }
+export function syncToast() {
+  if (!departureAllowed()) retireDeparture();
+  if (toastProtected()) {
+    if (toastNow && toastNow.kind === 'achievement') {
+      clearTimeout(toastTimer); toastTimer = 0;
+      const elapsed = performance.now() - toastShownAt;
+      if (elapsed < (toastNow.ms || 4200) - 400) {
+        const rem = Math.max(1200, (toastNow.ms || 4200) - elapsed);
+        toastQueue.unshift({ ...toastNow, ms: rem });
+      }
+      clearToastEl();
+      toastBusy = false; toastNow = null;
+      nextToast();
+    } else if (toastBusy) {
+      syncToastHeight();
+    }
+    return;
+  }
+  if (!toastBusy && toastQueue.length) nextToast();
+  else if (toastBusy) syncToastHeight();
+}
 export function departure(t) {
-  toastQueue.unshift({ k: 'Departure', name: 'All aboard at Arlington Lawn', text: `Collect ${t.target} stamps, then climb the Mountain Tower.`, ms: DEPARTURE_MS });
+  if (!t || !departureAllowed()) return;
+  toastQueue = toastQueue.filter((item) => item.kind !== 'departure' && item.k !== 'Departure');
+  if (toastNow && toastNow.kind !== 'notice') {
+    clearTimeout(toastTimer); toastTimer = 0;
+    toastBusy = false; toastNow = null;
+  }
+  toastQueue.unshift({ kind: 'departure', k: 'Departure', name: 'All aboard at Arlington Lawn', text: `Collect ${t.target} stamps, then climb the Mountain Tower.`, ms: DEPARTURE_MS });
   nextToast();
 }
 

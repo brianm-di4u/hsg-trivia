@@ -1148,6 +1148,7 @@ function boot() {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applySettings());
     window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', () => applySettings());
   }
+  window.addEventListener('resize', () => UI.syncToastHeight());
   wireInput();
   scene('title');
   requestFrame();

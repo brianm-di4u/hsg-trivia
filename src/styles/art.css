@@ -224,15 +224,16 @@ body.reduced .journal-done.ceremony::before { content: none; }
 .locked-item { display: flex; flex-direction: column; padding: 6px 10px; border: 2px dashed var(--color-border); border-radius: var(--radius-md); color: var(--color-muted); }
 .locked-item small { font-size: 0.78rem; }
 .cover-opt { display: flex; align-items: stretch; gap: 6px; } .cover-sw { width: 14px; border-radius: 4px; border: 1px solid var(--color-border); flex: 0 0 auto; }
-#toast { position: fixed; top: calc(var(--top) + 8px); left: 50%; transform: translate(-50%, -12px); z-index: 60; width: min(92vw, 420px); pointer-events: none; opacity: 0; transition: opacity 0.3s, transform 0.3s; }
+#toast { position: fixed; top: calc(var(--top) + 4px); left: 50%; transform: translate(-50%, -4px); z-index: 60; width: min(92vw, 420px); pointer-events: none; opacity: 0; transition: opacity 0.3s, transform 0.3s; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
-/* Keep temporary banners off the pages while reading. The Android Back
-   notice has no kicker and must remain visible. */
+/* Keep temporary banners off protected reading sheets as defense-in-depth alongside JS deferral. */
 body:has(#modal:not([hidden]) .passport) #toast:has(.toast-k),
 body.scene-record:has(.jfacts) #toast:has(.toast-k) { visibility: hidden; }
 body.reduced #toast { transition: none; }
-.toast-i { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: var(--radius-lg); background: var(--color-primary); color: var(--color-on-primary); border: 2px solid var(--color-highlight); box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
-.toast-k { font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.85; } .toast-i strong { font-family: var(--font-serif-victorian); font-size: 1.1rem; }
+.toast-i { display: flex; flex-direction: column; gap: 2px; padding: 8px 14px; border-radius: var(--radius-lg); background: var(--color-primary); color: var(--color-on-primary); border: 2px solid var(--color-highlight); box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
+body[data-theme="dark"] .toast-i { border-color: #f6e9c4; }
+#toast[data-kind="notice"] .toast-i { padding: 5px 12px; font-size: 0.88rem; line-height: 1.2; text-align: center; }
+.toast-k { font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.85; } .toast-i strong { font-family: var(--font-serif-victorian); font-size: 1.05rem; }
 @media (max-width: 520px) { .journal { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .rec-tiles { grid-template-columns: repeat(3, 1fr); } .rec-cats li { grid-template-columns: 1fr 70px; } .rec-cats .cat-bar { grid-column: 1 / -1; grid-row: 2; } .objective { font-size: 0.8rem; } }
 .ai-quote { font-style: italic; }
