@@ -1659,10 +1659,19 @@ function tokenPath(ctx, shape, x, y, r) {
   else { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); }
 }
 
-function drawToken(ctx, shape, color, x, y, r, { lift = 0, active = false, shadow = true, T } = {}) {
+function tokenFootOffset(shape, r) {
+  if (shape === 'square') return r * 0.85;
+  if (shape === 'triangle') return r * 0.75;
+  if (shape === 'diamond') return r * 1.15;
+  if (shape === 'star') return r * 1.12 * Math.sin(0.3 * Math.PI);
+  if (shape === 'hexagon') return r * Math.sin(Math.PI / 3);
+  return r;
+}
+
+function drawToken(ctx, shape, color, x, y, r, { lift = 0, active = false, shadow = true, grounded = false, T } = {}) {
   ctx.save();
   if (shadow) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.7, r * 0.9, r * 0.35, 0, 0, 7); ctx.fill(); }
-  const yy = y - lift;
+  const yy = grounded ? y - lift - tokenFootOffset(shape, r) : y - lift;
   tokenPath(ctx, shape, x, yy, r);
   const g = ctx.createLinearGradient(x, yy - r, x, yy + r);
   g.addColorStop(0, shade(color, 0.35)); g.addColorStop(1, color);
@@ -1692,7 +1701,7 @@ function drawStamp(ctx, x, y, r, cat, district, have, T, rot = -0.12) {
   ctx.restore();
 }
 
-return { THEMES, TOKEN_SHAPES, TOKEN_COLORS, TOKEN_NAMES, SPECIAL_ICON, roundRect, drawIcon, drawLandmarkRim, tokenPath, drawToken, shade, drawStamp };
+return { THEMES, TOKEN_SHAPES, TOKEN_COLORS, TOKEN_NAMES, SPECIAL_ICON, roundRect, drawIcon, drawLandmarkRim, tokenPath, tokenFootOffset, drawToken, shade, drawStamp };
 })();
 
 // ── js/audiokit.js
@@ -5198,7 +5207,7 @@ const __m14 = (() => {
 const { esc, hash32 } = __m0;
 const { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } = __m1;
 const { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TRAIL_FORK, TOWER, hops, climbInfo, stampCount, ventPartner, isColdSpring } = __m2;
-const { drawIcon, drawLandmarkRim, drawStamp, tokenPath, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } = __m3;
+const { drawIcon, drawLandmarkRim, drawStamp, tokenPath, tokenFootOffset, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } = __m3;
 const Game = __m8;
 const { G, ECON } = __m8;
 const Quiz = __m9;
@@ -5272,7 +5281,9 @@ function paintCanvases(root) {
   });
   root.querySelectorAll('canvas.tok').forEach((c) => {
     const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); const s = c.width / 2;
-    tokenPath(g, c.dataset.shape, s, s, s * 0.7); g.fillStyle = c.dataset.tcolor; g.fill(); g.lineWidth = s * 0.14; g.strokeStyle = '#141414'; g.stroke();
+    const r = s * 0.7, onPlinth = !!c.closest('.plinth');
+    const cy = onPlinth ? c.height - s * 0.16 - tokenFootOffset(c.dataset.shape, r) : s;
+    tokenPath(g, c.dataset.shape, s, cy, r); g.fillStyle = c.dataset.tcolor; g.fill(); g.lineWidth = s * 0.14; g.strokeStyle = '#141414'; g.stroke();
   });
   root.querySelectorAll('canvas.stampc').forEach((c) => {
     const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);

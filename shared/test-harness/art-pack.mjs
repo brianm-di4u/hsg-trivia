@@ -150,8 +150,51 @@ try {
       if (!img.naturalWidth || !img.naturalHeight) {
         return { error: 'decoded image has zero dimensions' };
       }
+      const natW = img.naturalWidth, natH = img.naturalHeight;
       const [cx, cy, cw, chh] = it.crop || [0, 0, 1, 1];
-      const sx = cx * img.naturalWidth, sy = cy * img.naturalHeight, sw = cw * img.naturalWidth, sh = chh * img.naturalHeight;
+      const sx = cx * natW, sy = cy * natH, sw = cw * natW, sh = chh * natH;
+      const fit = it.fit || 'cover';
+      const checkAlpha = it.allowAlphaClip !== true && (it.checkAlpha === true || (!!it.crop && fit === 'contain') || /^(pawn|token)-/.test(it.name));
+      let alphaCheck = null;
+      if (checkAlpha) {
+        const full = document.createElement('canvas'); full.width = natW; full.height = natH;
+        const fg = full.getContext('2d'); fg.drawImage(img, 0, 0);
+        const fp = fg.getImageData(0, 0, natW, natH).data;
+        let x0 = natW, y0 = natH, x1 = -1, y1 = -1, opaqueCount = 0;
+        const cx0 = Math.floor(sx), cy0 = Math.floor(sy);
+        const cx1 = Math.ceil(sx + sw) - 1, cy1 = Math.ceil(sy + sh) - 1;
+        let exLeft = 0, exRight = 0, exTop = 0, exBottom = 0, exTotal = 0;
+        for (let y = 0; y < natH; y++) {
+          for (let x = 0; x < natW; x++) {
+            if (fp[(y * natW + x) * 4 + 3] > 8) {
+              opaqueCount++;
+              if (x < x0) x0 = x; if (x > x1) x1 = x;
+              if (y < y0) y0 = y; if (y > y1) y1 = y;
+              const outL = x < cx0, outR = x > cx1, outT = y < cy0, outB = y > cy1;
+              if (outL) exLeft++;
+              if (outR) exRight++;
+              if (outT) exTop++;
+              if (outB) exBottom++;
+              if (outL || outR || outT || outB) exTotal++;
+            }
+          }
+        }
+        alphaCheck = {
+          srcSize: [natW, natH],
+          srcBounds: opaqueCount ? { x0, y0, x1, y1, opaqueCount } : null,
+          cropPx: { x0: cx0, y0: cy0, x1: cx1, y1: cy1 },
+          excluded: { left: exLeft, right: exRight, top: exTop, bottom: exBottom, total: exTotal },
+        };
+        if (opaqueCount === 0) {
+          return { error: 'source image has no visible pixels (alpha > 8)', alphaCheck };
+        }
+        if (exTotal > 0) {
+          return {
+            error: `crop excludes ${exTotal} opaque source pixels (left=${exLeft}, right=${exRight}, top=${exTop}, bottom=${exBottom}; src bounds ${x0},${y0}-${x1},${y1} vs crop ${cx0},${cy0}-${cx1},${cy1})`,
+            alphaCheck,
+          };
+        }
+      }
       let src = document.createElement('canvas'); src.width = Math.max(1, Math.round(sw)); src.height = Math.max(1, Math.round(sh));
       src.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, src.width, src.height);
       if (it.keyWhite) {
@@ -186,7 +229,7 @@ try {
         }
       }
       // Fit, then halve repeatedly so the final resample is never more than 2:1 (sharper than one big step).
-      const W = it.w, H = it.h, fit = it.fit || 'cover';
+      const W = it.w, H = it.h;
       const s = fit === 'cover' ? Math.max(W / src.width, H / src.height) : Math.min(W / src.width, H / src.height);
       const targetW = src.width * s;
       while (src.width / 2 >= targetW) {
@@ -198,18 +241,33 @@ try {
       const k = fit === 'cover' ? Math.max(W / src.width, H / src.height) : Math.min(W / src.width, H / src.height);
       const dw = src.width * k, dh = src.height * k;
       g.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      if (checkAlpha) {
+        const op = g.getImageData(0, 0, W, H).data;
+        let ox0 = W, oy0 = H, ox1 = -1, oy1 = -1, outOpaque = 0;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (op[(y * W + x) * 4 + 3] > 8) {
+          outOpaque++;
+          if (x < ox0) ox0 = x; if (x > ox1) ox1 = x;
+          if (y < oy0) oy0 = y; if (y > oy1) oy1 = y;
+        }
+        alphaCheck.outBounds = outOpaque ? { x0: ox0, y0: oy0, x1: ox1, y1: oy1, opaqueCount: outOpaque } : null;
+        if (!outOpaque) return { error: 'output image has no visible pixels', alphaCheck };
+        if (/^pawn-/.test(it.name) && (ox0 < 1 || oy0 < 1 || ox1 > W - 2 || oy1 > H - 2)) {
+          return { error: `panel icon silhouette touches output edge (${ox0},${oy0}-${ox1},${oy1} in ${W}x${H})`, alphaCheck };
+        }
+      }
       const dataUrl = out.toDataURL('image/webp', q);
       // Verify the encoded WebP decodes cleanly to the exact target dimensions.
       const verify = new Image(); verify.src = dataUrl;
       await verify.decode();
       if (verify.naturalWidth !== W || verify.naturalHeight !== H) {
-        return { error: `encoded WebP dimensions ${verify.naturalWidth}x${verify.naturalHeight} != ${W}x${H}` };
+        return { error: `encoded WebP dimensions ${verify.naturalWidth}x${verify.naturalHeight} != ${W}x${H}`, alphaCheck };
       }
-      return { b64: dataUrl.split(',')[1], w: verify.naturalWidth, h: verify.naturalHeight };
+      return { b64: dataUrl.split(',')[1], w: verify.naturalWidth, h: verify.naturalHeight, alphaCheck };
     }, { url, it, q: it.quality || spec.quality || 0.82 });
 
     if (res.error) {
       report.errors.push(`${it.name}: ${res.error}`);
+      report.items[it.name] = { error: res.error, ...(res.alphaCheck ? { alphaCheck: res.alphaCheck } : {}) };
       console.error(`  error    ${it.name}: ${res.error}`);
       continue;
     }
@@ -223,7 +281,7 @@ try {
     const meta = { file: it.name + '.webp', w: res.w, h: res.h, bytes: buf.length };
     stagedFiles.set(it.name, { buf, meta, sha256: sha256(buf) });
     nextManifest[it.name] = meta;
-    report.items[it.name] = { ...meta, sha256: sha256(buf) };
+    report.items[it.name] = { ...meta, sha256: sha256(buf), ...(res.alphaCheck ? { alphaCheck: res.alphaCheck } : {}) };
   }
 
   if (report.errors.length) {

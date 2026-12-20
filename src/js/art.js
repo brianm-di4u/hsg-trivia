@@ -196,10 +196,20 @@ export function tokenPath(ctx, shape, x, y, r) {
   else { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); }
 }
 
-export function drawToken(ctx, shape, color, x, y, r, { lift = 0, active = false, shadow = true, T } = {}) {
+export function tokenFootOffset(shape, r) {
+  if (shape === 'square') return r * 0.85;
+  if (shape === 'triangle') return r * 0.75;
+  if (shape === 'diamond') return r * 1.15;
+  if (shape === 'star') return r * 1.12 * Math.sin(0.3 * Math.PI);
+  if (shape === 'hexagon') return r * Math.sin(Math.PI / 3);
+  return r;
+}
+
+export function drawToken(ctx, shape, color, x, y, r, { lift = 0, active = false, shadow = true, grounded = false, T } = {}) {
   ctx.save();
   if (shadow) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.7, r * 0.9, r * 0.35, 0, 0, 7); ctx.fill(); }
-  const yy = y - lift;
+  // When grounded, place the shape's exact visible bottom edge at (x, y - lift) across every shape and scale.
+  const yy = grounded ? y - lift - tokenFootOffset(shape, r) : y - lift;
   tokenPath(ctx, shape, x, yy, r);
   const g = ctx.createLinearGradient(x, yy - r, x, yy + r);
   g.addColorStop(0, shade(color, 0.35)); g.addColorStop(1, color);

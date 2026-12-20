@@ -3,7 +3,7 @@
 import { esc, hash32 } from './util.js';
 import { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } from './data.js';
 import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TRAIL_FORK, TOWER, hops, climbInfo, stampCount, ventPartner, isColdSpring } from './board.js';
-import { drawIcon, drawLandmarkRim, drawStamp, tokenPath, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
+import { drawIcon, drawLandmarkRim, drawStamp, tokenPath, tokenFootOffset, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import * as Game from './game.js';
 import { G, ECON } from './game.js';
 import * as Quiz from './quiz.js';
@@ -83,7 +83,10 @@ function paintCanvases(root) {
   });
   root.querySelectorAll('canvas.tok').forEach((c) => {
     const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); const s = c.width / 2;
-    tokenPath(g, c.dataset.shape, s, s, s * 0.7); g.fillStyle = c.dataset.tcolor; g.fill(); g.lineWidth = s * 0.14; g.strokeStyle = '#141414'; g.stroke();
+    const r = s * 0.7, onPlinth = !!c.closest('.plinth');
+    // On the winner plinth, seat every fallback shape's visible bottom flush on the brass top across scales.
+    const cy = onPlinth ? c.height - s * 0.16 - tokenFootOffset(c.dataset.shape, r) : s;
+    tokenPath(g, c.dataset.shape, s, cy, r); g.fillStyle = c.dataset.tcolor; g.fill(); g.lineWidth = s * 0.14; g.strokeStyle = '#141414'; g.stroke();
   });
   root.querySelectorAll('canvas.stampc').forEach((c) => {
     const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
