@@ -797,7 +797,7 @@ function trolleyHTML() {
     const n = NODES[id];
     const on = id === selId;
     const dist = n.district ? DISTRICT[n.district].name : 'Downtown';
-    const main = `<button class="btn listb" data-act="trolley" data-arg="${id}" data-key="trolley:${id}" aria-current="${on}"${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${ico('trolley', '', 'currentColor', 22)}<span class="dtext"><span class="dname">${esc(n.name)}</span><small class="dsub">${esc(dist)} · ${plural(ECON.TROLLEY_COST, 'ticket')} · ends turn</small></span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
+    const main = `<button class="btn listb" data-act="trolley" data-arg="${id}" data-key="trolley:${id}" aria-current="${on}"${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${ico('trolley', '', 'currentColor', 22)}<span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub"><small>${esc(dist)}</small> · ${plural(ECON.TROLLEY_COST, 'ticket')} · ends turn</span></span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
     const prev = `<button type="button" class="btn ghost icon preview-btn" data-act="preview-stop" data-arg="${id}" data-key="preview:${id}" aria-label="Preview ${esc(n.name)} on map" aria-pressed="${on}" title="Show on map">${PIN_SVG}</button>`;
     return `<div class="travel-row${on ? ' sel' : ''}">${main}${prev}</div>`;
   }).join('');
