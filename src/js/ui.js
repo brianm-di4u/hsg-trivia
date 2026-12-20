@@ -14,7 +14,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', journalFacts: {} };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null };
 
 // ---------- small render helpers ----------
 const ico = (icon, color, ink, size = 28, cls = '') => `<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}" aria-hidden="true"></canvas>`;
@@ -423,12 +423,43 @@ function panelHTML() {
 // What the card says after an answer: one of a few lines, fixed by the question so the card does not change when it redraws (S4-02).
 const VERDICTS = { right: ['Correct!', 'That’s right!', 'Well done!', 'Right on the mark!', 'Spot on!'], wrong: ['Not quite.', 'Not this time.', 'Not that one.', 'Next one’s yours.', 'Close, but no.'] };
 const verdict = (q) => (q.chosen === -1 ? 'Time’s up!' : VERDICTS[q.correct ? 'right' : 'wrong'][hash32('verdict:' + q.id) % VERDICTS.right.length]);
+// Shared confidence qualification helpers used by both questionCardHTML and resultsHTML (W1-P-N05).
+const CONFIDENCE_BADGE = {
+  claim: { cls: 'claim', label: 'Local claim', note: 'This is how the place bills itself; not independently verified.' },
+  summary: { cls: 'summary', label: 'Lightly verified', note: 'Supported by a search summary rather than a full source read.' },
+};
+export function confidenceBadgeHTML(confidence, { key = '', open = false } = {}) {
+  const info = CONFIDENCE_BADGE[confidence];
+  if (!info) return '';
+  if (!key) return `<span class="badge ${info.cls}" title="${info.note}">${info.label}</span>`;
+  const id = 'cnote-' + key;
+  return `<button type="button" class="badge ${info.cls} badge-btn" data-act="badge-note" data-arg="${esc(key)}" data-key="badge-${esc(key)}" aria-expanded="${open}" aria-controls="${id}" title="${info.note}">${info.label}</button>`;
+}
+export function confidenceNoteHTML(confidence, key, open) {
+  const info = CONFIDENCE_BADGE[confidence];
+  if (!info || !open) return '';
+  return `<p class="badge-note" id="cnote-${esc(key)}">${esc(info.label)}: ${esc(info.note)}</p>`;
+}
+export function reviewRowHTML(r, i, b, open = false) {
+  const info = CONFIDENCE_BADGE[b.confidence];
+  const badge = confidenceBadgeHTML(b.confidence);
+  const detailId = 'rev-detail-' + i;
+  return `<li class="${r.correct ? 'y' : 'n'}${open ? ' open' : ''}">
+    <div class="rev-head"><span class="rmark" role="img" aria-label="${r.correct ? 'correct' : 'wrong'}">${r.correct ? '✔' : '✘'}</span><span class="rev-q">${esc(b.question)} <small>— ${esc(b.answer)}</small>${badge ? ' ' + badge : ''}</span></div>
+    <button type="button" class="btn ghost small rev-btn" data-act="review-row" data-arg="${i}" data-key="rev-${i}" aria-expanded="${open}" aria-controls="${detailId}">${open ? 'Hide details' : 'Details'}<span class="sr-only"> for question ${i + 1}</span></button>
+    ${open ? `<div class="rev-detail" id="${detailId}">${info ? `<p class="badge-note">${esc(info.label)}: ${esc(info.note)}</p>` : ''}<p class="expl">${esc(b.explanation)}</p><p class="src">Source: ${esc(b.source)}</p></div>` : ''}
+  </li>`;
+}
 // ---------- question card ----------
 export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', allowLifeline = false, tickets = 0, canAnswer = true } = {}) {
   const c = CAT[q.category];
   const answered = q.chosen !== null;
-  const badge = q.confidence === 'claim' ? '<span class="badge claim" title="This is how the place bills itself; not independently verified.">Local claim</span>'
-    : q.confidence === 'summary' ? '<span class="badge summary" title="Supported by a search summary rather than a full source read.">Lightly verified</span>' : '';
+  const fresh = !answered && ui.revealQ !== q;
+  if (fresh) { ui.revealQ = q; ui.revealAt = performance.now(); ui.badgeNotes.live = false; }
+  if (answered && ui.answeredQ !== q) { ui.answeredQ = q; ui.answerAt = performance.now(); }
+  const noteOpen = !!ui.badgeNotes.live;
+  const badge = confidenceBadgeHTML(q.confidence, { key: 'live', open: noteOpen });
+  const badgeNote = confidenceNoteHTML(q.confidence, 'live', noteOpen);
   const answers = q.choices.map((txt, i) => {
     const gone = q.removed.includes(i);
     let cls = 'ans';
@@ -440,9 +471,6 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
   }).join('');
   const dist = DIST_OF[q.category];
   const art = cardArt(q); const banner = art && art.src;
-  const fresh = !answered && ui.revealQ !== q;
-  if (fresh) { ui.revealQ = q; ui.revealAt = performance.now(); }
-  if (answered && ui.answeredQ !== q) { ui.answeredQ = q; ui.answerAt = performance.now(); }
   const prefix = q.purpose === 'quiz' ? 'solo-' : '';
   const slam = answered && dist && (q.outcome || []).some((o) => o.startsWith('Stamp earned')) ? `<div class="slam" aria-hidden="true">${stampImg(dist, true, 104)}</div>` : '';
   const gain = answered && q.correct ? (q.outcome || []).find((o) => /^\+\d|^Won \d/.test(o)) : null;
@@ -454,13 +482,14 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
       ${!q.correct ? `<p class="ansline">Answer: <strong>${esc(q.choices[q.correctIndex])}</strong></p>` : ''}
       ${lap ? `<p class="lap">${esc(lap)}</p>` : ''}
       <p class="expl">${esc(q.explanation)}</p>
-      <p class="src">${badge} Source: ${esc(q.source)}</p></div>` : '';
+      <p class="src">${badge} Source: ${esc(q.source)}</p>${badgeNote}</div>` : '';
   const restored = answered && q.removed.length ? `<p class="retired">Ruled out by the hint: ${q.removed.slice().sort().map(i => `<strong>${'ABCD'[i]}</strong> ${esc(q.choices[i])}`).join(' · ')}</p>` : '';
   return `<div tabindex="0" role="region" aria-labelledby="${prefix}mtitle" class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">
     ${fb}
     ${q.timeMax && !answered ? `<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" aria-hidden="true">${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>` : ''}
     ${intro}
     <div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${prefix}mtitle">${esc(q.category)}</div></div>${answered ? '' : badge}</div>
+    ${answered ? '' : badgeNote}
     ${purposeLine ? `<p class="purpose">${purposeLine}</p>` : ''}
     <h2 class="qtext" id="${prefix}qtext">${esc(q.text)}</h2>
     <div class="answers">${answers}</div>
@@ -654,10 +683,11 @@ function quizHTML() {
 export const quizTier = (right, total) => { const k = total ? right / total : 0; return k >= 0.9 ? 'Spa City local' : k >= 0.7 ? 'Bathhouse Row regular' : k >= 0.4 ? 'Getting to know the Row' : 'Visiting for the first time'; };
 function resultsHTML() {
   const qz = G.state.quiz; if (!qz) return '';
+  if (ui.reviewQuiz !== qz) { ui.reviewQuiz = qz; ui.reviewOpen = {}; }
   const right = qz.results.filter((r) => r.correct).length;
   const best = qz.kind === 'quick' ? G.save.data.best.quick : qz.kind === 'era' ? (G.save.data.best.era || {})[qz.era] : null;
   const bm = G.save.data.bestMeta; const bestMeta = bm ? (qz.kind === 'quick' ? bm.quick : bm.era && bm.era[qz.era]) : null;
-  const rows = qz.results.map((r) => { const b = BANK.find((x) => x.id === r.id); return `<li class="${r.correct ? 'y' : 'n'}"><span role="img" aria-label="${r.correct ? 'correct' : 'wrong'}">${r.correct ? '✔' : '✘'}</span> ${esc(b.question)} <small>— ${esc(b.answer)}</small></li>`; }).join('');
+  const rows = qz.results.map((r, i) => { const b = BANK.find((x) => x.id === r.id); return b ? reviewRowHTML(r, i, b, !!ui.reviewOpen[i]) : ''; }).join('');
   const title = qz.kind === 'daily' ? `Daily Challenge · ${dayWords(qz.date)}` : qz.kind === 'era' ? `Era Express · ${esc((ERA_MODES.find((m) => m.id === qz.era) || {}).label || '')}` : 'Quick 10';
   return `<div class="page-card results-card"><p class="eyebrow">${title}${qz.practice ? ' · Practice' : ''}</p>
     <div class="rc-head"><span class="pc-stamp" aria-hidden="true">${right}/${qz.total}</span><p class="pc-greet">Greetings from Hot Springs</p><p class="rc-tier">${esc(quizTier(right, qz.total))}</p></div>

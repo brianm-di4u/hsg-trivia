@@ -453,6 +453,8 @@ const ACTIONS = {
   },
   accuracy: a => { ui.allModes = a === 'all'; UI.update(); },
   'journal-facts': (a) => { ui.journalFacts[a] = !ui.journalFacts[a]; sfx('page'); UI.update(); },
+  'badge-note': (a) => { ui.badgeNotes[a] = !ui.badgeNotes[a]; sfx('click'); UI.update(); },
+  'review-row': (a) => { ui.reviewOpen[a] = !ui.reviewOpen[a]; sfx('page'); UI.update(); },
   'summit-redraw': () => { if (Game.cur().kind === 'human') Game.summitRedraw(); },
   'coach-next': () => UI.coachAction('next'),
   'coach-skip': () => { changeSettings({ seenCoach: true }); UI.coachAction('skip'); UI.announce('Tips off. Turn them back on in Settings.'); },
