@@ -317,6 +317,9 @@ body[data-theme="dark"] .badge.claim { color: #FFB38A; } body[data-theme="dark"]
 .rc-head .pc-stamp { animation: slam 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) both; --rot: 4deg; }
 .win-line { font-weight: 700; }
 .results-card .score { font-family: var(--font-mono); font-weight: 700; }
+.results-card .results-actions { margin: var(--space-4) 0; justify-content: flex-start; }
+.rec-scope { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-3); }
+.rec-scope .btn[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
 .review { padding-left: 0; list-style: none; display: grid; gap: 8px; font-size: 0.92rem; }
 .review li { display: grid; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--color-border); }
 .review li:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -869,10 +872,13 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
   .daily-cal { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
   .rec-table, .standings { table-layout: fixed; font-size: .9rem; }
   .rec-table :is(td, th), .win-card .standings :is(td, th) { padding: 5px 2px; }
-  .rc-head { display: grid; grid-template-columns: minmax(0,1fr) 76px; gap: 6px; }
-  .rc-head .pc-greet { margin: 0; align-self: center; }
+  .rc-head { display: grid; grid-template-columns: minmax(0,1fr) 76px; gap: 4px 6px; min-height: 0; margin: 2px 0 4px; }
+  .rc-head .pc-greet { margin: 0; align-self: center; font-size: 1.3rem; line-height: 1.08; }
   .rc-head .pc-stamp { position: static; grid-column: 2; grid-row: 1; font-size: 1rem; }
-  .rc-tier { grid-column: 1 / -1; }
+  .rc-tier { grid-column: 1 / -1; font-size: 0.95rem; line-height: 1.2; }
+  .results-card h2 { margin: 4px 0 6px; font-size: 1.38rem; line-height: 1.15; }
+  .results-card .score { margin: 4px 0 8px; font-size: 0.9rem; line-height: 1.25; }
+  .results-card .results-actions { margin: 8px 0; gap: 6px; }
   .results-card .row, .record-actions { display: grid; grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 430px), (orientation: landscape) and (max-height: 520px) {
@@ -3237,6 +3243,7 @@ function dailyIds(date) {
 
 function next() {
   const q = G.state.quiz;
+  if (!q || q.done) return;
   q.idx++;
   if (q.idx >= q.total) { finish(); return; }
   let src;
@@ -4873,17 +4880,19 @@ const freshRecord = () => ({ stats: zero(), ach: {}, profile: { title: null, cov
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const cnt = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(CAP, Math.floor(v))) : 0);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+function cleanCategories(cats) {
+  const out = {};
+  if (isObj(cats)) for (const [k, a] of Object.entries(cats).slice(0, 40)) {
+    if (k !== '__proto__' && Array.isArray(a)) out[String(k).slice(0, 40)] = [cnt(a[0]), Math.max(cnt(a[0]), cnt(a[1]))];
+  }
+  return out;
+}
 function cleanRecord(raw) {
   const out = freshRecord(); const r = isObj(raw) ? raw : {}; const s = isObj(r.stats) ? r.stats : {};
   for (const k of ['games', 'wins', 'bestStreak', 'stamps', 'summits']) out.stats[k] = cnt(s[k]);
   for (const l of LEVELS) { const a = isObj(s.byLevel) && Array.isArray(s.byLevel[l]) ? s.byLevel[l] : []; out.stats.byLevel[l] = [cnt(a[0]), Math.max(cnt(a[0]), cnt(a[1]))]; }
-  if (isObj(s.cat)) for (const [k, a] of Object.entries(s.cat).slice(0, 40)) if (Array.isArray(a)) out.stats.cat[String(k).slice(0, 40)] = [cnt(a[0]), Math.max(cnt(a[0]), cnt(a[1]))];
-  if (Object.hasOwn(r, 'quizCat')) {
-    out.quizCat = {};
-    if (isObj(r.quizCat)) for (const [k, pair] of Object.entries(r.quizCat).slice(0, 40)) {
-      if (k !== '__proto__' && Array.isArray(pair)) out.quizCat[k.slice(0, 40)] = [cnt(pair[0]), Math.max(cnt(pair[0]), cnt(pair[1]))];
-    }
-  }
+  out.stats.cat = cleanCategories(s.cat);
+  if (Object.hasOwn(r, 'quizCat')) out.quizCat = cleanCategories(r.quizCat);
   if (isObj(s.fastest)) for (const n of TARGET_SIZES) if (cnt(s.fastest[n]) > 0) out.stats.fastest[n] = cnt(s.fastest[n]);
   if (isObj(s.stars)) for (const n of TARGET_SIZES) for (const l of LEVELS) if (s.stars[n + ':' + l] === true) out.stats.stars[n + ':' + l] = true;
   if (isObj(r.ach)) for (const a of ACHIEVEMENTS) if (typeof r.ach[a.id] === 'string' && DAY.test(r.ach[a.id])) out.ach[a.id] = r.ach[a.id];
@@ -4939,7 +4948,7 @@ function applyIntent(data, intent) {
     if (st.wins >= 10) earn('old-hand');
     if (Object.values(st.cat).filter((a) => a[0] >= 10).length >= 8) earn('well-rounded');
   } else if (intent.kind === 'quiz') {
-    for (const [cat, pair] of Object.entries(intent.cats || {})) {
+    for (const [cat, pair] of Object.entries(cleanCategories(intent.cats))) {
       const counts = data.quizCat || (data.quizCat = {});
       const prev = counts[cat] || [0, 0];
       counts[cat] = [cnt(prev[0] + pair[0]), cnt(prev[1] + pair[1])];
@@ -4954,14 +4963,14 @@ function applyIntent(data, intent) {
   return { earned, best };
 }
 
-return { LEVELS, TARGET_SIZES, TARGET_NAMES, LEVEL_NAMES, ACHIEVEMENTS, ACH, COVERS, TITLES, JOURNAL_BEFORE, JOURNAL_KEYS, freshRecord, coverUnlocked, titleName, coverOf, cleanRecord, settleJournal, applyIntent };
+return { LEVELS, TARGET_SIZES, TARGET_NAMES, LEVEL_NAMES, ACHIEVEMENTS, ACH, COVERS, TITLES, JOURNAL_BEFORE, JOURNAL_KEYS, freshRecord, coverUnlocked, titleName, coverOf, cleanCategories, cleanRecord, settleJournal, applyIntent };
 })();
 
 // ── js/save.js
 const __m13 = (() => {
 const { NODES, LANDMARK, isLandmarkCat, stampCount } = __m2;
 const { TOKEN_SHAPES, TOKEN_COLORS } = __m3;
-const { TARGET_SIZES, freshRecord, cleanRecord, applyIntent, settleJournal } = __m12;
+const { TARGET_SIZES, freshRecord, cleanRecord, cleanCategories, applyIntent, settleJournal } = __m12;
 const KEY = 'hs-trivia-v1';
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -5330,6 +5339,25 @@ function createSaveStore({ storage = () => window.localStorage, newGeneration = 
     store.pending.quiz = [];
     return { ok: true, earned, dailyConflict };
   };
+  store.quizCats = () => {
+    const out = cleanCategories(store.data.quizCat);
+    const results = store.data.daily?.results || {};
+    const seenDaily = new Set();
+    for (const q of store.pending.quiz) {
+      if (!q?.cats) continue;
+      if (q.kind === 'daily') {
+        const claim = claims.get(q.date);
+        if (!validDay(q.date) || own(results, q.date) || seenDaily.has(q.date)) continue;
+        if (claim && (store.data.daily?.claims?.[q.date] !== claim || !store.data.daily?.started?.[q.date])) continue;
+        seenDaily.add(q.date);
+      }
+      for (const [cat, pair] of Object.entries(cleanCategories(q.cats))) {
+        const prev = out[cat] || [0, 0];
+        out[cat] = [Math.min(1e6, prev[0] + pair[0]), Math.min(1e6, prev[1] + pair[1])];
+      }
+    }
+    return out;
+  };
   store.commitDailyStart = (date) => {
     const practice = { ok: true, status: 'practice', reserved: false };
     if (!validDay(date) || store.dailyUsed(date)) return practice;
@@ -5404,7 +5432,7 @@ const { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES, 
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null };
+const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', setupBack: 'title' };
 
 function readyArtSrc(name) {
   return Assets.has(name) ? `assets/${name}.webp` : null;
@@ -5816,7 +5844,7 @@ function setupHTML() {
     <div class="seg" role="radiogroup" aria-label="Question difficulty">${Object.keys(Game.QDIFF).map((id, i) => `<button class="seg-b${su.qdiff === id ? ' on' : ''}" role="radio" aria-checked="${su.qdiff === id}" tabindex="${stop(su.qdiff === id, i, !!Game.QDIFF[su.qdiff])}" data-act="qdiff" data-arg="${id}" data-key="qdiff-${id}">${Game.QDIFF[id].label}</button>`).join('')}</div>
     <p class="hint" id="qdiff-hint">${QDIFF_HINT[su.qdiff] || QDIFF_HINT.adaptive}</p>
     <p class="hint">Answer timer: <strong>${G.state.settings.timer ? G.state.settings.timer + ' s' : 'Off'}</strong> · change it in Settings. Hot-seat: pass the device when the screen says so.</p>
-    <div class="row">${btn('goto', 'Back', { arg: 'title', cls: 'ghost' })}${btn('start-trail', 'Start the trip', { cls: 'primary' })}</div>
+    <div class="row">${btn('goto', 'Back', { arg: ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title', cls: 'ghost' })}${btn('start-trail', 'Start the trip', { cls: 'primary' })}</div>
   </div>`;
 }
 
@@ -6346,8 +6374,9 @@ function resultsHTML() {
     <p class="score">${pts(qz.score)} points (${right} of ${qz.total} right, ${timerWords(qz.timer)}) · best streak ${qz.bestStreak}${best ? ` · personal best ${bestWords(best, bestMeta)}` : ''}</p>
     ${qz.practice ? '<p class="practice">Practice (not counted): today’s Daily was already taken, so this run changes no result and no streak.</p>' : ''}
     ${qz.kind === 'daily' && !qz.practice ? `<p>Daily streak: <strong>${(G.save.data.daily && G.save.data.daily.streak) || 1}</strong></p><label for="share" class="sr-only">Share text</label><textarea id="share" readonly rows="3" data-key="share">${esc(Quiz.shareText(qz))}</textarea>${btn('copy-share', 'Copy result')}<p class="hint" id="share-note" aria-hidden="true"></p>` : ''}
-    ${saveWarn()}<ol class="review">${rows}</ol>
-    <div class="row">${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}${qz.kind === 'daily' ? '' : btn(qz.kind === 'era' ? 'era-start' : 'quick', 'Play again', { arg: qz.era || '', cls: 'primary', auto: true })}</div></div>`;
+    ${saveWarn()}
+    <div class="row results-actions">${qz.kind === 'daily' ? '' : btn(qz.kind === 'era' ? 'era-start' : 'quick', 'Play again', { arg: qz.era || '', cls: 'primary', auto: true })}${btn('goto', 'Play Trail Game', { arg: 'setup', cls: qz.kind === 'daily' ? 'primary' : '', auto: qz.kind === 'daily' })}${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}</div>
+    <ol class="review">${rows}</ol></div>`;
 }
 
 function eraHTML() {
@@ -6431,8 +6460,9 @@ function recordHTML() {
     const on = id === (ui.allModes ? 'all' : 'trail');
     return `<button class="btn ${on ? 'primary' : 'ghost'}" data-act="accuracy" data-key="accuracy-${id}" data-arg="${id}" aria-pressed="${on}">${label}</button>`;
   }).join('');
+  const quizCats = G.save.quizCats ? G.save.quizCats() : (d.quizCat || {});
   const cats = CATS.map((c) => {
-    const trip = st.cat[c.id] || [0, 0], quiz = ui.allModes && d.quizCat?.[c.id] || [0, 0];
+    const trip = st.cat[c.id] || [0, 0], quiz = ui.allModes && quizCats[c.id] || [0, 0];
     const a = [trip[0] + quiz[0], trip[1] + quiz[1]];
     return `<li><span class="cat-n">${ico(c.icon, c.color, c.ink, 22)} ${esc(c.id)}</span><span class="cat-bar" aria-hidden="true"><i style="width:${a[1] ? Math.round((100 * a[0]) / a[1]) : 0}%;background:${c.color}"></i></span><span class="cat-v">${a[1] ? `${pct(a[0], a[1])} <small>${a[0]}/${a[1]}</small>` : '<small>no answers yet</small>'}</span></li>`; }).join('');
   const jr = d.journal || {};
@@ -6458,14 +6488,15 @@ function recordHTML() {
     : `<span class="locked-item"><strong>${esc(label)}</strong><small>Locked: ${esc(cond)}</small></span>`);
   const titles = wear('title', '', 'No title', true, '', !d.profile.title) + TITLES.map((x) => wear('title', x.id, x.name, !!d.ach[x.need], ACH[x.need].text, d.profile.title === x.id)).join('');
   const covers = COVERS.map((c) => `<span class="cover-opt"><i class="cover-sw" style="background:linear-gradient(180deg,${c.from},${c.to})" aria-hidden="true"></i>${wear('cover', c.id, c.name, coverUnlocked(d, c), c.need ? ACH[c.need].text : '', coverOf(d).id === c.id)}</span>`).join('');
+  const backTo = ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : 'title';
   return `<div class="page-card record-card"><p class="eyebrow">${d.profile.title ? esc(titleName(d.profile.title)) : 'Valley of Vapors'}</p><h2>Trail record</h2>${saveWarn()}
-    <p class="hint">Kept in this browser. Only Trail Games with a human traveler count.</p>
+    <p class="hint">Kept in this browser. Trail statistics count trips with a human traveler.</p>
     <ul class="rec-tiles">${tiles}</ul>
     <h3>Against the computer</h3><table class="rec-table"><thead><tr><th scope="col">Level</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th></tr></thead><tbody>${levels}</tbody></table>
     <h3>Fastest wins</h3><ul class="rec-list">${fastest}</ul>
     <h3>Summit stars</h3><table class="rec-table stars"><thead><tr><th scope="col">Trip</th>${LEVELS.map((l) => `<th scope="col">vs ${LEVEL_NAMES[l]}</th>`).join('')}</tr></thead><tbody>${stars}</tbody></table>
     <h3>Accuracy by category</h3>
-    <div class="row" role="group" aria-label="Accuracy by category">${scope}</div>
+    <div class="rec-scope" role="group" aria-label="Accuracy by category">${scope}</div>
     ${ui.allModes ? '<p class="hint">Includes completed quizzes since tracking began. Practice is excluded.</p>' : ''}
     <ul class="rec-cats">${cats}</ul>
     <h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><strong>${d.best.quick || '—'}</strong></li><li><span>Era Express chapters scored</span><strong>${eraBest} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, G.today())}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>
@@ -6474,7 +6505,7 @@ function recordHTML() {
     <h3>Achievements <small>${earned.length} of ${ACHIEVEMENTS.length}</small></h3><ul class="ach-list">${ach}</ul>
     <h3>Titles</h3><div class="wear-row" role="group" aria-label="Title">${titles}</div>
     <h3>Passport covers</h3><div class="wear-row" role="group" aria-label="Passport cover">${covers}</div>
-    <div class="row">${btn('goto', 'Back', { arg: 'title', cls: 'primary', auto: true })}</div></div>`;
+    <div class="row">${btn('goto', 'Back', { arg: backTo, cls: 'primary', auto: true })}</div></div>`;
 }
 
 let toastQueue = [], toastBusy = false, toastTimer = 0, toastNow = null, toastShownAt = 0;
@@ -6928,10 +6959,29 @@ function leaveQuiz() {
   else scene('title');
 }
 function goto(name) {
-  if (name === 'title' && underlyingScene() === 'game') saveOnLeave();
-  if (name === 'title' && underlyingScene() === 'quiz') return leaveQuiz();
-  if (['help', 'settings'].includes(name)) prevScene = underlyingScene();
+  const from = underlyingScene();
+  if (name === 'title' && from === 'game') saveOnLeave();
+  if (name === 'title' && from === 'quiz') return leaveQuiz();
+  let returnKey = null;
+  if (from === 'record' && name === ui.recordBack) returnKey = 'goto:record';
+  if (from === 'setup' && name === ui.setupBack && name === 'results') returnKey = 'goto:setup';
+  if (name === 'record' && from !== 'record') {
+    ui.recordBack = from === 'win' && G.state.trail?.winner != null ? 'win' : 'title';
+    ui.allModes = false;
+  }
+  if (name === 'setup' && from !== 'setup') {
+    ui.setupBack = from === 'results' && G.state.quiz?.done ? 'results' : 'title';
+  }
+  if (name === 'title') {
+    ui.recordBack = 'title';
+    ui.setupBack = 'title';
+  }
+  if (['help', 'settings'].includes(name)) prevScene = from;
   scene(name);
+  if (returnKey) {
+    const opener = document.querySelector(`#scene-${name} [data-key="${CSS.escape(returnKey)}"]:enabled`);
+    if (opener && opener.getClientRects().length) UI.revealControl(opener);
+  }
 }
 
 G.hooks.syncPause = syncPause;
@@ -7189,7 +7239,13 @@ const ACTIONS = {
     const [kind, id] = a.split(':'); const r = G.save.commitProgress({ kind: 'profile', title: kind === 'title' ? id || null : G.save.data.profile.title, cover: kind === 'cover' ? id || null : G.save.data.profile.cover });
     noted(r); sfx('click'); UI.update();
   },
-  accuracy: a => { ui.allModes = a === 'all'; sfx('click'); UI.update(); },
+  accuracy: (a) => {
+    const next = a === 'all';
+    if (!!ui.allModes === next) return;
+    ui.allModes = next;
+    sfx('click');
+    UI.update();
+  },
   'journal-facts': (a) => { ui.journalFacts[a] = !ui.journalFacts[a]; sfx('page'); UI.update(); },
   'badge-note': (a) => { ui.badgeNotes[a] = !ui.badgeNotes[a]; sfx('click'); UI.update(); },
   'review-row': (a) => { ui.reviewOpen[a] = !ui.reviewOpen[a]; sfx('page'); UI.update(); },
@@ -7448,7 +7504,13 @@ function onKey(e) {
     return;
   }
   if (sc !== 'game') {
-    if (k === 'Escape' && sc !== 'title') { act(sc === 'help' || sc === 'settings' ? 'back' : 'goto', 'title'); return done(); }
+    if (k === 'Escape' && sc !== 'title') {
+      if (sc === 'help' || sc === 'settings') act('back');
+      else if (sc === 'record') act('goto', ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : 'title');
+      else if (sc === 'setup') act('goto', ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title');
+      else act('goto', 'title');
+      return done();
+    }
     return;
   }
   if (k === 'Escape') { if (ui.modal || ui.menuOpen) act('close-modal'); else act('menu'); return done(); }

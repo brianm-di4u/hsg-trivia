@@ -244,10 +244,13 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
   .daily-cal { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
   .rec-table, .standings { table-layout: fixed; font-size: .9rem; }
   .rec-table :is(td, th), .win-card .standings :is(td, th) { padding: 5px 2px; }
-  .rc-head { display: grid; grid-template-columns: minmax(0,1fr) 76px; gap: 6px; }
-  .rc-head .pc-greet { margin: 0; align-self: center; }
+  .rc-head { display: grid; grid-template-columns: minmax(0,1fr) 76px; gap: 4px 6px; min-height: 0; margin: 2px 0 4px; }
+  .rc-head .pc-greet { margin: 0; align-self: center; font-size: 1.3rem; line-height: 1.08; }
   .rc-head .pc-stamp { position: static; grid-column: 2; grid-row: 1; font-size: 1rem; }
-  .rc-tier { grid-column: 1 / -1; }
+  .rc-tier { grid-column: 1 / -1; font-size: 0.95rem; line-height: 1.2; }
+  .results-card h2 { margin: 4px 0 6px; font-size: 1.38rem; line-height: 1.15; }
+  .results-card .score { margin: 4px 0 8px; font-size: 0.9rem; line-height: 1.25; }
+  .results-card .results-actions { margin: 8px 0; gap: 6px; }
   .results-card .row, .record-actions { display: grid; grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 430px), (orientation: landscape) and (max-height: 520px) {

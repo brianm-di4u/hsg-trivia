@@ -218,10 +218,29 @@ function leaveQuiz() {
   else scene('title');
 }
 function goto(name) {
-  if (name === 'title' && underlyingScene() === 'game') saveOnLeave();
-  if (name === 'title' && underlyingScene() === 'quiz') return leaveQuiz();
-  if (['help', 'settings'].includes(name)) prevScene = underlyingScene();
+  const from = underlyingScene();
+  if (name === 'title' && from === 'game') saveOnLeave();
+  if (name === 'title' && from === 'quiz') return leaveQuiz();
+  let returnKey = null;
+  if (from === 'record' && name === ui.recordBack) returnKey = 'goto:record';
+  if (from === 'setup' && name === ui.setupBack && name === 'results') returnKey = 'goto:setup';
+  if (name === 'record' && from !== 'record') {
+    ui.recordBack = from === 'win' && G.state.trail?.winner != null ? 'win' : 'title';
+    ui.allModes = false;
+  }
+  if (name === 'setup' && from !== 'setup') {
+    ui.setupBack = from === 'results' && G.state.quiz?.done ? 'results' : 'title';
+  }
+  if (name === 'title') {
+    ui.recordBack = 'title';
+    ui.setupBack = 'title';
+  }
+  if (['help', 'settings'].includes(name)) prevScene = from;
   scene(name);
+  if (returnKey) {
+    const opener = document.querySelector(`#scene-${name} [data-key="${CSS.escape(returnKey)}"]:enabled`);
+    if (opener && opener.getClientRects().length) UI.revealControl(opener);
+  }
 }
 
 // ---------- game hooks used by the rules engine ----------
@@ -491,7 +510,13 @@ const ACTIONS = {
     const [kind, id] = a.split(':'); const r = G.save.commitProgress({ kind: 'profile', title: kind === 'title' ? id || null : G.save.data.profile.title, cover: kind === 'cover' ? id || null : G.save.data.profile.cover });
     noted(r); sfx('click'); UI.update();
   },
-  accuracy: a => { ui.allModes = a === 'all'; sfx('click'); UI.update(); },
+  accuracy: (a) => {
+    const next = a === 'all';
+    if (!!ui.allModes === next) return;
+    ui.allModes = next;
+    sfx('click');
+    UI.update();
+  },
   'journal-facts': (a) => { ui.journalFacts[a] = !ui.journalFacts[a]; sfx('page'); UI.update(); },
   'badge-note': (a) => { ui.badgeNotes[a] = !ui.badgeNotes[a]; sfx('click'); UI.update(); },
   'review-row': (a) => { ui.reviewOpen[a] = !ui.reviewOpen[a]; sfx('page'); UI.update(); },
@@ -768,7 +793,13 @@ function onKey(e) {
     return;
   }
   if (sc !== 'game') {
-    if (k === 'Escape' && sc !== 'title') { act(sc === 'help' || sc === 'settings' ? 'back' : 'goto', 'title'); return done(); }
+    if (k === 'Escape' && sc !== 'title') {
+      if (sc === 'help' || sc === 'settings') act('back');
+      else if (sc === 'record') act('goto', ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : 'title');
+      else if (sc === 'setup') act('goto', ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title');
+      else act('goto', 'title');
+      return done();
+    }
     return;
   }
   // ---- game scene ----

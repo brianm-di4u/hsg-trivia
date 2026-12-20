@@ -1,7 +1,7 @@
 // Intent-scoped v1 persistence. A preference never writes a cached progress snapshot.
 import { NODES, LANDMARK, isLandmarkCat, stampCount } from './board.js';
 import { TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
-import { TARGET_SIZES, freshRecord, cleanRecord, applyIntent, settleJournal } from './record.js';
+import { TARGET_SIZES, freshRecord, cleanRecord, cleanCategories, applyIntent, settleJournal } from './record.js';
 const KEY = 'hs-trivia-v1';
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -407,6 +407,26 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     else if (!write(next)) return { ...unavailable(), dailyConflict };
     store.pending.quiz = [];
     return { ok: true, earned, dailyConflict };
+  };
+  // Read-only category totals for completed counted quizzes, including eligible pending runs during blocked storage.
+  store.quizCats = () => {
+    const out = cleanCategories(store.data.quizCat);
+    const results = store.data.daily?.results || {};
+    const seenDaily = new Set();
+    for (const q of store.pending.quiz) {
+      if (!q?.cats) continue;
+      if (q.kind === 'daily') {
+        const claim = claims.get(q.date);
+        if (!validDay(q.date) || own(results, q.date) || seenDaily.has(q.date)) continue;
+        if (claim && (store.data.daily?.claims?.[q.date] !== claim || !store.data.daily?.started?.[q.date])) continue;
+        seenDaily.add(q.date);
+      }
+      for (const [cat, pair] of Object.entries(cleanCategories(q.cats))) {
+        const prev = out[cat] || [0, 0];
+        out[cat] = [Math.min(1e6, prev[0] + pair[0]), Math.min(1e6, prev[1] + pair[1])];
+      }
+    }
+    return out;
   };
   // The first question of a counted Daily was shown: today's Daily is taken from now on, so another run is practice (S6-18).
   store.commitDailyStart = (date) => {

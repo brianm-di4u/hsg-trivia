@@ -39,6 +39,7 @@ export function dailyIds(date) {
 
 export function next() {
   const q = G.state.quiz;
+  if (!q || q.done) return;
   q.idx++;
   if (q.idx >= q.total) { finish(); return; }
   let src;
