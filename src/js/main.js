@@ -229,6 +229,7 @@ G.hooks.syncPause = syncPause;
 // The same-origin scores adapter owns this hold, after validating the parent.
 G.hooks.hostHold = on => { hostHeld = !!on; syncPause(); };
 G.hooks.update = () => UI.update();
+G.hooks.markDirty = () => R.markDirty();
 G.hooks.setTravelOffer = (o, pan = false) => R.setTravelOffer(o, pan);
 G.hooks.announce = (m) => UI.announce(m);
 G.hooks.save = saveTrail;
@@ -978,7 +979,7 @@ function frameStep(ts) {
   fpsFrames++;
   if (G.paused) {
     if (ui.modal === 'trolley' && !ui.crash) R.frame(dt || 0.016, G.state, true);
-    else if (R.view.dirty && !ui.crash) R.frame(0, G.state, true);
+    else if ((R.view.dirty || (R.view.paintedRev | 0) < (R.view.rev | 0)) && !ui.crash) R.frame(0, G.state, true);
     return;
   }
   syncSoundscape(); UI.coachTick();
@@ -1087,8 +1088,8 @@ function publicState() {
     say: G.say,
     ui: {
       held: G.paused, waits: Game.waits(), rng: G.rng.state,
-      motion: { poses: R.view.tok, particles: R.view.particles.length, rings: R.view.particles.filter(p => p.kind === 'ring').length,
-        animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, cam: R.view.cam },
+      motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
+        animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
       ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
     art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok) },
@@ -1114,13 +1115,14 @@ window.__game = {
       const { players, ...rest } = s.trail;
       Object.assign(st.trail, rest);
       if (players) players.forEach((pp, i) => { if (pp && st.trail.players[i]) { Object.assign(st.trail.players[i], pp); if (pp.node !== undefined && NODES[pp.node]) { const n = NODES[pp.node]; const tp = R.tokenPos(st.trail.players[i]); tp.x = n.x; tp.y = n.y; } } });
+      R.markDirty();
     }
     if (s.question !== undefined) st.question = s.question === null ? null : Object.assign(st.question || {}, s.question);
     if (s.asked) st.asked = s.asked.slice();
     UI.update(); return true;
   },
-  // Idle = no tween, camera settled, board art decoded, and the modal's 0.22 s rise transition has finished.
-  isIdle() { const now = performance.now(); return !R.view.dirty && !R.view.lost && !R.isAnimating() && R.camSettled() && !R.artBusy() && (R.view.reduced || (now - ui.modalAt > 300 && now - ui.revealAt > 760 && now - (ui.answerAt || 0) > 1000)); },
+  // Idle = no pending paint revision, no tween, camera settled, board art decoded, and the modal's 0.22 s rise transition has finished.
+  isIdle() { const now = performance.now(); return !R.view.dirty && (R.view.paintedRev | 0) >= (R.view.rev | 0) && !R.view.lost && !R.isAnimating() && R.camSettled() && !R.artBusy() && (R.view.reduced || (now - ui.modalAt > 300 && now - ui.revealAt > 760 && now - (ui.answerAt || 0) > 1000)); },
   scene(name) { scene(name); return G.state.scene; },
   newGame(opts = {}) {
     if (opts.seed !== undefined) this.seed(opts.seed);
@@ -1161,9 +1163,11 @@ window.__game = {
         plates: (R.view.plateBoxes || []).map((b) => ({ ...b })),
         steamSources: R.STEAM_SRC(), thermalVents: THERMAL_VENTS.slice(), coldSpringPair: COLD_SPRING_PAIR.slice(), hasTrack: !!R.view.hasTrack, trailGate: R.view.trailGate ? { ...R.view.trailGate } : null };
       case 'tokenLayout': return t ? R.tokenLayout(t).map((it) => ({ id: it.p.id, seat: it.seat, shape: it.p.shape, act: it.act, x: it.x, y: it.y, scale: it.scale, lift: it.lift, lean: it.lean, sq: it.sq, groupSize: it.groupSize })) : [];
+      case 'particles': return R.view.particles.map((q) => ({ x: q.x, y: q.y, vx: q.vx, vy: q.vy, life: q.life, max: q.max, kind: q.kind }));
+      case 'burst': R.burst(args[0] ?? 500, args[1] ?? 400, args[2] || ['#D7263D', '#1D5BD6', '#F2A90C'], args[3] ?? 26, args[4] || 'spark'); return R.view.particles.length;
       case 'streetcar': return R.streetcarPose(args[0] ?? (R.view.reduced ? 30 : R.view.time));
       case 'ambient': return R.ambientInfo();
-      case 'ambientTime': R.view.time = Number(args[0]) || 0; R.view.dirty = true; R.frame(0, G.state); return R.view.time;
+      case 'ambientTime': R.view.time = Number(args[0]) || 0; R.markDirty(); R.frame(0, G.state); return R.view.time;
       case 'mapHit': {
         const r = document.querySelector('#board').getBoundingClientRect();
         return R.hitDest(args[0] - r.left, args[1] - r.top, t);

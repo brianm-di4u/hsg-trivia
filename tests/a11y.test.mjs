@@ -64,11 +64,35 @@ export const tests = [
       const to = s.board.landmarks['History'];
       const adj = await t.game('act', 'adj', to);
       await t.game('setState', { trail: { players: [{ node: adj[0] }] } });
+      await t.page.waitForFunction(() => window.__game.isIdle());
+      const samplePatch = async (nodeId) => {
+        const [sx, sy] = await t.game('act', 'screenOf', nodeId);
+        return t.page.evaluate(([px, py]) => {
+          const cv = document.querySelector('#board');
+          const r = cv.getBoundingClientRect();
+          const dpr = cv.width / Math.max(1, r.width);
+          const cx = Math.round((px - r.left) * dpr), cy = Math.round((py - r.top) * dpr);
+          const rad = Math.max(8, Math.round(14 * dpr));
+          const x0 = Math.max(0, Math.min(cv.width - rad * 2, cx - rad));
+          const y0 = Math.max(0, Math.min(cv.height - rad * 2, cy - rad));
+          const d = cv.getContext('2d').getImageData(x0, y0, rad * 2, rad * 2).data;
+          let sum = 0;
+          for (let i = 0; i < d.length; i += 4) sum += d[i] * 3 + d[i + 1] * 2 + d[i + 2];
+          return { x0, y0, w: rad * 2, sum, sample: Array.from(d.slice(0, 64)) };
+        }, [sx, sy]);
+      };
+      const beforeTo = await samplePatch(to);
       await t.game('act', 'roll', 1);
       await phase(t, 'choose');
       await t.game('act', 'choose', to);
       s = await t.state();
       t.expect(s.trail.phase !== 'moving', 'move completes instantly');
+      await t.page.waitForFunction(() => window.__game.isIdle());
+      const settled = await t.state();
+      t.expect(settled.ui.motion.paintedRev >= settled.ui.motion.rev, 'reduced arrival painted latest board revision before idle');
+      t.equal(settled.trail.players[0].node, to, 'traveler committed at History landmark');
+      const afterTo = await samplePatch(to);
+      t.expect(afterTo.sum !== beforeTo.sum, 'actual canvas pixels at destination changed after reduced arrival');
       await t.shot('33-reduced-motion');
     },
   },

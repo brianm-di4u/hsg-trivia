@@ -103,6 +103,7 @@ export function markDestination(index) {
     row.classList.toggle('sel', i === index);
     row.setAttribute('aria-current', String(i === index));
   });
+  G.hooks.markDirty?.();
 }
 
 const PIN_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>';
@@ -218,7 +219,7 @@ function isolateSheet() {
 export function update() {
   G.hooks.syncPause?.();
   const st = G.state; const sc = st.scene;
-  if (G.view && sc === 'game') G.view.dirty = true;
+  if (sc === 'game') { if (G.hooks.markDirty) G.hooks.markDirty(); else if (G.view) G.view.dirty = true; }
   syncToast();
   if (sc === 'title') write($('#scene-title'), titleHTML(), 'title');
   if (sc === 'setup') write($('#scene-setup'), setupHTML(), 'setup');

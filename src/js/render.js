@@ -19,8 +19,9 @@ export const view = {
   canvas: null, ctx: null, w: 0, h: 0, dpr: 1, theme: 'light', T: THEMES.light, fontsReady: false,
   cache: null, cacheKey: '', cacheBase: '', cacheBuilds: 0, resizedAt: -1e9, settleMs: 150, settleTimer: 0, cam: { x: BW / 2, y: BH / 2, z: 1 }, camTarget: { x: BW / 2, y: BH / 2, z: 1 },
   duskOn: false, duskA: 0, duskStep: 0, mode: 'fit', backdrop: true, reduced: false, tok: {}, anims: [], particles: [], fx: { slump: 0, chill: 0 }, drag: null, manual: false, time: 0,
-  edge: 0, gl: 0, gr: 0, lost: false, recoveries: 0, onRestore: null, travelOffer: null,
+  edge: 0, gl: 0, gr: 0, lost: false, recoveries: 0, onRestore: null, travelOffer: null, rev: 0, paintedRev: 0, dirty: true,
 };
+export function markDirty() { view.rev = (view.rev | 0) + 1; view.dirty = true; }
 
 // Edge polylines by node pair, for path previews that follow the baked route.
 const EDGE_PTS = new Map();
@@ -33,10 +34,10 @@ export function initView(canvas) {
   // Zoom's label changes width with the view, the font and the text size.
   const tools = new ResizeObserver(measureZoom);
   tools.observe(document.querySelector('#btn-zoom'));
-  Assets.onLoad(() => { view.cacheKey = ''; view.dirty = true; });
+  Assets.onLoad(() => { view.cacheKey = ''; markDirty(); });
   // Canvas text never starts a font load: ask for the board's faces (inlined in the CSS) before the first bake.
   Promise.allSettled(['700 16px Kalam', '400 16px Kalam', '16px Rye'].map((f) => document.fonts.load(f)))
-    .then(() => { view.fontsReady = true; view.cacheKey = ''; view.dirty = true; });
+    .then(() => { view.fontsReady = true; view.cacheKey = ''; markDirty(); });
   resize();
 }
 
@@ -47,7 +48,7 @@ function measureZoom() {
     l: box.left - stage.left - 4, r: box.right - stage.left + 4,
     t: box.top - stage.top - 4, b: box.bottom - stage.top + 4, weight: 1000,
   } : null;
-  view.dirty = true;
+  markDirty();
 }
 
 export function resize() {
@@ -70,7 +71,7 @@ export function resize() {
 // spaces this far in from the screen's side edges: the fitted board is a little narrower and a followed one stops short of the edge.
 export function setEdgeGuard(px) { if (view.edge !== px) { view.edge = px; if (view.canvas) resize(); } }
 
-export function setTheme(name) { view.theme = name; view.T = THEMES[name]; view.cacheKey = ''; }
+export function setTheme(name) { view.theme = name; view.T = THEMES[name]; view.cacheKey = ''; markDirty(); }
 
 // S4-08 / W3-P-N03: the 'Day to dusk' theme lets the painted night come in over the day board as the trip goes on:
 // the leader's stamps as a share of the target take it to DUSK_AT_STAMPS (golden hour when the last stamp lands),
@@ -81,7 +82,7 @@ export function setDusk(on) {
   if (view.duskOn !== next) {
     view.duskOn = next;
     if (!next) { view.duskA = 0; view.duskStep = 0; }
-    view.cacheKey = ''; view.dirty = true;
+    view.cacheKey = ''; markDirty();
   }
 }
 export function duskGoal(st) {
@@ -96,7 +97,7 @@ function stepDusk(st, dt) {
   const goal = duskGoal(st);
   view.duskA = view.reduced ? goal : view.duskA + Math.max(-DUSK_SPEED * dt, Math.min(DUSK_SPEED * dt, goal - view.duskA));
   const step = Math.round(view.duskA * 10) / 10;
-  if (step !== view.duskStep) { view.duskStep = step; view.dirty = true; }
+  if (step !== view.duskStep) { view.duskStep = step; markDirty(); }
 }
 
 // The edge guard applies in play only: the title backdrop is not touched.
@@ -166,7 +167,7 @@ function ensureCache() {
   const base = `${view.theme}:${art ? art.width : 0}:${view.fontsReady}:${grade}:${dusk ? dusk.width : 0}:${hasTrack ? 1 : 0}`;
   const wait = view.settleMs - (performance.now() - view.resizedAt);
   if (view.cache && view.cacheBase === base && wait > 0 && res !== view.cache.width && Math.abs(res - view.cache.width) <= view.cache.width * RESIZE_KEEP) {
-    if (!view.settleTimer) view.settleTimer = setTimeout(() => { view.settleTimer = 0; view.dirty = true; }, wait + 5);
+    if (!view.settleTimer) view.settleTimer = setTimeout(() => { view.settleTimer = 0; markDirty(); }, wait + 5);
     return;
   }
   const c = view.cache && view.cache.width === res ? view.cache : document.createElement('canvas');
@@ -460,15 +461,15 @@ function backdropCenter() {
   const cl = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(Math.max(v, lo), hi));
   return { x: cl(f.x, hw, BW - hw), y: cl(f.y - ((f.at ?? 0.5) - 0.5) * view.h / s, hh, BH - hh) };
 }
-export function setCameraMode(mode) { view.dirty = true; view.mode = mode; view.manual = false; }
+export function setCameraMode(mode) { markDirty(); view.mode = mode; view.manual = false; }
 export function setTravelOffer(offer, pan = false) {
   const prev = view.travelOffer;
   const same = (!prev && !offer) || (prev && offer && prev.kind === offer.kind && prev.from === offer.from
     && prev.selected === offer.selected && !!prev.panned === !!offer.panned && prev.options.length === offer.options.length
     && prev.options.every((id, i) => id === offer.options[i]));
   if (pan && offer) view.manual = false;
-  if (!same) { view.travelOffer = offer; view.dirty = true; }
-  else if (pan && offer) view.dirty = true;
+  if (!same) { view.travelOffer = offer; markDirty(); }
+  else if (pan && offer) markDirty();
 }
 function camGoal(focus) {
   if (view.backdrop) return { ...backdropCenter(), z: 1 };
@@ -481,19 +482,51 @@ function camGoal(focus) {
   }
   return { x: BW / 2, y: BH / 2, z: 1 };
 }
-export function snapCamera(focus) { view.dirty = true; const g = camGoal(focus || view.focus); Object.assign(view.cam, g); Object.assign(view.camTarget, g); }
+export function snapCamera(focus) { markDirty(); const g = camGoal(focus || view.focus); Object.assign(view.cam, g); Object.assign(view.camTarget, g); }
 export const camSettled = () => view.backdrop || Math.abs(view.cam.x - view.camTarget.x) < 0.5 && Math.abs(view.cam.y - view.camTarget.y) < 0.5 && Math.abs(view.cam.z - view.camTarget.z) < 0.003;
 
 export function worldToScreen(x, y) { const s = baseScale() * view.cam.z; return [(x - view.cam.x) * s + midX(), (y - view.cam.y) * s + view.h / 2]; }
 export function screenToWorld(x, y) { const s = baseScale() * view.cam.z; return [(x - midX()) / s + view.cam.x, (y - view.h / 2) / s + view.cam.y]; }
 
 export function panBy(dx, dy) {
-  const s = baseScale() * view.cam.z; view.manual = true; view.dirty = true;
+  const s = baseScale() * view.cam.z; view.manual = true; markDirty();
   view.camTarget.x = view.cam.x = Math.min(BW, Math.max(0, view.cam.x - dx / s));
   view.camTarget.y = view.cam.y = Math.min(BH, Math.max(0, view.cam.y - dy / s));
 }
 
 // ---------- tokens and animation ----------
+export const MAX_PARTICLES = 120;
+const DRAG_K = -60 * Math.log(0.98); // elapsed-time horizontal damping matching 0.98/frame at 60 Hz
+const PARTICLE_POOL = Array.from({ length: MAX_PARTICLES }, () => ({
+  _live: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 0, c: '', kind: 'spark', s: 2, rot: 0, g: 260,
+}));
+let poolCursor = 0;
+function clearParticles() {
+  for (let i = 0; i < view.particles.length; i++) view.particles[i]._live = false;
+  view.particles.length = 0;
+}
+function spawnParticle(x, y, vx, vy, life, max, c, kind, s, rot = 0, g = 260) {
+  if (view.reduced) return null;
+  let slot = null;
+  if (view.particles.length < MAX_PARTICLES) {
+    for (let n = 0; n < MAX_PARTICLES; n++) {
+      const idx = (poolCursor + n) % MAX_PARTICLES;
+      if (!PARTICLE_POOL[idx]._live) { slot = PARTICLE_POOL[idx]; slot._live = true; poolCursor = (idx + 1) % MAX_PARTICLES; break; }
+    }
+    if (slot) view.particles.push(slot);
+  } else {
+    let idx = view.particles.findIndex((p) => p.kind !== 'ring');
+    if (idx < 0) idx = 0;
+    slot = view.particles.splice(idx, 1)[0];
+    view.particles.push(slot);
+  }
+  if (!slot) return null;
+  slot.x = x; slot.y = y; slot.vx = vx; slot.vy = vy; slot.life = life; slot.max = max;
+  slot.c = c; slot.kind = kind; slot.s = s; slot.rot = rot; slot.g = g;
+  markDirty();
+  return slot;
+}
+
 export function tokenPos(p) {
   const id = Number.isInteger(p?.id) ? p.id : 0;
   if (!view.tok[id]) {
@@ -503,19 +536,19 @@ export function tokenPos(p) {
   return view.tok[id];
 }
 export function resetTokens() {
-  view.tok = {}; view.anims = []; view.journey = null; view.particles = [];
-  view.bubble = null; view.nudge = null; view.tip = null; view.dirty = true;
+  view.tok = {}; view.anims = []; view.journey = null; clearParticles();
+  view.bubble = null; view.nudge = null; view.tip = null; markDirty();
 }
 function plant(tp, node) {
   tp.lift = tp.sq = tp.lean = 0;
   if (node) { tp.x = node.x; tp.y = node.y; }
-  view.dirty = true;
+  markDirty();
 }
 export function setReduced(on) {
   if (view.reduced === on) return;
-  view.reduced = on; view.dirty = true;
+  view.reduced = on; markDirty();
   if (!on) return;
-  view.particles = []; view.anims = [];
+  clearParticles(); view.anims = [];
   for (const tp of Object.values(view.tok)) plant(tp);
   // Keep just the contracted arrival. Held moves must wait for the next active frame.
   if (view.journey) view.journey.settle = true;
@@ -523,12 +556,14 @@ export function setReduced(on) {
 export function animate(dur, update, done, owner) {
   if (view.reduced || dur <= 0) { update(1); done && done(); return; }
   view.anims.push({ t: 0, dur, update, done, owner });
+  markDirty();
 }
 export function finishAnims() {
   view.anims = [];
   for (const tp of Object.values(view.tok)) plant(tp);
   view.journey?.finish();
   Object.assign(view.cam, view.camTarget);
+  markDirty();
 }
 export const isAnimating = () => !!view.journey || view.anims.length > 0;
 
@@ -595,13 +630,13 @@ export function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, sp
 }
 
 // a ring that spreads across the stone seat where a token lands
-function ring(x, y, c = 'rgba(255,248,226,0.95)') { if (!view.reduced) view.particles.push({ x, y, vx: 0, vy: 0, life: 0, max: 0.45, c, kind: 'ring', s: 9, rot: 0, g: 0 }); }
+function ring(x, y, c = 'rgba(255,248,226,0.95)') { spawnParticle(x, y, 0, 0, 0, 0.45, c, 'ring', 9, 0, 0); }
 
 function dust(x, y) {
   if (view.reduced) return;
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    view.particles.push({ x: x + Math.cos(a) * 6, y: y + Math.sin(a) * 6 * SQ, vx: Math.cos(a) * 26, vy: Math.sin(a) * 12 - 6, life: 0, max: 0.35, c: 'rgba(235,225,200,0.8)', kind: 'puff', s: 2.2, rot: 0, g: 0 });
+    spawnParticle(x + Math.cos(a) * 6, y + Math.sin(a) * 6 * SQ, Math.cos(a) * 26, Math.sin(a) * 12 - 6, 0, 0.35, 'rgba(235,225,200,0.8)', 'puff', 2.2, 0, 0);
   }
 }
 
@@ -613,13 +648,13 @@ export function slump(p, cold = false) {
   const tp = tokenPos(p);
   animate(420, (k) => { const w = Math.sin(Math.PI * k); tp.sq = 0.8 * w; tp.lean = -0.2 * w; }, () => plant(tp), p.id);
   if (!cold) return;
-  for (let i = 0; i < 9; i++) view.particles.push({ x: tp.x + (i - 4) * 2.2, y: tp.y - 8, vx: (i - 4) * 5, vy: -22 - (i % 3) * 8, life: 0, max: 0.8 + (i % 3) * 0.15, c: i % 2 ? 'rgba(176,206,232,0.9)' : 'rgba(214,228,240,0.85)', kind: 'puff', s: 2.6, rot: 0, g: -30 });
+  for (let i = 0; i < 9; i++) spawnParticle(tp.x + (i - 4) * 2.2, tp.y - 8, (i - 4) * 5, -22 - (i % 3) * 8, 0, 0.8 + (i % 3) * 0.15, i % 2 ? 'rgba(176,206,232,0.9)' : 'rgba(214,228,240,0.85)', 'puff', 2.6, 0, -30);
 }
 
 export function rippleBurst(x, y) {
   if (view.reduced) return;
   for (let i = 0; i < 2; i++) {
-    view.particles.push({ x, y, vx: 0, vy: 0, life: -i * 0.12, max: 0.55, c: i ? 'rgba(158,216,232,0.92)' : 'rgba(29,111,154,0.92)', kind: 'ring', s: 10 + i * 3, rot: 0, g: 0 });
+    spawnParticle(x, y, 0, 0, -i * 0.12, 0.55, i ? 'rgba(158,216,232,0.92)' : 'rgba(29,111,154,0.92)', 'ring', 10 + i * 3, 0, 0);
   }
 }
 
@@ -628,13 +663,13 @@ export function burst(x, y, colors, n = 26, kind = 'spark') {
   const r = makeRng((x * 31 + y * 17 + view.time) | 0);
   for (let i = 0; i < n; i++) {
     const a = r.next() * Math.PI * 2, sp = 60 + r.next() * 160;
-    view.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (kind === 'confetti' ? 120 : 40), life: 0, max: 0.9 + r.next() * 0.8, c: colors[i % colors.length], kind, s: 2 + r.next() * 3, rot: r.next() * 6, g: 260 });
+    spawnParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp - (kind === 'confetti' ? 120 : 40), 0, 0.9 + r.next() * 0.8, colors[i % colors.length], kind, 2 + r.next() * 3, r.next() * 6, 260);
   }
 }
 
 // ---------- frame ----------
 // S6-11: with reduced motion nothing on the board moves by itself, so an idle screen is not redrawn every other frame. It is redrawn at once when anything
-// animates, is shown or changes (busy, dirty), and otherwise every IDLE_REDRAW_S as a safety net for a change that did not say so (was: every other frame, 30 a second).
+// animates, is shown or changes (busy, dirty, stale revision), and otherwise every IDLE_REDRAW_S as a safety net for a change that did not say so.
 export const IDLE_REDRAW_S = 0.5;
 export function frame(dt, st, held = false) {
   if (document.hidden || view.lost) return;
@@ -655,13 +690,21 @@ export function frame(dt, st, held = false) {
   view.cam.x = lerp(view.cam.x, view.camTarget.x, k); view.cam.y = lerp(view.cam.y, view.camTarget.y, k); view.cam.z = lerp(view.cam.z, view.camTarget.z, k);
   if (view.backdrop && !view.reduced) { const f = backdropCenter(); view.cam.x = f.x + Math.sin(view.time * 0.05) * 16; view.cam.y = f.y + Math.cos(view.time * 0.04) * 10; }
   // With only ambient motion (steam, backdrop drift, the active token's bob) a 30 fps redraw is enough;
-  // tweens, particles, camera moves and destination pulses draw every frame.
+  // tweens, particles, camera moves, pending revisions and destination pulses draw every frame.
   const t = st && st.trail; const pulsing = t && st.mode === 'trail' && !view.backdrop && (['choose', 'warp'].includes(t.phase) || !!view.travelOffer);
-  const busy = view.anims.length || view.particles.length || !camSettled() || (pulsing && !view.reduced && !held) || view.dirty || view.bubble || view.tip || view.nudge;
+  const stale = view.dirty || (view.paintedRev | 0) < (view.rev | 0);
+  const busy = view.anims.length || view.particles.length || !camSettled() || (pulsing && !view.reduced && !held) || stale || view.bubble || view.tip || view.nudge;
   view.odd = !view.odd;
   if (view.reduced && !busy) { view.idleFor = (view.idleFor || 0) + dt; if (view.idleFor < IDLE_REDRAW_S) return; }
   view.idleFor = 0;
-  if (busy || view.odd || view.reduced) { view.dirty = false; view.draws = (view.draws | 0) + 1; draw(st, dt + (busy ? 0 : view.lastSkip || 0)); view.lastSkip = 0; } else view.lastSkip = dt;
+  if (busy || view.odd || view.reduced) {
+    const paintRev = view.rev | 0;
+    view.draws = (view.draws | 0) + 1;
+    draw(st, dt + (busy ? 0 : view.lastSkip || 0));
+    view.lastSkip = 0;
+    view.paintedRev = paintRev;
+    view.dirty = (view.paintedRev | 0) < (view.rev | 0);
+  } else view.lastSkip = dt;
 }
 
 export const PRINT_INSET = 12;
@@ -707,7 +750,7 @@ function draw(st, dt) {
 
 // A speech bubble over a pawn (S4-01): one at a time, a few seconds, then gone. It is words, so reduced motion keeps it but skips the fade.
 const BUBBLE_S = 3.6;
-export function say(p, text) { view.bubble = { id: p.id, text, at: view.time }; view.dirty = true; }
+export function say(p, text) { view.bubble = { id: p.id, text, at: view.time }; markDirty(); }
 function drawBubble(ctx, dpr, trail, T) {
   const b = view.bubble; const age = view.time - b.at;
   const p = trail.players.find((x) => x.id === b.id);
@@ -1254,12 +1297,23 @@ function drawAmbient(ctx, dt) {
 
 // Steam: soft puffs rising from the bathhouse roofs and thermal vents only (3–30; never Happy Hollow's cold spring 13–47).
 export const STEAM_SRC = () => (GEO.steam || []).concat(THERMAL_VENTS.map((id) => [NODES[id].x, NODES[id].y]));
-let PUFF = null;
-function puff() {
-  if (PUFF) return PUFF;
-  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
-  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); PUFF = c; return c;
+const PUFFS = new Map();
+function puff(color = 'rgba(255,255,255,1)') {
+  let c = PUFFS.get(color);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  if (color === 'rgba(255,255,255,1)') {
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  } else {
+    g.fillStyle = color; g.fillRect(0, 0, 64, 64);
+    g.globalCompositeOperation = 'destination-in';
+    const m = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(0.55, 'rgba(0,0,0,0.45)'); m.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = m; g.fillRect(0, 0, 64, 64);
+  }
+  PUFFS.set(color, c); return c;
 }
 function drawSteam(ctx) {
   if (view.reduced) return;
@@ -1290,16 +1344,33 @@ function drawSteam(ctx) {
 }
 
 function drawParticles(ctx, dt = 1 / 60) {
-  dt = Math.min(0.05, dt || 1 / 60);
-  view.particles = view.particles.filter((q) => (q.life += dt) < q.max);
-  for (const q of view.particles) {
+  dt = Math.min(0.05, Math.max(0, dt || 1 / 60));
+  const list = view.particles;
+  let w = 0;
+  for (let i = 0; i < list.length; i++) {
+    const q = list[i];
+    const prev = q.life;
+    q.life = prev + dt;
+    if (q.life >= q.max) { q._live = false; continue; }
+    list[w++] = q;
     if (q.life < 0) continue;
-    q.vy += (q.g ?? 260) * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.98; q.rot += dt * 6;
-    ctx.globalAlpha = 1 - q.life / q.max; ctx.fillStyle = q.c;
+    const step = prev < 0 ? q.life : dt;
+    const g = q.g ?? 260;
+    const decay = Math.exp(-DRAG_K * step);
+    q.x += q.vx * (1 - decay) / DRAG_K;
+    q.vx *= decay;
+    q.y += q.vy * step + 0.5 * g * step * step;
+    q.vy += g * step;
+    q.rot += step * 6;
+    const u = Math.max(0, Math.min(1, q.life / q.max));
+    const easeOut = 1 - (1 - u) * (1 - u);
+    ctx.globalAlpha = 1 - u; ctx.fillStyle = q.c;
     if (q.kind === 'confetti') { ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot); ctx.fillRect(-q.s, -q.s / 2, q.s * 2, q.s); ctx.restore(); }
-    else if (q.kind === 'ring') { const r = q.s * (1 + (q.life / q.max) * 1.6); ctx.strokeStyle = q.c; ctx.lineWidth = 2; ell(ctx, q.x, q.y, r); ctx.stroke(); }
-    else { ctx.beginPath(); ctx.arc(q.x, q.y, q.s * (q.kind === 'puff' ? 1 + q.life * 4 : 1), 0, 7); ctx.fill(); }
+    else if (q.kind === 'ring') { const r = q.s * (1 + easeOut * 1.6); ctx.strokeStyle = q.c; ctx.lineWidth = 2; ell(ctx, q.x, q.y, r); ctx.stroke(); }
+    else if (q.kind === 'puff') { const r = q.s * (1 + easeOut * 2.4); ctx.drawImage(puff(q.c), q.x - r, q.y - r, r * 2, r * 2); }
+    else { ctx.beginPath(); ctx.arc(q.x, q.y, q.s, 0, 7); ctx.fill(); }
   }
+  list.length = w;
   ctx.globalAlpha = 1;
 }
 
@@ -1345,16 +1416,18 @@ export const nearestDest = (sx, sy, trail) => nearestOf(destIds(trail), sx, sy, 
 export const spaceAt = (sx, sy) => nearestOf(NODES.map((n) => n.id), sx, sy, hitRadius() * 0.85);
 // A tap that missed: the nearest destination's ring pulses once (it stays lit for the same moment under reduced motion).
 const NUDGE_S = 0.8;
-export function nudgeDest(id) { view.nudge = { id, at: view.time }; view.dirty = true; }
+export function nudgeDest(id) { view.nudge = { id, at: view.time }; markDirty(); }
 function drawNudge(ctx) {
   const nu = view.nudge; const age = view.time - nu.at;
   if (age > NUDGE_S) { view.nudge = null; return; }
-  const n = NODES[nu.id]; const k = age / NUDGE_S;
-  ctx.save(); ctx.globalAlpha = view.reduced ? 1 : 1 - k; ctx.lineWidth = 5.5; ctx.strokeStyle = '#FFFFFF'; ell(ctx, n.x, n.y, spaceR(n) + 9 + (view.reduced ? 6 : k * 26)); ctx.stroke();
-  ctx.lineWidth = 2.4; ctx.strokeStyle = '#1F2A24'; ell(ctx, n.x, n.y, spaceR(n) + 9 + (view.reduced ? 6 : k * 26) + 3); ctx.stroke(); ctx.restore();
+  const n = NODES[nu.id]; const k = Math.max(0, Math.min(1, age / NUDGE_S));
+  const ease = 1 - (1 - k) * (1 - k);
+  const rad = spaceR(n) + 9 + (view.reduced ? 6 : ease * 26);
+  ctx.save(); ctx.globalAlpha = view.reduced ? 1 : 1 - k; ctx.lineWidth = 5.5; ctx.strokeStyle = '#FFFFFF'; ell(ctx, n.x, n.y, rad); ctx.stroke();
+  ctx.lineWidth = 2.4; ctx.strokeStyle = '#1F2A24'; ell(ctx, n.x, n.y, rad + 3); ctx.stroke(); ctx.restore();
 }
 // The name of a space, on hover or a long press: view.tip = { id, text }.
-export function setTip(id, text) { if (id === null || id === undefined) { if (view.tip) { view.tip = null; view.dirty = true; } return; } if (!view.tip || view.tip.id !== id) { view.tip = { id, text }; view.dirty = true; } }
+export function setTip(id, text) { if (id === null || id === undefined) { if (view.tip) { view.tip = null; markDirty(); } return; } if (!view.tip || view.tip.id !== id) { view.tip = { id, text }; markDirty(); } }
 function drawTip(ctx, dpr) {
   const tp = view.tip; const n = NODES[tp.id];
   const [sx, sy] = worldToScreen(n.x, n.y); const s = baseScale() * view.cam.z;
@@ -1381,8 +1454,8 @@ function recoverCanvas() {
   recoverTimer = 0;
   if (view.ctx && view.ctx.isContextLost && view.ctx.isContextLost()) return; // still lost: contextrestored brings us back here
   view.lost = false; view.recoveries++;
-  view.cache = null; view.cacheKey = ''; TABLE = null; SKY = null; PUFF = null;
-  view.dirty = true;
+  view.cache = null; view.cacheKey = ''; TABLE = null; SKY = null; PUFFS.clear();
+  markDirty();
   if (view.onRestore) view.onRestore();
 }
 const queueRecover = () => { if (!recoverTimer) recoverTimer = setTimeout(recoverCanvas, 0); };
