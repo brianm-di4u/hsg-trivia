@@ -412,10 +412,18 @@ function nearestLine(p) {
   const n = Game.nearestStamp(p); if (!n) return '';
   return `<p class="hint nearest">Nearest missing stamp: <strong>${esc(NODES[n.id].name)}</strong>, ${plural(n.spaces, 'space')} away.</p>`;
 }
-// The one traveler ahead on stamps, then tickets; nobody when two are level (and nobody in a solo trip).
-function leaderOf(t) {
+// Pre-target: ahead on stamps, then tickets. Once any traveler qualifies for the climb, compare qualified climbers
+// by minimum remaining weighted movement to the Mountain Tower (clearing the unique lead on equal distance).
+export function leaderOf(t) {
+  if (!t || t.players.length < 2) return null;
+  const climbers = t.players.filter((q) => stampCount(q) >= t.target);
+  if (climbers.length) {
+    const dists = climbers.map((q) => hops(q.node, TOWER, true));
+    const best = Math.min(...dists);
+    const lead = climbers.filter((_, i) => dists[i] === best);
+    return lead.length === 1 ? lead[0] : null;
+  }
   const score = (q) => stampCount(q) * 1000 + q.tickets;
-  if (t.players.length < 2) return null;
   const top = Math.max(...t.players.map(score)); const lead = t.players.filter((q) => score(q) === top);
   return lead.length === 1 ? lead[0] : null;
 }
@@ -464,11 +472,23 @@ function panelHTML() {
     default: action = `<p class="status">${who} ${ai ? 'is thinking…' : ['question', 'feedback'].includes(t.phase) ? 'answers at ' + esc(NODES[p.node].name) : '— your move'}</p>`;
   }
   const leader = leaderOf(t);
+  const climbers = t.players.filter((q) => stampCount(q) >= t.target);
+  const minClimb = climbers.length ? Math.min(...climbers.map((q) => hops(q.node, TOWER, true))) : null;
+  const tiedClimbers = new Set(!leader && climbers.length > 1 ? climbers.filter((q) => hops(q.node, TOWER, true) === minClimb) : []);
   const mates = t.players.filter((q) => q.id !== p.id && q.node === p.node);
   const shapeLabel = (q) => TOKEN_NAMES[(Number.isInteger(q?.id) && q.id >= 0 ? q.id : 0) % TOKEN_NAMES.length];
-  const players = t.players.map((q, i) => `<li class="pl${i === t.turn ? ' on' : ''}${q === leader ? ' ahead' : ''}" style="--pc:${q.color}">${tokenIco(q, 30)}
-      <span class="pname">${esc(q.name)}<span class="sr-only"> (${shapeLabel(q)})</span>${q.kind === 'ai' ? ` <small>AI · ${q.level}</small>` : ''}${q === leader ? ' <small class="lead">ahead</small>' : ''}${q.id !== p.id && q.node === p.node ? ' <small class="co">same space</small>' : ''}${q.skip ? ' <small class="warn">skips next</small>' : ''}${q.kind === 'ai' && Game.personaTrait(q.persona) ? `<small class="trait">${esc(Game.personaTrait(q.persona))}</small>` : ''}</span>
-      ${stampPips(q, t.target)}<span class="pstat"><span>${stampCount(q)}/${t.target}</span><span class="tix" title="Bath tickets">${TICKET}<span class="sr-only">tickets:</span> ${q.tickets}</span></span></li>`).join('');
+  const players = t.players.map((q, i) => {
+    const qEl = stampCount(q) >= t.target;
+    const qRem = qEl ? hops(q.node, TOWER, true) : null;
+    const climbTag = qEl
+      ? (q.node === TOWER
+        ? ' <small class="climb-dist">at Tower</small>'
+        : ` <small class="climb-dist">${plural(qRem, 'pt')} to Tower<span class="sr-only"> (${plural(qRem, 'movement point')} to the Mountain Tower)</span></small>`)
+      : '';
+    return `<li class="pl${i === t.turn ? ' on' : ''}${q === leader ? ' ahead' : ''}" style="--pc:${q.color}">${tokenIco(q, 30)}
+      <span class="pname">${esc(q.name)}<span class="sr-only"> (${shapeLabel(q)})</span>${q.kind === 'ai' ? ` <small>AI · ${q.level}</small>` : ''}${q === leader ? ' <small class="lead">ahead</small>' : ''}${tiedClimbers.has(q) ? ' <small class="climb-tie">tied</small>' : ''}${climbTag}${q.id !== p.id && q.node === p.node ? ' <small class="co">same space</small>' : ''}${q.skip ? ' <small class="warn">skips next</small>' : ''}${q.kind === 'ai' && Game.personaTrait(q.persona) ? `<small class="trait">${esc(Game.personaTrait(q.persona))}</small>` : ''}</span>
+      ${stampPips(q, t.target)}<span class="pstat"><span>${stampCount(q)}/${t.target}</span><span class="tix" title="Bath tickets">${TICKET}<span class="sr-only">tickets:</span> ${q.tickets}</span></span></li>`;
+  }).join('');
   const el = Game.eligible(p);
   // Where the active token stands: the district painting, its blurb and the space name.
   const here = NODES[p.node]; const hd = here.district && DISTRICT[here.district];
@@ -681,7 +701,13 @@ function passportHTML() {
     <p>${stampCount(p)} of ${t.target} stamps needed · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>
     ${pages ? `<p class="pp-journal">Read ${plural(pages, 'earned page')} in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>` : ''}
     <ul class="stamps">${stamps}</ul>
-    <p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${Game.eligible(p) ? 'Your trail to the Mountain Tower is open — head to the Grand Promenade trailhead behind Bathhouse Row.' : ''}</p>
+    <p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${Game.eligible(p)
+      ? (p.node === TOWER
+        ? 'At the Mountain Tower — answer the hard Summit question to win.'
+        : (NODES[p.node].spur || p.node === TRAILHEAD)
+          ? `Climbing to the Mountain Tower — ${plural(hops(p.node, TOWER, true), 'movement point')} left (Short Cut costs 2 per space, Peak Trail costs 1; extra movement stops at the Tower).`
+          : `Your trail to the Mountain Tower is open — ${plural(hops(p.node, TOWER, true), 'movement point')} left (${plural(hops(p.node, TRAILHEAD, true), 'space')} to the Grand Promenade trailhead behind Bathhouse Row).`)
+      : ''}</p>
     <div class="mfoot">${btn('close-modal', 'Close', { cls: 'primary', hint: 'Esc', auto: true })}</div></div>`;
 }
 
@@ -1058,7 +1084,18 @@ const COACH = [
 export const coachTexts = (input = ui.input, target = 6) => { const was = ui.input; ui.input = input; try { return COACH.map((c) => c.text({ target })); } finally { ui.input = was; } };
 export const objective = (t) => {
   const p = t.players[t.turn];
-  if (p.node === TRAILHEAD && stampCount(p) >= t.target) return `Grand Promenade · ${hops(TRAILHEAD, TOWER)} movement points to the Mountain Tower.`;
+  if (stampCount(p) >= t.target) {
+    const rem = hops(p.node, TOWER, true);
+    if (p.node === TOWER) return 'At the Mountain Tower · answer the hard Summit question to win.';
+    if (p.node === TRAILHEAD) return `Grand Promenade · ${plural(rem, 'movement point')} to the Mountain Tower.`;
+    if (p.node === TRAIL_FORK) return `Trail fork · ${plural(rem, 'movement point')} to the Mountain Tower (Short Cut 2/space, Peak Trail 1/space).`;
+    if (NODES[p.node].spur) {
+      const ci = climbInfo(p.node, p.node);
+      const extra = ci.onlyRetreatOn1 ? ' Roll 1 returns to Trail fork; 2+ climbs.' : rem === 1 ? ' Any roll reaches the Tower.' : '';
+      return `Climb to the Mountain Tower · ${plural(rem, 'movement point')} left.${extra}`;
+    }
+    return `Trail open · ${plural(rem, 'movement point')} to the Mountain Tower (${plural(hops(p.node, TRAILHEAD, true), 'space')} to trailhead).`;
+  }
   return `Collect ${t.target} stamps, then climb to the Mountain Tower.`;
 };
 // Moves the tips along with the game and returns the one to show now (or null). A tip that was shown is over once its moment has passed;
@@ -1099,10 +1136,10 @@ export function coachAction(kind) {
 // ---------- help & settings ----------
 function helpHTML() {
   const legend = CATS.map((c) => { const d = DISTRICTS.find((x) => x.cat === c.id); return `<li>${ico(c.icon, c.color, c.ink, 30)}<span><strong>${esc(c.id)}</strong><small>${esc(d.name)} · stamp: ${esc(d.stamp)}</small></span></li>`; }).join('');
-  const sp = [['landmark', 'landmark', 'Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'], ['start', 'star', 'Start (Arlington Lawn): starting star and trolley stop'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to a landmark'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', 'Grand Jury: miss a Legends question and lose a turn'], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Short Cut spaces cost 2 steps']];
+  const sp = [['landmark', 'landmark', 'Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'], ['start', 'star', 'Start (Arlington Lawn): starting star and trolley stop'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to a landmark'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', 'Grand Jury: miss a Legends question and lose a turn'], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Peak Trail costs 1 movement point per space, Short Cut costs 2 (both branches cost 5 from the Trail fork), and extra movement stops at the Mountain Tower']];
   return `<div class="page-card help-card"><h2>How to play</h2>
     <p><strong>Goal:</strong> collect your stamp target (4, 6 or 8 district stamps), climb from the Grand Promenade trailhead to the Mountain Tower, and answer the Summit question.</p>
-    <ol class="rules"><li>Roll the steam gauge (1–6) and move exactly that many spaces, either way. Highlighted spaces show where you can stop.</li>
+    <ol class="rules"><li>Roll the steam gauge (1–6) and spend your movement along a path without doubling back — only the Mountain Tower absorbs extra movement. Highlighted spaces show where you can stop.</li>
     <li>Answer the question for the space. District spaces pay tickets (Easy 1, Medium 2, Hard 3). The Trail adjusts the questions to how you are doing; the trip plan can make them Relaxed or Expert instead.</li>
     <li>Spend tickets on a 50/50 from the bellhop (2), a re-roll to let the steam settle (1, then 2, 3 and 4 as you use them in a trip) or the trolley (2). Win more at Post Time. Set your wager aside before buying a hint.</li>
     <li>Two big buys: the <strong>Express ticket</strong> (6) jumps you to the nearest landmark you have no stamp for and asks its question; the <strong>Summit hint</strong> (4) is a 50/50 on the Summit question.</li>
