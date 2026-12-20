@@ -86,6 +86,16 @@ function paintCanvases(root) {
 // The DOM's small drawn icons, painted again after the browser lost and restored its canvases (main.js, render.js watchContext).
 export const repaintIcons = () => paintCanvases(document.body);
 
+// A native focus change must leave the pressed button mounted. Invalidate
+// the cached HTML too, even when the next arrow returns to the original row.
+export function markDestination(index) {
+  last.panel = null;
+  document.querySelectorAll('#panel .dest').forEach((row, i) => {
+    row.classList.toggle('sel', i === index);
+    row.setAttribute('aria-current', String(i === index));
+  });
+}
+
 function write(el, html, key) {
   if (!el) return false;
   if (last[key] === html) return false;
@@ -171,6 +181,7 @@ export function update() {
       modal.hidden = false; sheet.classList.remove('enter'); void sheet.offsetWidth; sheet.classList.add('enter'); ui.modalAt = performance.now();
     }
     const changed = write(sheet, m, 'modal');
+    sheet.setAttribute('aria-modal', String(!sheet.querySelector('.map-list')));
     // A question dialog is named by its category; the question itself is its description, so it is read on entering.
     if (sheet.querySelector('#qtext')) sheet.setAttribute('aria-describedby', 'qtext'); else if (sheet.querySelector('#jury-line')) sheet.setAttribute('aria-describedby', 'jury-rule jury-line'); else sheet.removeAttribute('aria-describedby');
     // S4-13: a question takes the panel's place, so the board and the token stay in view while it is open.
@@ -179,6 +190,7 @@ export function update() {
       if (sheet.querySelector('.qcard, .map-list, .summit')) sheet.scrollTop = 0;
       if (sheet.querySelector('.qcard')) fitChoices();
       if (!modal.contains(document.activeElement)) focusFirst(modal);
+      if (document.activeElement.matches('.ev:enabled, .events + .order-key + .mfoot button')) revealControl(document.activeElement);
       if (st.question?.removed.length && document.activeElement.matches('.ans:enabled')) revealControl(document.activeElement);
     }
   } else if (was) {
@@ -511,7 +523,7 @@ function modalHTML() {
       const items = evs.map((e, i) => {
         const at = pd.picks.indexOf(i);
         return `<button class="ev${at >= 0 ? ' picked' : ''}" data-act="order-pick" data-arg="${i}" data-key="ev${i}"${done || at >= 0 || ai ? ' disabled' : ''}${!done && i === 0 ? ' data-autofocus' : ''}>
-          <span class="evn" aria-hidden="true">${at >= 0 ? at + 1 : '·'}</span><span class="evt">${esc(e.e)}${done ? ` <strong class="yr">${e.y}</strong>` : ''}</span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
+          <span class="evn" aria-hidden="true">${at >= 0 ? at + 1 : '·'}</span>${at >= 0 ? `<span class="sr-only">Pick ${at + 1}. </span>` : ''}<span class="evt">${esc(e.e)}${done ? ` <strong class="yr">${e.y}</strong>` : ''}</span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
       }).join('');
       return `<div class="mcard"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">Time Warp</h2></div>
         <p>${done ? (pd.ok ? '<strong class="ok">In order — the time warp opens!</strong> Next, choose a landmark to warp to.' : '<strong class="bad">Not quite.</strong> The right order:') : 'Tap the events from <strong>oldest</strong> to <strong>newest</strong>.'}</p>
@@ -897,7 +909,7 @@ function helpHTML() {
     <h3>Districts and categories</h3><ul class="legend">${legend}</ul>
     <h3>Special spaces</h3><ul class="legend">${sp.map(([, i, t]) => `<li>${ico(i, '', 'currentColor', 26)}<span>${t}</span></li>`).join('')}</ul>
     <h3>Keyboard</h3><p class="keys"><kbd>Space</kbd> roll · <kbd>←</kbd><kbd>→</kbd> or <kbd>1</kbd>–<kbd>9</kbd> pick a space · <kbd>Enter</kbd> confirm / continue · <kbd>A</kbd>–<kbd>D</kbd> or <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>F</kbd> 50/50 or Summit hint · <kbd>R</kbd> re-roll · <kbd>T</kbd> trolley · <kbd>E</kbd> Express · <kbd>P</kbd> passport · <kbd>Z</kbd> zoom · <kbd>M</kbd> mute · <kbd>Esc</kbd> menu</p>
-    <h3>Gamepad</h3><p class="keys">D-pad picks a space or moves between buttons · A confirms, continues and rolls · the face buttons answer A to D · X re-roll · shoulder buttons 50/50 · Select passport · B or Start menu</p>
+    <h3>Gamepad</h3><p class="keys">D-pad picks a space or moves between controls · Up and down move past player type and volume, left and right change them · A confirms, continues and rolls · the face buttons answer A to D · X re-roll · shoulder buttons 50/50 · Select passport · B or Start menu</p>
     <h3>About the facts</h3><p>Questions come from a sourced research corpus and were audited against their sources. “Local claim” marks how a place bills itself. Real Hot Springs places appear as setting only; no business, park or school endorses or is affiliated with this game. Characters are fictional.</p>
     <h3>About the map</h3><p>The board is a model of the real valley, seen from the west: Bathhouse Row’s eight bathhouses stand in their true north-to-south order (Superior, Hale, Maurice, Fordyce, Quapaw, Ozark, Buckstaff, Lamar), with Hot Springs Mountain and its tower behind. Downtown is magnified and Central Avenue is drawn wider so both sidewalks can carry spaces; directions from the Row are true. Oaklawn and the three lakes are moved closer and ringed with a dashed line, and their plates give the real distance. The paintings on question cards are illustrations, not photographs.</p>
     <p class="hint">Terrain: USGS 3DEP. Streets: US Census TIGER. Lakes and creeks: USGS National Hydrography Dataset (all public domain). Building footprints and trails: © OpenStreetMap contributors (ODbL).</p>

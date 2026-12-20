@@ -635,25 +635,39 @@ function drawTargets(ctx, ids) {
 // Use the near edge of the rim first, then try the other quadrants around a pawn.
 const SLOT_DIRS = [[1,-1],[-1,-1],[1,1],[-1,1],[1,0],[-1,0],[0,-1],[0,1]];
 function fitTicket(center, size, extent) {
-  if (center < 0 || center > extent) return center;
+  if (center <= -size || center >= extent + size) return center;
   return Math.min(Math.max(size, center), extent - size);
 }
 function markSlot(x, y, rx, size, boxes) {
   let best, least = Infinity;
-  for (const [dx, dy] of SLOT_DIRS) {
-    const u = dx && dy ? 0.77 : 1;
-    // Keep a partly visible rim's ticket whole. Do not pin faraway stops
-    // to the edge while the player pans past them.
-    const a = fitTicket(Math.round(x + dx * u * (rx + size + 2)), size, view.w);
-    const b = fitTicket(Math.round(y + dy * u * (rx * SQ + size + 2)), size, view.h);
+  const consider = (a, b, extra = 0) => {
     let cost = a < size || b < size || a > view.w - size || b > view.h - size ? 1e5 : 0;
     for (const box of boxes) {
       const w = Math.max(0, Math.min(a + size, box.r) - Math.max(a - size, box.l));
       const h = Math.max(0, Math.min(b + size, box.b) - Math.max(b - size, box.t));
       cost += w * h * box.weight;
     }
+    cost += extra;
     if (cost < least) { best = [a, b]; least = cost; }
-    if (!cost) break;
+  };
+  for (const [dx, dy] of SLOT_DIRS) {
+    const u = dx && dy ? 0.77 : 1;
+    // Keep a partly visible rim's ticket whole. Do not pin faraway stops
+    // to the edge while the player pans past them.
+    consider(fitTicket(Math.round(x + dx * u * (rx + size + 2)), size, view.w),
+      fitTicket(Math.round(y + dy * u * (rx * SQ + size + 2)), size, view.h));
+    if (!least) break;
+  }
+  // On a shallow map all eight positions can sit under the zoom control.
+  // Try the nearest clear edges, including its full focus outline.
+  const z = view.zoomBox;
+  if (z && best[0] + size > z.l && best[0] - size < z.r && best[1] + size > z.t && best[1] - size < z.b) {
+    for (const [a, b] of [[Math.ceil(z.r + size), y], [x, Math.floor(z.t - size)],
+      [Math.floor(z.l - size), y], [x, Math.ceil(z.b + size)]]) {
+      if (a >= size + view.gl && a <= view.w - view.gr - size && b >= size && b <= view.h - size) {
+        consider(Math.round(a), Math.round(b), Math.hypot(a - x, b - y));
+      }
+    }
   }
   const [a, b] = best;
   boxes.push({ l: a - size, r: a + size, t: b - size, b: b + size, weight: 50 });
@@ -661,6 +675,7 @@ function markSlot(x, y, rx, size, boxes) {
 }
 function drawTravelMarks(ctx, trail, active, s) {
   const ids = destIds(trail);
+  view.offsetTickets = [];
   if (!ids.length && !active.stamps.length) return;
   const boxes = trail.players.map(p => {
     const pos = tokenPos(p), [x, y] = worldToScreen(pos.x, pos.y);
@@ -682,7 +697,11 @@ function drawTravelMarks(ctx, trail, active, s) {
   const index = trail.phase === 'choose' ? previewIndex(trail) : focus?.matches('[data-act=warp],[data-act=route]') ? ids.indexOf(+focus.dataset.arg) : -1;
   ctx.globalAlpha = trail.phase === 'choose' ? view.ringAlpha : 1;
   targets.forEach((n, i) => {
-    const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 11, boxes);
+    const [cx, cy] = worldToScreen(n.x, n.y);
+    const [x, y] = markSlot(cx, cy, spaceR(n) * s, 11, boxes);
+    if (ctx.globalAlpha && Math.max(Math.abs(cx - x), Math.abs(cy - y)) + 10 > Math.max(22, spaceR(n) * s)) {
+      view.offsetTickets.push({ x, y, id: n.id, offer: trail.phase === 'warp' ? trail.pending.options : trail.dests });
+    }
     const selected = i === index;
     ctx.beginPath();
     if (selected) ctx.roundRect(x - 9, y - 9, 18, 18, 4);
@@ -891,6 +910,15 @@ export function hitDest(sx, sy, trail) {
     const [x, y] = worldToScreen(n.x, n.y);
     return Math.hypot(x - sx, (y - sy) / SQ) <= Math.max(3, spaceR(n) * scale * 0.65);
   });
+  // A displaced number may extend beyond the stop's own square. Offer
+  // the printed name there too, never silently travel to a neighbor.
+  const offer = trail.phase === 'warp' ? trail.pending.options : trail.dests;
+  for (const mark of view.offsetTickets || []) {
+    if (mark.offer === offer && Math.abs(mark.x - sx) <= 10 && Math.abs(mark.y - sy) <= 10 && !ids.includes(mark.id)) {
+      ids.push(mark.id);
+      return { ids, conflict: true };
+    }
+  }
   return { ids, conflict };
 }
 // The destination nearest a tap that hit none, wherever it is (null when there is none).
