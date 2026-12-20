@@ -3444,10 +3444,14 @@ function resize() {
   const old = view.manual && !view.backdrop && isZoomed() ? { x: view.cam.x, y: view.cam.y } : null;
   snapCamera();
   if (old) { Object.assign(view.cam, old); Object.assign(view.camTarget, old); }
+  if (!view.backdrop && wantRes() > 1700) requestArt();
 }
 function setEdgeGuard(px) { if (view.edge !== px) { view.edge = px; if (view.canvas) resize(); } }
 
-function setTheme(name) { view.theme = name; view.T = THEMES[name]; view.cacheKey = ''; markDirty(); }
+function setTheme(name) {
+  if (view.theme === name && view.T === THEMES[name]) return;
+  view.theme = name; view.T = THEMES[name]; view.cacheKey = ''; markDirty();
+}
 
 const DUSK_AT_STAMPS = 0.55, DUSK_AT_SUMMIT = 0.85, DUSK_SPEED = 0.25; // per second: a stamp's step takes a couple of seconds to arrive
 function setDusk(on) {

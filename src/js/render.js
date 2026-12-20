@@ -71,12 +71,17 @@ export function resize() {
   snapCamera();
   // Resize can change the zoom factor. Keep the player's chosen world center.
   if (old) { Object.assign(view.cam, old); Object.assign(view.camTarget, old); }
+  // Rotating or widening a Trail stage past the low-tier board threshold fetches the hi-res map on demand.
+  if (!view.backdrop && wantRes() > 1700) requestArt();
 }
 // Android reads a swipe in from either side edge (~24 dp, a dp is a CSS px there) as Back. On Android the board in play keeps its
 // spaces this far in from the screen's side edges: the fitted board is a little narrower and a followed one stops short of the edge.
 export function setEdgeGuard(px) { if (view.edge !== px) { view.edge = px; if (view.canvas) resize(); } }
 
-export function setTheme(name) { view.theme = name; view.T = THEMES[name]; view.cacheKey = ''; markDirty(); }
+export function setTheme(name) {
+  if (view.theme === name && view.T === THEMES[name]) return;
+  view.theme = name; view.T = THEMES[name]; view.cacheKey = ''; markDirty();
+}
 
 // S4-08 / W3-P-N03: the 'Day to dusk' theme lets the painted night come in over the day board as the trip goes on:
 // the leader's stamps as a share of the target take it to DUSK_AT_STAMPS (golden hour when the last stamp lands),
