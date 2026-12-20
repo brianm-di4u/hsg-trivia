@@ -247,27 +247,38 @@ export const tests = [
       t.expect(!/♨/.test(share) && /^[●○]{7} {2}/m.test(share), 'the share row is seven plain circles: ' + JSON.stringify(share));
     },
   },
-  // ---------------- S4-04 ----------------
+  // ---------------- S4-04 (updated per W2-S2-03 / CD-WF2-15) ----------------
   {
     name: 'S4-04 the painting under a question takes the colour of its era and says the period',
     async run(t) {
       await t.game('newGame', { mode: 'era', era: 'gilded-spa' });
       await waitFor(t, (s) => s.scene === 'quiz' && s.question, 6000, 'the era quiz');
       await t.waitForStable(8000);
-      const look = () => t.page.evaluate(() => { const b = document.querySelector('.qbanner'); return b && { era: b.dataset.era, tag: (b.querySelector('.qera') || {}).textContent || '', filter: getComputedStyle(b.querySelector('.qart')).filter, w: b.getBoundingClientRect().width, tagB: b.querySelector('.qera').getBoundingClientRect().bottom, capT: b.querySelector('.qcap').getBoundingClientRect().top }; });
+      const look = () => t.page.evaluate(() => {
+        const b = document.querySelector('.qbanner');
+        const p = document.querySelector('.qmeta .qperiod');
+        return b && p && {
+          period: p.textContent || '',
+          cap: (b.querySelector('.qcap') || {}).textContent || '',
+          hasBannerEra: !!b.querySelector('.qera'),
+          filter: getComputedStyle(b.querySelector('.qart')).filter,
+          periodB: p.getBoundingClientRect().bottom,
+          capT: b.querySelector('.qcap').getBoundingClientRect().top,
+        };
+      });
       const a = await look();
-      t.expect(a && a.era === 'gilded-spa', 'the banner carries the question\'s era: ' + JSON.stringify(a));
-      t.expect(/^Gilded Spa 1875–1920$/.test(a.tag), 'the period is lettered on it: ' + a.tag);
-      t.expect(/sepia/.test(a.filter), 'a gilded-spa painting is sepia: ' + a.filter);
-      t.expect(a.tagB <= a.capT, 'the period sits above the caption');
+      t.expect(a && /Gilded Spa 1875–1920/.test(a.period), 'the question period is grouped in .qmeta: ' + JSON.stringify(a));
+      t.expect(!a.hasBannerEra && /^Illustration · /.test(a.cap), 'the banner names only the district illustration: ' + JSON.stringify(a));
+      t.expect(a.filter === 'none' || a.filter === '', 'the district painting keeps its own palette without era filters: ' + a.filter);
+      t.expect(a.periodB <= a.capT, 'the question period sits above the illustration caption');
       await t.shot('S4-04-era-gilded');
-      for (const [era, want] of [['modern', /^(none)?$/], ['roaring', /grayscale/], ['midcentury', /saturate/]]) {
+      for (const [era, wantPeriod] of [['modern', /Modern Spa City 2000–2026/], ['roaring', /Roaring Spa Town 1921–1946/], ['midcentury', /Midcentury Vapors 1947–1967/]]) {
         await t.game('newGame', { mode: 'era', era });
         await waitFor(t, (s) => s.scene === 'quiz' && s.question, 6000, 'the ' + era + ' quiz');
         await t.waitForStable(8000);
         const b = await look();
-        t.expect(b && b.era === era, era + ' banner era: ' + JSON.stringify(b));
-        t.expect(want.test(b.filter === 'none' ? '' : b.filter), `${era} filter: ${b.filter}`);
+        t.expect(b && wantPeriod.test(b.period), era + ' question period: ' + JSON.stringify(b));
+        t.expect(!b.hasBannerEra && (b.filter === 'none' || b.filter === ''), `${era} illustration stays independent of question era: ${JSON.stringify(b)}`);
       }
       await t.checkLayout();
     },

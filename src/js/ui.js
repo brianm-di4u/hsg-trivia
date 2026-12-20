@@ -553,11 +553,11 @@ function panelHTML() {
       ${stampPips(q, t.target)}<span class="pstat"><span>${stampCount(q)}/${t.target}</span><span class="tix" title="Bath tickets">${TICKET}<span class="sr-only">tickets:</span> ${q.tickets}</span></span></li>`;
   }).join('');
   const el = Game.eligible(p);
-  // Where the active token stands: the district painting, its blurb and the space name.
+  // Where the active token stands: the district painting (when art is on), space name, and landmark blurb.
   const here = NODES[p.node]; const hd = here.district && DISTRICT[here.district];
   const hsrc = hd ? artSrc('land-' + hd.key) : here.district === 'mountain' ? artSrc('land-tower') : artSrc('land-row');
   const hname = hd ? hd.name : here.district === 'mountain' ? 'Hot Springs Mountain' : 'Downtown';
-  const herecard = hsrc ? `<figure class="here"><img src="${hsrc}" alt="" aria-hidden="true"><figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>` : '';
+  const herecard = `<figure class="here${hsrc ? '' : ' no-art'}">${hsrc ? `<img src="${hsrc}" alt="" aria-hidden="true">` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
   const sharedNote = mates.length ? ` · <span class="shared-count">+${mates.length} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map((m) => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>` : '';
   return `<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sharedNote}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
     ${saveWarn()}<p class="lastline" aria-hidden="true">${esc(t.log[0] || '')}</p>
@@ -644,8 +644,8 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
     <div class="answers">${answers}</div>
     ${!answered && allowLifeline ? `<div class="qtools">${btn('lifeline', `${q.purpose === 'summit' ? 'Summit hint' : 'Ask the bellhop · 50/50'} · ${plural(Game.lifelineCost(q), 'ticket')}`, { cls: 'ghost small', hint: 'F', dis: tickets < Game.lifelineCost(q) || q.removed.length > 0 })}</div>` : ''}
     ${restored}${notes}
-    <div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${esc(eraName(q.era))}</div>
-    ${banner ? `<div class="qbanner" data-era="${ERA[q.era] ? q.era : 'any'}"><img class="qart" src="${banner}" alt="" aria-hidden="true">${eraTag(q.era) ? `<span class="qera">${esc(eraTag(q.era))}</span>` : ''}<span class="qcap">Illustration · ${esc(art.name)}</span></div>` : ''}
+    <div class="qmeta">${DIFF_LABEL[q.difficulty]} · <span class="qperiod">Question period: ${esc(eraTag(q.era) || eraName(q.era))}</span></div>
+    ${banner ? `<div class="qbanner"><img class="qart" src="${banner}" alt="" aria-hidden="true"><span class="qcap">Illustration · ${esc(art.name)}</span></div>` : ''}
   </div>`;
 }
 
