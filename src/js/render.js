@@ -33,10 +33,10 @@ export function initView(canvas) {
   // Zoom's label changes width with the view, the font and the text size.
   const tools = new ResizeObserver(measureZoom);
   tools.observe(document.querySelector('#btn-zoom'));
-  Assets.onLoad(() => { view.cacheKey = ''; });
+  Assets.onLoad(() => { view.cacheKey = ''; view.dirty = true; });
   // Canvas text never starts a font load: ask for the board's faces (inlined in the CSS) before the first bake.
   Promise.allSettled(['700 16px Kalam', '400 16px Kalam', '16px Rye'].map((f) => document.fonts.load(f)))
-    .then(() => { view.fontsReady = true; view.cacheKey = ''; });
+    .then(() => { view.fontsReady = true; view.cacheKey = ''; view.dirty = true; });
   resize();
 }
 
@@ -72,16 +72,25 @@ export function setEdgeGuard(px) { if (view.edge !== px) { view.edge = px; if (v
 
 export function setTheme(name) { view.theme = name; view.T = THEMES[name]; view.cacheKey = ''; }
 
-// S4-08: the 'Day to dusk' theme lets the painted night come in over the day board as the trip goes on: the leader's stamps as a share of the target
-// take it to DUSK_AT_STAMPS (golden hour when the last stamp lands), and standing at the Mountain Tower takes it to DUSK_AT_SUMMIT. The cache is rebuilt each 0.1.
+// S4-08 / W3-P-N03: the 'Day to dusk' theme lets the painted night come in over the day board as the trip goes on:
+// the leader's stamps as a share of the target take it to DUSK_AT_STAMPS (golden hour when the last stamp lands),
+// and a qualified occupant standing on the Mountain Tower (TOWER, node 69) takes it to DUSK_AT_SUMMIT. The cache is rebuilt each 0.1.
 export const DUSK_AT_STAMPS = 0.55, DUSK_AT_SUMMIT = 0.85, DUSK_SPEED = 0.25; // per second: a stamp's step takes a couple of seconds to arrive
-export function setDusk(on) { if (view.duskOn !== !!on) { view.duskOn = !!on; view.cacheKey = ''; view.dirty = true; } }
-function duskGoal(st) {
+export function setDusk(on) {
+  const next = !!on;
+  if (view.duskOn !== next) {
+    view.duskOn = next;
+    if (!next) { view.duskA = 0; view.duskStep = 0; }
+    view.cacheKey = ''; view.dirty = true;
+  }
+}
+export function duskGoal(st) {
   const t = st && st.scene === 'game' && st.mode === 'trail' ? st.trail : null;
   if (!view.duskOn || !t) return 0;
+  const target = Math.max(1, t.target);
   const most = Math.max(0, ...t.players.map((p) => stampCount(p)));
-  const atTower = t.players.some((p) => NODES[p.node] && NODES[p.node].district === 'mountain' && most >= t.target);
-  return atTower ? DUSK_AT_SUMMIT : DUSK_AT_STAMPS * Math.min(1, most / Math.max(1, t.target));
+  const atTower = t.players.some((p) => p.node === TOWER && stampCount(p) >= target);
+  return atTower ? DUSK_AT_SUMMIT : DUSK_AT_STAMPS * Math.min(1, most / target);
 }
 function stepDusk(st, dt) {
   const goal = duskGoal(st);
@@ -123,18 +132,37 @@ export function requestArt() {
 export const artBusy = () => Assets.loading() || !view.fontsReady;
 
 const RESIZE_KEEP = 0.25; // a resize-driven change of resolution up to this share of the cache is waited out
+const mixRgb = (a, b, t) => `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`;
+const mixRgba = (a, b, t) => `rgba(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)},${(a[3] + (b[3] - a[3]) * t).toFixed(3)})`;
+export function platePalette(grade) {
+  const g = Math.max(0, Math.min(1, grade || 0));
+  return {
+    stockLo: mixRgb([228, 204, 152], [185, 180, 171], g), // shaded upper-left parchment
+    stockHi: mixRgb([248, 234, 198], [211, 206, 194], g), // sunlit lower-right parchment
+    roll:    mixRgb([205, 176, 122], [140, 136, 130], g), // rolled scroll outer
+    core:    mixRgb([158, 125,  71], [ 99,  96,  92], g), // rolled scroll inner
+    ink:     mixRgb([ 58,  42,  26], [ 27,  24,  36], g), // Rye title & border ink (>= 8.46:1 across all grades)
+    sub:     mixRgb([ 87,  55,  27], [ 48,  36,  48], g), // Kalam subtitle ink (>= 6.81:1 across all grades)
+    shadow:  mixRgba([40,  28,  12, 0.30], [14, 12, 26, 0.44], g),
+    credit:  mixRgba([244, 230, 194, 0.92], [200, 195, 184, 0.92], g),
+    halo:    mixRgba([248, 238, 212, 0.85], [211, 206, 194, 0.85], g),
+    rule:    mixRgba([ 58,  42,  26, 0.85], [ 27,  24,  36, 0.88], g),
+    border:  mixRgba([ 58,  42,  26, 0.70], [ 27,  24,  36, 0.78], g),
+  };
+}
 function ensureCache() {
   const a = boardArt();
   const hi = Assets.img(a.hi), lo = Assets.img(a.lo);
   const art = wantRes() > 1700 && hi ? hi : lo || hi;
   const res = Math.round(wantRes() / 100) * 100;
   const hiN = Assets.img('board-night'), loN = Assets.img('board-night-lo');
+  const grade = view.theme === 'dark' ? 1 : view.duskOn ? view.duskStep : 0;
   const dusk = view.duskOn && view.duskStep > 0 ? (wantRes() > 1700 && hiN ? hiN : loN || hiN) : null; // the painted night, to fade in
-  const key = `${view.theme}:${res}:${art ? art.width : 0}:${view.fontsReady}:${dusk ? view.duskStep + ':' + dusk.width : 0}`;
+  const key = `${view.theme}:${res}:${art ? art.width : 0}:${view.fontsReady}:${grade}:${dusk ? dusk.width : 0}`;
   if (key === view.cacheKey && view.cache) return;
   // S6-13: while the window is being dragged the resolution key steps every few pixels. A small step in size, with nothing else changed, keeps the cache
   // it has (drawn scaled, which costs nothing) until the resize has been still for view.settleMs, then rebuilds once. A big step, or any other change, rebuilds at once.
-  const base = `${view.theme}:${art ? art.width : 0}:${view.fontsReady}:${dusk ? view.duskStep + ':' + dusk.width : 0}`;
+  const base = `${view.theme}:${art ? art.width : 0}:${view.fontsReady}:${grade}:${dusk ? dusk.width : 0}`;
   const wait = view.settleMs - (performance.now() - view.resizedAt);
   if (view.cache && view.cacheBase === base && wait > 0 && res !== view.cache.width && Math.abs(res - view.cache.width) <= view.cache.width * RESIZE_KEEP) {
     if (!view.settleTimer) view.settleTimer = setTimeout(() => { view.settleTimer = 0; view.dirty = true; }, wait + 5);
@@ -149,13 +177,35 @@ function ensureCache() {
   else drawVectorBoard(g, T);
   if (dusk && art) {
     g.globalAlpha = view.duskStep; g.drawImage(dusk, 0, 0, BW, BH);
-    g.globalAlpha = 0.2 * (1 - Math.abs(2 * view.duskStep - 1)); g.fillStyle = '#ff9a3c'; g.fillRect(0, 0, BW, BH); g.globalAlpha = 1; // a warm wash that peaks half way
+    // Directional golden-hour light from the lower-right sun (tools/map/build_board.py, tokens.py):
+    // upper-left ridge shadows cool first while lower-right fronts catch the last low sun (no flat orange wash).
+    const golden = 1 - Math.abs(2 * view.duskStep - 1);
+    if (golden > 0.01) {
+      const skyLight = g.createLinearGradient(0, 0, BW, BH);
+      skyLight.addColorStop(0, `rgba(26,38,78,${(0.20 * golden).toFixed(3)})`);
+      skyLight.addColorStop(0.45, 'rgba(34,40,74,0)');
+      skyLight.addColorStop(0.76, `rgba(255,194,104,${(0.11 * golden).toFixed(3)})`);
+      skyLight.addColorStop(1, `rgba(255,222,148,${(0.17 * golden).toFixed(3)})`);
+      g.globalAlpha = 1; g.fillStyle = skyLight; g.fillRect(0, 0, BW, BH);
+    }
+    g.globalAlpha = 1;
   }
   if (view.theme === 'dark' && art && !Assets.img('board-night') && !Assets.img('board-night-lo')) {
     g.fillStyle = 'rgba(10,12,30,0.55)'; g.fillRect(0, 0, BW, BH);
   }
-  drawPlates(g, T, !!art);
-  drawSpaces(g, T);
+  const tt = towerTopY();
+  if (art && tt && grade >= 0.4) {
+    // Localized lantern warmth around the Mountain Tower peak as twilight gathers.
+    const lantern = Math.min(1, (grade - 0.35) / 0.65);
+    const [tx, ty] = tt;
+    const lg = g.createRadialGradient(tx, ty, 3, tx, ty, 78);
+    lg.addColorStop(0, `rgba(255,214,132,${(0.24 * lantern).toFixed(3)})`);
+    lg.addColorStop(0.45, `rgba(255,176,84,${(0.09 * lantern).toFixed(3)})`);
+    lg.addColorStop(1, 'rgba(255,176,84,0)');
+    g.fillStyle = lg; g.beginPath(); g.arc(tx, ty, 78, 0, Math.PI * 2); g.fill();
+  }
+  drawPlates(g, T, !!art, grade);
+  drawSpaces(g, T, grade);
   view.cache = c; view.cacheKey = key; view.cacheBase = base; view.cacheBuilds++;
 }
 
@@ -178,7 +228,7 @@ function drawVectorBoard(g, T) {
 // The painting's own hand: sepia ink, parchment scrolls, Rye display capitals and Kalam lettering (src/styles/fonts.css).
 const INK = '#3a2a1a', DISPLAY = 'Rye, Georgia, serif', HAND = 'Kalam, "Segoe Print", cursive';
 // A parchment scroll with rolled ends: the title in Rye, an optional Kalam sub-line, and a category pip.
-function plate(g, x, y, text, sub, accent, size = 13) {
+function plate(g, x, y, text, sub, accent, size = 13, pal = platePalette(0)) {
   g.font = `${size}px ${DISPLAY}`; const tw = g.measureText(text).width;
   const ss = Math.max(8.5, size * 0.66);
   g.font = `700 ${ss}px ${HAND}`; const sw = sub ? g.measureText(sub).width : 0;
@@ -188,23 +238,26 @@ function plate(g, x, y, text, sub, accent, size = 13) {
     g.lineTo(x + w / 2 + dx, y + h / 2 + dy); g.quadraticCurveTo(x + dx, y + h / 2 - 2.4 + dy, x - w / 2 + dx, y + h / 2 + dy); g.closePath();
   };
   g.save();
-  g.fillStyle = 'rgba(40,28,12,0.3)'; sheet(1.2, 2.2); g.fill();
+  // Cast shadow toward upper-left, matching the lower-right key light.
+  g.fillStyle = pal.shadow; sheet(-1.6, -1.2); g.fill();
   for (const s of [-1, 1]) {   // the rolled ends, tucked behind the sheet
     g.beginPath(); g.ellipse(x + s * (w / 2), y + 1, 4.2, h / 2 + 1.5, 0, 0, Math.PI * 2);
-    g.fillStyle = '#cdb07a'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.2; g.stroke();
-    g.beginPath(); g.ellipse(x + s * (w / 2), y + 1, 1.8, h / 2 - 2, 0, 0, Math.PI * 2); g.fillStyle = '#9e7d47'; g.fill();
+    g.fillStyle = pal.roll; g.fill(); g.strokeStyle = pal.ink; g.lineWidth = 1.2; g.stroke();
+    g.beginPath(); g.ellipse(x + s * (w / 2), y + 1, 1.8, h / 2 - 2, 0, 0, Math.PI * 2); g.fillStyle = pal.core; g.fill();
   }
-  const pg = g.createLinearGradient(0, y - h / 2, 0, y + h / 2); pg.addColorStop(0, '#f8eac6'); pg.addColorStop(1, '#e3c993');
-  g.fillStyle = pg; sheet(0, 0); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.4; g.stroke();
+  // Gradient from shaded upper-left to sunlit lower-right; both ends keep >= 6.8:1 contrast with ink/sub.
+  const pg = g.createLinearGradient(x - w / 2, y - h / 2, x + w / 2, y + h / 2); pg.addColorStop(0, pal.stockLo); pg.addColorStop(1, pal.stockHi);
+  g.fillStyle = pg; sheet(0, 0); g.fill(); g.strokeStyle = pal.ink; g.lineWidth = 1.4; g.stroke();
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const ty = y - (sub ? ss * 0.55 : 0) + 0.6;
-  if (accent) { g.fillStyle = accent; g.beginPath(); g.arc(x - tw / 2 - 2, ty, 3, 0, Math.PI * 2); g.fill(); g.strokeStyle = INK; g.lineWidth = 0.9; g.stroke(); }
-  g.fillStyle = INK; g.font = `${size}px ${DISPLAY}`; g.fillText(text, x + (accent ? 5 : 0), ty);
-  if (sub) { g.font = `700 ${ss}px ${HAND}`; g.fillStyle = '#6b4626'; g.fillText(sub, x, y + size * 0.5 + 0.4); }
+  if (accent) { g.fillStyle = accent; g.beginPath(); g.arc(x - tw / 2 - 2, ty, 3, 0, Math.PI * 2); g.fill(); g.strokeStyle = pal.ink; g.lineWidth = 0.9; g.stroke(); }
+  g.fillStyle = pal.ink; g.font = `${size}px ${DISPLAY}`; g.fillText(text, x + (accent ? 5 : 0), ty);
+  if (sub) { g.font = `700 ${ss}px ${HAND}`; g.fillStyle = pal.sub; g.fillText(sub, x, y + size * 0.5 + 0.4); }
   g.restore();
   return { w, h };
 }
-function drawPlates(g, T, art) {
+function drawPlates(g, T, art, grade = 0) {
+  const pal = platePalette(grade);
   const baked = new Set(art ? GEO.baked || [] : []);
   for (const L of GEO.labels || []) {
     if ((L.kind === 'vignette' || L.kind === 'ring') && L.ring) {   // the insets drawn closer than they are
@@ -217,28 +270,28 @@ function drawPlates(g, T, art) {
     const [x, y] = L.at;
     if (L.kind === 'district') {
       const d = DISTRICT[L.key]; const cat = d && CAT[d.cat];
-      if (L.key === 'row') { const r = rowPlate(); if (r) { plate(g, r[0], r[1], L.text, null, cat ? cat.color : null, 14); continue; } }
-      if (L.anchor) { g.strokeStyle = 'rgba(58,42,26,0.85)'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); g.lineTo(L.anchor[0], L.anchor[1]); g.stroke(); }
-      plate(g, x, y, L.text, L.sub || null, cat ? cat.color : null, 14);
+      if (L.key === 'row') { const r = rowPlate(); if (r) { plate(g, r[0], r[1], L.text, null, cat ? cat.color : null, 14, pal); continue; } }
+      if (L.anchor) { g.strokeStyle = pal.rule; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); g.lineTo(L.anchor[0], L.anchor[1]); g.stroke(); }
+      plate(g, x, y, L.text, L.sub || null, cat ? cat.color : null, 14, pal);
     } else if (L.kind === 'vignette') {
-      plate(g, x, y, L.text, L.truth ? `${L.truth} · moved closer` : null, null, 12.5);
+      plate(g, x, y, L.text, L.truth ? `${L.truth} · moved closer` : null, null, 12.5, pal);
     } else if (L.kind === 'mountain') {
       if (GEO.tower && L.text === 'Hot Springs Mountain') continue;   // named on the tower plate
       g.font = `12px ${DISPLAY}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineWidth = 3.4; g.strokeStyle = 'rgba(248,238,212,0.85)'; g.strokeText(L.text, x, y); g.fillStyle = INK; g.fillText(L.text, x, y);
+      g.lineWidth = 3.4; g.strokeStyle = pal.halo; g.strokeText(L.text, x, y); g.fillStyle = pal.ink; g.fillText(L.text, x, y);
     } else if (L.kind === 'street') {
       g.save(); g.translate(x, y); const a = L.dir ? Math.atan2(L.dir[1], L.dir[0]) : 0; g.rotate(Math.abs(a) > Math.PI / 2 ? a + Math.PI : a);
       g.font = `700 8.5px ${HAND}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = 'rgba(58,42,26,0.8)'; g.fillText(L.text.toUpperCase().split('').join(' '), 0, 0); g.restore();
+      g.fillStyle = pal.rule; g.fillText(L.text.toUpperCase().split('').join(' '), 0, 0); g.restore();
     }
   }
   // the goal: a plate on a leader line beside the painted Mountain Tower
   const tt = towerTopY();
   if (tt) {
     const [tx, ty0] = tt; const ty = Math.max(ty0, 30); const px = tx + 92, py = ty + 26;
-    g.strokeStyle = 'rgba(58,42,26,0.9)'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(tx + 2, ty - 2); g.lineTo(px - 30, py + 4); g.stroke();
-    g.fillStyle = '#c9a14a'; g.beginPath(); g.arc(tx, ty, 2.6, 0, 7); g.fill(); g.strokeStyle = INK; g.lineWidth = 0.9; g.stroke();
-    plate(g, px, py, '★ Mountain Tower', 'the Summit · Hot Springs Mountain', '#c9a14a', 12.5);
+    g.strokeStyle = pal.rule; g.lineWidth = 1.3; g.beginPath(); g.moveTo(tx + 2, ty - 2); g.lineTo(px - 30, py + 4); g.stroke();
+    g.fillStyle = '#c9a14a'; g.beginPath(); g.arc(tx, ty, 2.6, 0, 7); g.fill(); g.strokeStyle = pal.ink; g.lineWidth = 0.9; g.stroke();
+    plate(g, px, py, '★ Mountain Tower', 'the Summit · Hot Springs Mountain', '#c9a14a', 12.5, pal);
   }
   // legend and credits on a parchment strip (OSM data is ODbL: attribution must be visible with the map), in the
   // bottom corner the spaces leave clearest
@@ -249,19 +302,19 @@ function drawPlates(g, T, art) {
   const spots = [[BW - 16 - cw / 2, BH - 21], [BW / 2, BH - 21], [16 + cw / 2 + (baked.has('compass') ? 0 : 70), BH - 21]];
   const hit = ([sx, sy]) => NODES.reduce((m, n) => Math.min(m, Math.max(Math.abs(n.x - sx) - cw / 2, Math.abs(n.y - sy) - ch / 2) - spaceR(n)), 1e9);
   const [cx0, cy0] = art && GEO.slots && GEO.slots.credits ? GEO.slots.credits : spots.sort((a, b) => hit(b) - hit(a))[0];
-  g.save(); g.fillStyle = 'rgba(246,234,200,0.92)'; roundRect(g, cx0 - cw / 2, cy0 - ch / 2, cw, ch, 3); g.fill();
-  g.strokeStyle = 'rgba(58,42,26,0.7)'; g.lineWidth = 0.9; g.stroke();
-  g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.save(); g.fillStyle = pal.credit; roundRect(g, cx0 - cw / 2, cy0 - ch / 2, cw, ch, 3); g.fill();
+  g.strokeStyle = pal.border; g.lineWidth = 0.9; g.stroke();
+  g.fillStyle = pal.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
   CREDITS.forEach((t, i) => g.fillText(t, cx0, cy0 - 4.6 + i * 9.4)); g.restore();
-  if (!baked.has('compass')) drawCompass(g, ...(GEO.slots && GEO.slots.compass ? GEO.slots.compass : [40, BH - 44]));
+  if (!baked.has('compass')) drawCompass(g, ...(GEO.slots && GEO.slots.compass ? GEO.slots.compass : [40, BH - 44]), pal);
 }
 // A plain compass rose for the board without art (the painting carries its own); north points where GEO.north says.
-function drawCompass(g, cx, cy) {
+function drawCompass(g, cx, cy, pal = platePalette(0)) {
   const n = GEO.north || [-1, 0]; const a = Math.atan2(n[1], n[0]);
   g.save(); g.translate(cx, cy);
-  g.fillStyle = 'rgba(246,234,200,0.92)'; g.strokeStyle = INK; g.lineWidth = 1.4; g.beginPath(); g.arc(0, 0, 20, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = pal.credit; g.strokeStyle = pal.ink; g.lineWidth = 1.4; g.beginPath(); g.arc(0, 0, 20, 0, 7); g.fill(); g.stroke();
   for (let k = 0; k < 4; k++) { g.save(); g.rotate(a + k * Math.PI / 2); g.fillStyle = k ? '#b9a27a' : '#8e2f1c'; g.beginPath(); g.moveTo(k ? 12 : 17, 0); g.lineTo(0, -3.6); g.lineTo(0, 3.6); g.closePath(); g.fill(); g.stroke(); g.restore(); }
-  g.font = `10px ${DISPLAY}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK;
+  g.font = `10px ${DISPLAY}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = pal.ink;
   g.fillText('N', Math.cos(a) * 27, Math.sin(a) * 27 + 0.5);
   g.restore();
 }
@@ -279,11 +332,13 @@ const RADIUS = { landmark: 19, start: 16.5, trail: 7 };   // the painted seats a
 export const spaceR = (n) => RADIUS[n.type] || 15.2;
 function ell(g, x, y, r) { g.beginPath(); g.ellipse(x, y, r, r * SQ, 0, 0, Math.PI * 2); }
 function icon(g, kind, x, y, s, ink) { g.save(); g.translate(x, y); g.scale(1, SQ); drawIcon(g, kind, 0, 0, s, ink); g.restore(); }
-function drawSpaces(g, T) {
+function drawSpaces(g, T, grade = 0) {
+  const shCol = mixRgba([40, 28, 12, 0.32], [12, 10, 24, 0.46], grade);
   for (const n of NODES) {
     if (n.type === 'tower') continue;
     const r = spaceR(n) + (n.steep ? 1.5 : 0);
-    g.fillStyle = 'rgba(40,28,12,0.32)'; ell(g, n.x + 0.8, n.y + 1.8, r + 0.3); g.fill();
+    // Cast shadow toward upper-left, matching the lower-right key light of the terrain and pieces.
+    g.fillStyle = shCol; ell(g, n.x - 1.6, n.y - 1.2, r + 0.4); g.fill();
     if (n.type === 'trail') {
       g.fillStyle = '#6b5139'; ell(g, n.x, n.y, r); g.fill();
       g.strokeStyle = '#f4e6c4'; g.lineWidth = 1.1; ell(g, n.x, n.y, r - 1.4); g.stroke();
@@ -749,9 +804,11 @@ function drawTokens(ctx, trail, T) {
     const ph = view.time * 3, bob = idle ? Math.abs(Math.sin(ph)) * 2.6 : 0;
     if (idle && bob < 0.01) it.sq = 0.3;
     const lift = it.lift + bob;
-    // contact shadow shrinks as the token rises
+    // Directional cast shadow away from the lower-right key light (tools/map/tokens.py az=225°, el=38°); shrinks and shifts upper-left as the token rises.
     const sh = Math.max(0.45, 1 - lift / 70);
-    ctx.fillStyle = `rgba(0,0,0,${0.38 * sh})`; ctx.beginPath(); ctx.ellipse(it.x + 1.5, it.y + 1.2, TOK.r * 1.05 * sh, TOK.r * 0.62 * sh, 0, 0, 7); ctx.fill();
+    const cast = 2.8 + Math.min(12, 0.55 * lift);
+    ctx.fillStyle = `rgba(20,15,28,${0.38 * sh})`;
+    ell(ctx, it.x - cast, it.y - cast * SQ, TOK.r * 1.04 * sh); ctx.fill();
     if (act) {
       const pc = color === '#F4F1EA' ? '#FFFFFF' : color;
       ctx.lineWidth = 2.4; ctx.strokeStyle = pc; ctx.globalAlpha = view.reduced ? 0.9 : 0.6 + 0.4 * Math.sin(view.time * 4);

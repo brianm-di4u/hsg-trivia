@@ -352,4 +352,163 @@ export const tests = [
       t.equal((await t.state()).settings.theme, 'dusk', 'the choice survives a reload');
     },
   },
+  // ---------------- W3-P-N03 ----------------
+  {
+    name: 'W3-P-N03 duskGoal reserves Summit exposure for a qualified occupant of TOWER and platePalette keeps 4.5:1 contrast across all grades',
+    node: true,
+    async run() {
+      const r = inNode(`const R = await imp('render.js'); const B = await imp('board.js');
+        const all4 = Object.keys(B.LANDMARK).slice(0, 4);
+        const mk = (players, target = 4) => ({ scene: 'game', mode: 'trail', trail: { target, players } });
+        R.setDusk(true);
+        const approachNodes = [B.TRAILHEAD, 60, 61, 62, 63, 64, 65, 66, 67, 68];
+        const approach = approachNodes.map((node) => R.duskGoal(mk([{ node, stamps: all4 }, { node: 62, stamps: all4 }])));
+        const atTower = R.duskGoal(mk([{ node: B.TOWER, stamps: all4 }, { node: 62, stamps: all4 }]));
+        const afterMiss = R.duskGoal(mk([{ node: B.TRAILHEAD, stamps: all4 }, { node: 62, stamps: all4 }]));
+        const companionFork = R.duskGoal(mk([{ node: B.TRAILHEAD, stamps: all4 }, { node: 68, stamps: all4 }]));
+        const mixedUnqualAtTower = R.duskGoal(mk([{ node: 62, stamps: all4 }, { node: B.TOWER, stamps: all4.slice(0, 2) }]));
+        const stamps2 = R.duskGoal(mk([{ node: 6, stamps: all4.slice(0, 2) }]));
+        R.setDusk(false);
+        const fixedOff = R.duskGoal(mk([{ node: B.TOWER, stamps: all4 }]));
+        const parse = (s) => s.match(/\\d+/g).slice(0, 3).map(Number);
+        const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i], 0);
+        const cr = (a, b) => { const l1 = lum(parse(a)), l2 = lum(parse(b)); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+        const grades = [];
+        for (let i = 0; i <= 10; i++) {
+          const p = R.platePalette(i / 10);
+          grades.push({ g: i / 10, stockLo: parse(p.stockLo), stockHi: parse(p.stockHi),
+            inkLo: +cr(p.ink, p.stockLo).toFixed(2), inkHi: +cr(p.ink, p.stockHi).toFixed(2),
+            subLo: +cr(p.sub, p.stockLo).toFixed(2), subHi: +cr(p.sub, p.stockHi).toFixed(2) });
+        }
+        console.log(JSON.stringify({ approach, atTower, afterMiss, companionFork, mixedUnqualAtTower, stamps2, fixedOff, duskAOff: R.view.duskA, grades }));`);
+      assert.ok(r.approach.every((v) => Math.abs(v - 0.55) < 1e-6), 'every mountain approach stop holds 0.55: ' + r.approach.join(', '));
+      assert.ok(Math.abs(r.atTower - 0.85) < 1e-6, 'qualified occupant at TOWER grants 0.85: ' + r.atTower);
+      assert.ok(Math.abs(r.afterMiss - 0.55) < 1e-6, 'returning to trailhead with companion on fork returns to 0.55: ' + r.afterMiss);
+      assert.ok(Math.abs(r.companionFork - 0.55) < 1e-6, 'qualified companion on Peak Trail 68 never holds 0.85: ' + r.companionFork);
+      assert.ok(Math.abs(r.mixedUnqualAtTower - 0.55) < 1e-6, 'unqualified traveler at 69 cannot inherit another seat\'s qualification: ' + r.mixedUnqualAtTower);
+      assert.ok(Math.abs(r.stamps2 - 0.275) < 1e-6, 'half stamps yields 0.275: ' + r.stamps2);
+      assert.equal(r.fixedOff, 0, 'turning dusk off yields 0');
+      assert.equal(r.duskAOff, 0, 'turning dusk off clears duskA');
+      for (const g of r.grades) {
+        assert.ok(g.inkLo >= 4.5 && g.inkHi >= 4.5, `title ink >= 4.5:1 at grade ${g.g}: ${g.inkLo}/${g.inkHi}`);
+        assert.ok(g.subLo >= 4.5 && g.subHi >= 4.5, `subtitle ink >= 4.5:1 at grade ${g.g}: ${g.subLo}/${g.subHi}`);
+      }
+      assert.ok(r.grades[10].stockHi[0] < r.grades[0].stockHi[0] - 25, `night parchment grades darker than day: ${r.grades[0].stockHi} -> ${r.grades[10].stockHi}`);
+    },
+  },
+  {
+    name: 'W3-P-N03 mountain approach holds 0.55 across both trails, only qualified Tower occupancy reaches 0.85, and plates grade with light',
+    viewports: ['desktop', 'mobile'],
+    reducedMotion: true,
+    async run(t) {
+      await soloGame(t, { target: 4, players: [H1, H2], settings: { seenCoach: true, passScreen: false, theme: 'dusk' } });
+      const s0 = await t.state();
+      const lands = Object.keys(s0.board.landmarks);
+      const all4 = lands.slice(0, 4);
+      const tower = s0.board.tower;
+      const dusk = async () => (await t.state()).ui.dusk;
+      const settle = async () => { await t.waitIdle(15000); await t.waitFrames(6); };
+      // Both travelers qualified; companion waits on the trail fork (62)
+      for (const node of [6, 60, 62, 63, 64, 66, 68]) {
+        await t.game('setState', { trail: { phase: 'roll', turn: 0, players: [{ node, stamps: all4, tickets: 6 }, { node: 62, stamps: all4, tickets: 6 }] } });
+        await waitFor(t, (s) => Math.abs(s.ui.dusk - 0.55) < 0.001, 3000, `approach node ${node}`);
+        t.expect(Math.abs((await dusk()) - 0.55) < 0.001, `approach node ${node} stays at 0.55 (got ${await dusk()})`);
+      }
+      // Enter Tower via Short Cut (64 -> 69) and verify Summit exposure
+      await t.game('setState', { trail: { phase: 'roll', turn: 0, players: [{ node: 64, stamps: all4, tickets: 6 }, { node: 62, stamps: all4, tickets: 6 }] } });
+      await moveTo(t, 64, 1, tower);
+      await waitFor(t, (s) => Math.abs(s.ui.dusk - 0.85) < 0.001, 3000, 'qualified Tower exposure 0.85');
+      await settle();
+      await t.shot('W3-P-N03-tower-summit');
+      // Miss at Summit and return to trailhead (6) while qualified companion stays on fork (62)
+      await phase(t, 'summit');
+      await t.game('act', 'continue');
+      await phase(t, 'question');
+      await t.game('act', 'answer', 'wrong');
+      await t.game('act', 'continue');
+      await t.game('act', 'finishAnim');
+      await waitFor(t, (s) => s.trail.players[0].node === 6 && Math.abs(s.ui.dusk - 0.55) < 0.001, 5000, 'post-miss return to 0.55');
+      t.equal((await t.state()).trail.players[1].node, 62, 'qualified companion remains on fork 62');
+      t.expect(Math.abs((await dusk()) - 0.55) < 0.001, 'companion on fork alone never holds 0.85');
+      // Mixed table: player 0 qualified at 62, player 1 unqualified at 69 -> other seat cannot donate qualification
+      await t.game('setState', { trail: { phase: 'roll', turn: 0, players: [{ node: 62, stamps: all4, tickets: 6 }, { node: tower, stamps: all4.slice(0, 2), tickets: 3 }] } });
+      await t.waitFrames(6);
+      t.expect(Math.abs((await dusk()) - 0.55) < 0.001, 'unqualified seat at 69 cannot borrow qualification (got ' + await dusk() + ')');
+      // Sample Bridge Street scroll parchment across Day, Dusk 0.55, Dusk 0.85, and Night (on desktop Fit view)
+      if (t.viewport === 'desktop') {
+        if ((await t.state()).ui.camera !== 'fit') await t.game('act', 'zoom');
+        const sampleBridge = () => t.page.evaluate(() => {
+          const c = document.querySelector('#stage canvas');
+          const r = c.getBoundingClientRect();
+          const s = Math.min(r.width / 1000, r.height / 850.94) * 0.985;
+          // Bridge Street plate is centered at board (848.14, 460.77); sample clean paper just inside its upper-left corner
+          const sx = Math.round((848.14 - 36 - 500) * s + r.width / 2) * (c.width / r.width);
+          const sy = Math.round((460.77 - 7 - 425.47) * s + r.height / 2) * (c.height / r.height);
+          const k = document.createElement('canvas'); k.width = 5; k.height = 5;
+          const g = k.getContext('2d'); g.drawImage(c, sx - 2, sy - 2, 5, 5, 0, 0, 5, 5);
+          const d = g.getImageData(0, 0, 5, 5).data;
+          let rr = 0, gg = 0, bb = 0, n = d.length / 4;
+          for (let i = 0; i < d.length; i += 4) { rr += d[i]; gg += d[i + 1]; bb += d[i + 2]; }
+          return [Math.round(rr / n), Math.round(gg / n), Math.round(bb / n)];
+        });
+        await t.game('setState', { settings: { theme: 'light' }, trail: { phase: 'roll', players: [{ node: tower, stamps: all4 }, { node: 62, stamps: all4 }] } });
+        await settle();
+        t.equal(await dusk(), 0, 'fixed Day stays at 0 even with qualified occupant at Tower');
+        const pDay = await sampleBridge();
+        await t.game('setState', { settings: { theme: 'dusk' }, trail: { phase: 'roll', players: [{ node: 62, stamps: all4 }, { node: 6, stamps: all4 }] } });
+        await waitFor(t, (s) => Math.abs(s.ui.dusk - 0.55) < 0.001, 3000, 'dusk 0.55');
+        await settle();
+        const pDusk55 = await sampleBridge();
+        await t.game('setState', { settings: { theme: 'dusk' }, trail: { phase: 'roll', players: [{ node: tower, stamps: all4 }, { node: 62, stamps: all4 }] } });
+        await waitFor(t, (s) => Math.abs(s.ui.dusk - 0.85) < 0.001, 3000, 'dusk 0.85');
+        await settle();
+        const pDusk85 = await sampleBridge();
+        await t.game('setState', { settings: { theme: 'dark' }, trail: { phase: 'roll', players: [{ node: tower, stamps: all4 }, { node: 62, stamps: all4 }] } });
+        await waitFor(t, (s) => s.ui.dusk === 0 && s.ui.theme === 'dark', 3000, 'fixed Night');
+        await settle();
+        const pNight = await sampleBridge();
+        t.expect(pDusk55[0] < pDay[0] - 8, `Bridge plate grades darker at dusk 0.55 (${pDay} -> ${pDusk55})`);
+        t.expect(pNight[0] < pDusk55[0] - 5, `Bridge plate grades darker again at Night (${pDusk55} -> ${pNight})`);
+        t.expect(pDusk85[0] < pDusk55[0] - 4, `Bridge plate grades darker at Tower 0.85 (${pDusk55} -> ${pDusk85})`);
+      } else {
+        await t.game('setState', { settings: { theme: 'light' }, trail: { phase: 'roll', players: [{ node: tower, stamps: all4 }, { node: 62, stamps: all4 }] } });
+        await t.waitFrames(4);
+        t.equal(await dusk(), 0, 'fixed Day stays at 0');
+        await t.game('setState', { settings: { theme: 'dark' } });
+        await waitFor(t, (s) => s.ui.dusk === 0 && s.ui.theme === 'dark', 3000, 'fixed Night');
+        t.equal(await dusk(), 0, 'fixed Night stays at 0');
+      }
+    },
+  },
+  {
+    name: 'W3-P-N03 full motion eases smoothly between approach (0.55) and Tower (0.85) and back on departure, resetting immediately for fixed themes',
+    viewports: ['desktop'],
+    async run(t) {
+      await soloGame(t, { target: 4, players: [H1, H2], settings: { seenCoach: true, passScreen: false, theme: 'dusk', motion: 'full' } });
+      const s0 = await t.state();
+      const all4 = Object.keys(s0.board.landmarks).slice(0, 4);
+      const tower = s0.board.tower;
+      // Qualified traveler on first mountain step (60) with qualified companion on fork (62): eases to 0.55 and stops there
+      await t.game('setState', { trail: { phase: 'roll', turn: 0, players: [{ node: 60, stamps: all4 }, { node: 62, stamps: all4 }] } });
+      await waitFor(t, (s) => Math.abs(s.ui.dusk - 0.55) < 0.002, 8000, 'eased to 0.55 at node 60');
+      await t.waitFrames(12);
+      const hold60 = (await t.state()).ui.dusk;
+      t.expect(Math.abs(hold60 - 0.55) < 0.002, 'holds 0.55 at node 60 without climbing to 0.85: ' + hold60);
+      // Occupy Tower (69): eases up smoothly to 0.85
+      const buildsBefore = (await t.state()).ui.cacheBuilds;
+      await t.game('setState', { trail: { phase: 'roll', turn: 0, players: [{ node: tower, stamps: all4 }, { node: 62, stamps: all4 }] } });
+      const midUp = await waitFor(t, (s) => s.ui.dusk > 0.56, 3000, 'tower ease begins');
+      t.expect(midUp.ui.dusk < 0.84, 'eases toward 0.85 instead of snapping: ' + midUp.ui.dusk);
+      await waitFor(t, (s) => Math.abs(s.ui.dusk - 0.85) < 0.002, 8000, 'eased to 0.85 at Tower');
+      const buildsAfter = (await t.state()).ui.cacheBuilds;
+      t.expect(buildsAfter > buildsBefore && buildsAfter <= buildsBefore + 5, `cache rebuilt in tenths (${buildsBefore} -> ${buildsAfter})`);
+      // Leave Tower back to 6 while companion remains on fork 62: eases back down to 0.55
+      await t.game('setState', { trail: { phase: 'roll', turn: 0, players: [{ node: 6, stamps: all4 }, { node: 62, stamps: all4 }] } });
+      await waitFor(t, (s) => Math.abs(s.ui.dusk - 0.55) < 0.002, 8000, 'eased back to 0.55 after departure');
+      // Switching to fixed Night clears dusk immediately even in full motion
+      await t.game('setState', { settings: { theme: 'dark' } });
+      await t.waitFrames(4);
+      t.equal((await t.state()).ui.dusk, 0, 'switching from dusk to fixed Night clears ui.dusk immediately');
+    },
+  },
 ];
