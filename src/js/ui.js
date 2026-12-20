@@ -672,7 +672,7 @@ function modalHTML() {
       const toTrailhead = pd.options.every((id) => NODES[id].type !== 'landmark');
       const list = pd.options.map((id, i) => {
         const n = NODES[id];
-        const c = n.cat ? CAT[n.cat] : null;
+        const c = n.type === 'landmark' && n.cat ? CAT[n.cat] : null;
         const badge = c ? ico(c.icon, c.color, c.ink, 22, '', true) : ico('trailhead', '', 'currentColor', 22);
         const sub = c ? (DISTRICT[n.district] ? DISTRICT[n.district].name : '') : `${hops(id, TOWER, true)} movement points to Tower · ends turn`;
         return btn('warp', `<span class="num">${i + 1}</span>${badge}<span>${esc(n.name)}</span><small>${esc(sub)}</small>`, { arg: String(id), cls: 'listb', auto: i === 0, dis: ai });

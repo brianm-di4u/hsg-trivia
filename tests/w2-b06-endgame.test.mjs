@@ -60,6 +60,8 @@ export const tests = [
       const chooser8 = (await t.page.locator('#modal').innerText()).replace(/\s+/g, ' ');
       t.expect(/Warp to the trailhead/i.test(chooser8), '8 stamps warp heading names trailhead: ' + chooser8);
       t.expect(/Grand Promenade trailhead/i.test(chooser8), '8 stamps warp copy names Grand Promenade trailhead: ' + chooser8);
+      t.expect(/8 movement points to Tower/i.test(chooser8), '8 stamps warp row shows 8 movement points to Tower: ' + chooser8);
+      t.equal(await t.page.locator('#modal [data-act="warp"] canvas').first().getAttribute('data-icon'), 'trailhead', '8 stamps warp row uses trailhead icon, not landmark rim');
       t.expect(/no landmark question|turn ends there/i.test(chooser8), '8 stamps warp copy clarifies no landmark question / turn ends: ' + chooser8);
       t.expect(!/Pick a landmark you don’t have yet/i.test(chooser8), '8 stamps warp does not promise an unstamped landmark: ' + chooser8);
       t.expect(!/You’ll answer its question right away/i.test(chooser8), '8 stamps warp does not promise an immediate question: ' + chooser8);
