@@ -59,7 +59,7 @@ export const PLACE_RES = {
   bridge: /bridge street|parade|malco|malvern|reserve street/i,
   central: /arlington|central avenue|ohio club|southern club|medical arts/i,
   oaklawn: /oaklawn|racing|derby|thoroughbred|jockey|racetrack|grandstand|paddock/i,
-  lakes: /lake (ouachita|hamilton|catherine)|garvan|dam|fishing|bass/i,
+  lakes: /lake (ouachita|hamilton|catherine)|garvan|\bdam\b|fishing|bass/i,
   ballfields: /whittington|ballpark|spring training|baseball|majestic park|fogel|ban johnson/i,
   hollow: /happy hollow|mcleod|goat rock|north mountain/i,
   park: /park avenue|motor court|motel|velda rose|tourist court|mountainaire/i,
