@@ -28,11 +28,7 @@ export function fail(name) {
   ART.listeners.forEach((f) => f(name, false));
 }
 
-// Load once; resolves once to the decoded image or null. Listeners run on both ready and failed settlement.
-export function load(name) {
-  if (!listed(name)) return Promise.resolve(null);
-  if (ART.imgs[name]) return ART.imgs[name].p;
-  const im = new Image();
+function bindImage(name, im) {
   const rec = { img: im, ok: false, state: 'pending', p: null };
   ART.imgs[name] = rec; ART.pending++;
   rec.p = new Promise((resolve) => {
@@ -50,15 +46,37 @@ export function load(name) {
       ART.listeners.forEach((f) => f(name, valid));
       resolve(valid ? im : null);
     };
-    im.onload = () => {
+    const onOk = () => {
       if (!(im.naturalWidth > 0 && im.naturalHeight > 0)) return settle(false);
       if (typeof im.decode === 'function') im.decode().then(() => settle(true), () => settle(false));
       else settle(true);
     };
-    im.onerror = () => settle(false);
+    if (im.complete && im.getAttribute && im.getAttribute('src')) {
+      if (im.naturalWidth > 0 && im.naturalHeight > 0) onOk();
+      else settle(false);
+    } else {
+      im.addEventListener('load', onOk, { once: true });
+      im.addEventListener('error', () => settle(false), { once: true });
+    }
   });
-  im.src = 'assets/' + name + '.webp';
   return rec.p;
+}
+
+// Observe an already-inserted DOM <img> once so it participates in single-settlement decode/failure tracking.
+export function observe(im, name) {
+  if (!listed(name)) return Promise.resolve(null);
+  if (ART.imgs[name]) return ART.imgs[name].p;
+  return bindImage(name, im);
+}
+
+// Load once; resolves once to the decoded image or null. Listeners run on both ready and failed settlement.
+export function load(name) {
+  if (!listed(name)) return Promise.resolve(null);
+  if (ART.imgs[name]) return ART.imgs[name].p;
+  const im = new Image();
+  const p = bindImage(name, im);
+  im.src = 'assets/' + name + '.webp';
+  return p;
 }
 export function onLoad(f) { ART.listeners.push(f); }
 export const loading = () => ART.pending > 0;

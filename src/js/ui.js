@@ -17,15 +17,11 @@ const last = {};
 export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null };
 
 // ---------- small render helpers ----------
-// Painted art (assets/), gated on Assets.load() readiness; pending/failed keys keep vector or text fallbacks cleanly.
+// Painted art (assets/), tracked through Assets.observe() for single-settlement decode/failure fallback.
 function readyArtSrc(name) {
-  if (!Assets.listed(name)) return null;
-  const st = Assets.status(name);
-  if (st === 'idle') Assets.load(name);
-  return st === 'ready' ? `assets/${name}.webp` : null;
+  return Assets.has(name) ? `assets/${name}.webp` : null;
 }
-const waitArtAttr = (name, kind, extra = '') => (Assets.has(name) && Assets.status(name) !== 'ready'
-  ? ` data-art-wait="${name}" data-art-kind="${kind}"${extra}` : '');
+const waitArtAttr = () => '';
 const ico = (icon, color, ink, size = 28, cls = '', landmark = false) => `<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}"${landmark ? ' data-landmark="1"' : ''} aria-hidden="true"></canvas>`;
 const tokenIco = (p, size = 22) => {
   const idx = Number.isInteger(p?.id) && p.id >= 0 ? p.id % TOKEN_SHAPES.length : 0;
@@ -35,7 +31,7 @@ const tokenIco = (p, size = 22) => {
   const src = readyArtSrc(key);
   return (src
     ? `<img class="tok pawn" data-art="${key}" data-shape="${shape}" data-tcolor="${color}" data-art-size="${size}" src="${src}" alt="" width="${Math.round(size * 0.87)}" height="${size}" aria-hidden="true">`
-    : `<canvas class="tok" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-shape="${shape}" data-tcolor="${color}"${waitArtAttr(key, 'pawn', ` data-art-size="${size}"`)} aria-hidden="true"></canvas>`);
+    : `<canvas class="tok" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-shape="${shape}" data-tcolor="${color}" aria-hidden="true"></canvas>`);
 };
 const btn = (act, label, { arg = '', cls = '', key = '', hint = '', dis = false, auto = false } = {}) =>
   `<button class="btn ${cls}" data-act="${act}" data-arg="${esc(arg)}" data-key="${esc(key || act + ':' + arg)}"${dis ? ' disabled' : ''}${auto ? ' data-autofocus' : ''}>${label}${hint ? `<span class="kbd" aria-hidden="true">${hint}</span>` : ''}</button>`;
@@ -69,18 +65,23 @@ const SUBJECT_ART = [
 ];
 function cardArt(q) {
   const text = q.text; // never the answer: the picture is shown before the player has chosen
-  for (const [re, key, name] of SUBJECT_ART) if (re.test(text) && Assets.listed('land-' + key)) return { key: 'land-' + key, src: readyArtSrc('land-' + key), name };
-  const d = DIST_OF[q.category]; return d && Assets.listed('land-' + d.key) ? { key: 'land-' + d.key, src: readyArtSrc('land-' + d.key), name: d.name } : null;
+  for (const [re, key, name] of SUBJECT_ART) if (re.test(text) && Assets.has('land-' + key)) return { key: 'land-' + key, src: readyArtSrc('land-' + key), name };
+  const d = DIST_OF[q.category]; return d && Assets.has('land-' + d.key) ? { key: 'land-' + d.key, src: readyArtSrc('land-' + d.key), name: d.name } : null;
 }
 const STAMP_ROT = { row: -9, bridge: 6, central: -4, oaklawn: 8, lakes: -7, ballfields: 5, hollow: -11, park: 7 };
 const stampImg = (d, have, size = 92) => {
   const key = 'stamp-' + d.key;
   const src = readyArtSrc(key);
   return src ? `<img class="stampimg" data-art="${key}" data-d="${d.key}" data-have="${have ? 1 : 0}" data-art-size="${size}" src="${src}" alt="" width="${size}" height="${size}" style="--rot:${STAMP_ROT[d.key] || 0}deg" aria-hidden="true">`
-    : `<canvas class="stampc" width="${size * 2}" height="${size * 2}" data-d="${d.key}" data-have="${have ? 1 : 0}" style="width:${size}px;height:${size}px"${waitArtAttr(key, 'stamp', ` data-art-size="${size}"`)} aria-hidden="true"></canvas>`;
+    : `<canvas class="stampc" width="${size * 2}" height="${size * 2}" data-d="${d.key}" data-have="${have ? 1 : 0}" style="width:${size}px;height:${size}px" aria-hidden="true"></canvas>`;
 };
 
 function paintCanvases(root) {
+  root.querySelectorAll('img[data-art]').forEach((im) => {
+    const key = im.dataset.art;
+    if (Assets.status(key) === 'failed') replaceImgWithFallback(im);
+    else Assets.observe(im, key);
+  });
   const dark = document.body.dataset.theme === 'dark';
   root.querySelectorAll('canvas.ico').forEach((c) => {
     const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
@@ -114,21 +115,6 @@ function invalidateRegionFor(el) {
     const sc = el.closest('[id^="scene-"]');
     if (sc) last[sc.id.slice(6)] = '';
   }
-}
-function makeDomArtImg(key, cls = '') {
-  const im = document.createElement('img');
-  if (cls) im.className = cls;
-  im.dataset.art = key;
-  im.src = `assets/${key}.webp`;
-  im.alt = '';
-  im.setAttribute('aria-hidden', 'true');
-  return im;
-}
-function clearWaitAttrs(el) {
-  el.removeAttribute('data-art-wait');
-  el.removeAttribute('data-art-kind');
-  el.removeAttribute('data-art-size');
-  el.removeAttribute('data-art-cap');
 }
 function replaceImgWithFallback(im) {
   const parent = im.parentElement;
@@ -168,88 +154,11 @@ function replaceImgWithFallback(im) {
   if (here) { here.classList.add('no-art'); im.remove(); return; }
   im.remove();
 }
-function hydrateDomArt(name, ok) {
-  if (typeof document === 'undefined') return;
-  const sel = `[data-art-wait="${CSS.escape(name)}"]`;
-  for (const el of [...document.querySelectorAll(sel)]) {
-    const kind = el.dataset.artKind;
-    if (!ok) {
-      clearWaitAttrs(el);
-      invalidateRegionFor(el);
-      continue;
-    }
-    if (kind === 'pawn') {
-      const size = Math.max(12, Number(el.dataset.artSize) || 22);
-      const im = makeDomArtImg(name, 'tok pawn');
-      im.dataset.shape = el.dataset.shape || 'circle';
-      im.dataset.tcolor = el.dataset.tcolor || TOKEN_COLORS[0];
-      im.dataset.artSize = String(size);
-      im.width = Math.round(size * 0.87); im.height = size;
-      el.replaceWith(im);
-      invalidateRegionFor(im);
-    } else if (kind === 'stamp') {
-      const size = Math.max(24, Number(el.dataset.artSize) || 92);
-      const dk = el.dataset.d || name.slice(6);
-      const im = makeDomArtImg(name, 'stampimg');
-      im.dataset.d = dk;
-      im.dataset.have = el.dataset.have || '1';
-      im.dataset.artSize = String(size);
-      im.width = size; im.height = size;
-      im.style.setProperty('--rot', (STAMP_ROT[dk] || 0) + 'deg');
-      el.replaceWith(im);
-      invalidateRegionFor(im);
-    } else if (kind === 'title-art') {
-      if (!el.querySelector('.title-art')) {
-        const div = document.createElement('div');
-        div.className = 'title-art';
-        div.appendChild(makeDomArtImg(name));
-        el.prepend(div);
-      }
-      clearWaitAttrs(el); invalidateRegionFor(el);
-    } else if (kind === 'here') {
-      el.classList.remove('no-art');
-      if (!el.querySelector('img')) el.prepend(makeDomArtImg(name));
-      clearWaitAttrs(el); invalidateRegionFor(el);
-    } else if (kind === 'qbanner') {
-      if (!el.querySelector('.qbanner')) {
-        const div = document.createElement('div');
-        div.className = 'qbanner';
-        div.appendChild(makeDomArtImg(name, 'qart'));
-        const cap = document.createElement('span');
-        cap.className = 'qcap';
-        cap.textContent = 'Illustration · ' + (el.dataset.artCap || '');
-        div.appendChild(cap);
-        el.classList.add('has-art');
-        el.appendChild(div);
-      }
-      clearWaitAttrs(el); invalidateRegionFor(el);
-    } else if (kind === 'mbanner') {
-      if (!el.querySelector('.mbanner')) {
-        const div = document.createElement('div');
-        div.className = 'mbanner';
-        div.appendChild(makeDomArtImg(name));
-        el.appendChild(div);
-      }
-      clearWaitAttrs(el); invalidateRegionFor(el);
-    } else if (kind === 'win-art') {
-      if (!el.querySelector('.win-art')) {
-        const div = document.createElement('div');
-        div.className = 'win-art';
-        div.appendChild(makeDomArtImg(name));
-        const eyebrow = el.querySelector('.eyebrow');
-        if (eyebrow) el.insertBefore(div, eyebrow); else el.prepend(div);
-      }
-      clearWaitAttrs(el); invalidateRegionFor(el);
-    } else if (kind === 'jpage') {
-      if (!el.querySelector('img')) el.prepend(makeDomArtImg(name));
-      clearWaitAttrs(el); invalidateRegionFor(el);
-    }
-  }
-  if (!ok) {
-    for (const im of [...document.querySelectorAll(`img[data-art="${CSS.escape(name)}"]`)]) replaceImgWithFallback(im);
-  }
+function onDomArtSettle(name, ok) {
+  if (ok || typeof document === 'undefined') return;
+  for (const im of [...document.querySelectorAll(`img[data-art="${CSS.escape(name)}"]`)]) replaceImgWithFallback(im);
 }
-Assets.onLoad(hydrateDomArt);
+Assets.onLoad(onDomArtSettle);
 if (typeof document !== 'undefined') {
   document.addEventListener('error', (e) => {
     const im = e.target;

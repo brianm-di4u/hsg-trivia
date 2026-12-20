@@ -119,6 +119,7 @@ export const tests = [
     async run(t) {
       // Check painted mode (Day & Night) across Setup, active turn, roster, standings, and winner plinth.
       await t.game('scene', 'setup');
+      await t.page.waitForFunction(() => __game.getState().art.pending === 0, null, { timeout: 6000 });
       const setupImgs = await t.page.evaluate(() => [...document.querySelectorAll('#scene-setup img.tok.pawn')].map((img) => ({
         src: img.getAttribute('src'), complete: img.complete, nw: img.naturalWidth, nh: img.naturalHeight,
       })));

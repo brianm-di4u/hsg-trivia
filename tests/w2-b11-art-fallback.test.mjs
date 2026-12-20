@@ -219,7 +219,7 @@ export const tests = [
         t.equal(finalState.art.states['stamp-row'], 'failed', 'stamp-row state is failed');
         t.equal(finalState.art.states['land-row'], 'failed', 'land-row state is failed');
         t.equal(finalState.ui.cacheBuilds, buildsBefore, 'no unrelated terrain cache rebuild from DOM image failures');
-        t.expect(await t.game('isIdle'), 'game reaches idle cleanly after failures');
+        t.expect(await t.waitForStable(2000), 'game reaches idle cleanly after failures');
         t.equal(pageErrors, [], 'zero uncaught page errors');
       } finally {
         t.page.off('pageerror', onErr);
@@ -263,6 +263,7 @@ export const tests = [
       }));
       t.equal(seat3.canvasShape, 'diamond', 'seat 3 renders vector diamond fallback after decode rejection');
       t.equal(seat3.broken, 0, 'zero broken images after decode rejection');
+      await t.waitForStable(4000);
       t.expect(await t.game('isIdle'), 'isIdle true after decode rejection');
     },
   },
