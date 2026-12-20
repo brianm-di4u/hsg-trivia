@@ -14,7 +14,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null };
 
 // ---------- small render helpers ----------
 const ico = (icon, color, ink, size = 28, cls = '', landmark = false) => `<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}"${landmark ? ' data-landmark="1"' : ''} aria-hidden="true"></canvas>`;
@@ -232,7 +232,13 @@ export function update() {
     fitChoices();
     if (st.question?.chosen != null && !ui.confirm) focusFirst($('#scene-quiz'));
   }
+  const tr = sc === 'game' ? st.trail : null;
+  const panelTaskSig = tr ? `${tr.round}:${tr.turn}:${tr.phase}:${tr.roll ?? ''}:${tr.rerolled ? 1 : 0}:${tr.players?.[tr.turn]?.node ?? ''}` : '';
   const panelChanged = sc === 'game' && write($('#panel'), panelHTML(), 'panel');
+  if (panelTaskSig !== ui.panelTaskSig) {
+    ui.panelTaskSig = panelTaskSig;
+    if (sc === 'game') { const pEl = $('#panel'); if (pEl) pEl.scrollTop = 0; }
+  }
   syncTravelOffer(st.trail);
   const m = ui.crash ? crashHTML() : ui.saveConflict ? saveConflictHTML() : ui.confirm ? confirmHTML() : sc === 'game' ? modalHTML() : '';
   const modal = $('#modal');
@@ -555,8 +561,8 @@ function panelHTML() {
   const sharedNote = mates.length ? ` · <span class="shared-count">+${mates.length} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map((m) => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>` : '';
   return `<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sharedNote}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
     ${saveWarn()}<p class="lastline" aria-hidden="true">${esc(t.log[0] || '')}</p>
-    <p class="objective">${esc(objective(t))}</p>${coachHTML('panel')}
     <div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>
+    ${coachHTML('panel')}<p class="objective">${esc(objective(t))}</p>
     ${herecard}
     <ol class="players" aria-label="Travelers">${players}</ol>
     <div class="tools">${btn('passport', 'Passport', { cls: 'ghost small', hint: 'P' })}${btn('menu', 'Menu', { cls: 'ghost small', hint: 'Esc' })}${t.players.some((q) => q.kind === 'ai') ? btn('ai-speed', `AI speed: ${AI_SPEED_LABEL[G.state.settings.aiSpeed] || 'Brisk'}`, { cls: 'ghost small' }) : ''}</div>

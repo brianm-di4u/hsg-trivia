@@ -529,9 +529,11 @@ function act(name, arg) { const f = ACTIONS[name]; if (f) f(arg); }
 
 // ---------- input ----------
 function wireInput() {
+  let lastMouse = null;
   document.addEventListener('pointerdown', (e) => {
     document.body.classList.remove('pad-focus');
     ui.input = e.pointerType === 'touch' ? 'touch' : 'mouse';
+    if (e.pointerType === 'mouse') lastMouse = [e.clientX, e.clientY];
   }, true);
   document.addEventListener('focusin', (e) => {
     // Tab and clicks also preview a stop. Leave the focused DOM node in place
@@ -557,10 +559,12 @@ function wireInput() {
     if (Game.cur().kind === 'human') saveTrail({ decision: true });
     UI.markDestination(index);
   });
-  document.addEventListener('pointerover', (e) => {
+  document.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse') return;
+    if (lastMouse && lastMouse[0] === e.clientX && lastMouse[1] === e.clientY) return;
+    lastMouse = [e.clientX, e.clientY];
     const b = e.target.closest('#modal .map-list [data-act="trolley"], #modal .map-list [data-act="warp"]');
-    if (b && !b.disabled) UI.previewTravelStop(Number(b.dataset.arg));
+    if (b && !b.disabled && Number(b.dataset.arg) !== ui.travelPreview) UI.previewTravelStop(Number(b.dataset.arg));
   });
   document.addEventListener('click', e => {
     if (e.target.closest('[inert]')) { e.preventDefault(); e.stopImmediatePropagation(); }
