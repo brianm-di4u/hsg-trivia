@@ -2,7 +2,7 @@
 // static board data lives in board.js. UI and renderer read the state and call these actions.
 import { makeRng, clamp } from './util.js';
 import { CATS, CAT, pickQuestion, makeQuestion, updateSkill, pickOrdering, pickPostcard, getQ, ERA } from './data.js';
-import { NODES, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, DISTRICTS, DISTRICT, reachable, ventPartner, hops, isLandmarkCat, stampCount } from './board.js';
+import { NODES, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, DISTRICTS, DISTRICT, reachable, ventPartner, isColdSpring, hops, isLandmarkCat, stampCount } from './board.js';
 import { TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import { sfx } from './audio.js';
 import { AI_LINES } from './voices.js';
@@ -275,7 +275,7 @@ function resolve() {
   switch (n.type) {
     case 'cat': return ask(n.cat, 'district');
     case 'landmark': return ask(n.cat, 'landmark');
-    case 'vent': t.pending = { kind: 'vent', to: ventPartner(p.node) }; t.phase = 'vent'; sfx('steam'); break;
+    case 'vent': t.pending = { kind: 'vent', to: ventPartner(p.node), cold: isColdSpring(p.node) }; t.phase = 'vent'; sfx('page'); break;
     case 'wager': t.pending = { kind: 'wager' }; t.phase = 'wager'; sfx('bugle'); break;
     case 'warp': t.pending = { kind: 'order', events: pickOrdering(G.rng), picks: [] }; t.phase = 'order'; sfx('warp'); break;
     case 'postcard': {
@@ -454,12 +454,13 @@ export function proceed() {
 // ---------- special spaces ----------
 export function vent(ride) {
   const t = T(); const p = cur(); if (t.phase !== 'vent') return false;
-  if (!ride) { log(`${p.name} stays put by the vent.`); return endTurn(); }
-  const to = t.pending.to; sfx('steam');
-  log(`${p.name} rides the steam to ${NODES[to].name} in ${DISTRICT[NODES[to].district].name}.`);
+  const cold = isColdSpring(p.node);
+  if (!ride) { log(cold ? `${p.name} stays put by the cold spring.` : `${p.name} stays put by the vent.`); return endTurn(); }
+  const to = t.pending.to;
+  log(cold ? `${p.name} rides the cold spring to ${NODES[to].name} in ${DISTRICT[NODES[to].district].name}.` : `${p.name} rides the steam to ${NODES[to].name} in ${DISTRICT[NODES[to].district].name}.`);
   t.phase = 'moving'; G.hooks.update();
-  G.hooks.effect('steam', p);
-  G.hooks.moveToken(p, [p.node, to], () => { p.node = to; endTurn(); }, 'jump');
+  G.hooks.effect(cold ? 'ripple' : 'steam', p);
+  G.hooks.moveToken(p, [p.node, to], () => { p.node = to; endTurn(); }, cold ? 'coldSpring' : 'thermal');
   return true;
 }
 

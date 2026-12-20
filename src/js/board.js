@@ -138,9 +138,13 @@ link(fork, k0); link(k0, k1); link(k1, k2); link(k2, k3); link(k3, TOWER);
 export const SPUR_ENTRY = g0;
 
 export const ADJ = adj;
-// Steam-vent pairs: Hot Springs Creek runs under the Row and empties into Lake Hamilton (town-content §3);
-// the second pair links the creek's open channel south of Bridge Street to Happy Hollow's spring.
+// Spring-ride pairs: Hot Springs Creek runs under the Row and empties into Lake Hamilton (town-content §3);
+// the second pair links the creek's open channel south of Bridge Street to Happy Hollow's cold spring.
 export const VENT_PAIRS = [[at('row', 2), at('lakes', 1)], [at('bridge', 5), at('hollow', 4)]];
+export const THERMAL_VENTS = VENT_PAIRS[0];
+export const COLD_SPRING_PAIR = VENT_PAIRS[1];
+export const isColdSpring = (id) => COLD_SPRING_PAIR.includes(id);
+export const ventKind = (id) => (COLD_SPRING_PAIR.includes(id) ? 'cold' : THERMAL_VENTS.includes(id) ? 'thermal' : null);
 export const ventPartner = (id) => { for (const [a, b] of VENT_PAIRS) { if (a === id) return b; if (b === id) return a; } return null; };
 export const TROLLEYS = NODES.filter((n) => n.type === 'trolley' || n.type === 'start').map((n) => n.id);
 export const LANDMARK = Object.fromEntries(DISTRICTS.map((d) => [d.cat, ids[d.key][d.types.indexOf('landmark')]]));

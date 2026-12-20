@@ -1,7 +1,7 @@
 // Boot, main loop, save/load, input wiring and the window.__game test hooks.
 import { makeRng, deepMerge, todayISO } from './util.js';
 import { BANK, getQ } from './data.js';
-import { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, SPUR_ENTRY, BOARD_W, BOARD_H, GEO_META, stampCount } from './board.js';
+import { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, SPUR_ENTRY, BOARD_W, BOARD_H, GEO_META, stampCount } from './board.js';
 import * as Game from './game.js';
 import { G } from './game.js';
 import * as Quiz from './quiz.js';
@@ -235,12 +235,15 @@ G.hooks.scene = (n) => scene(n);
 // The journal's full-passport ceremony (C4-04): a bell and a burst of confetti behind the card, drawn only when motion is allowed (the line and the page stamps are drawn in CSS).
 G.hooks.journalDone = () => { sfx('bell'); const n = R.towerTop(); R.burst(n.x, n.y, ['#D7263D', '#1D5BD6', '#F2A90C', '#14904A', '#FFFFFF'], 60, 'confetti'); };
 // Each hop of a walk steps up the pentatonic scale and sounds from where the token is on screen.
-G.hooks.moveToken = (p, path, done, mode = 'walk') => {
+G.hooks.moveToken = (p, path, done, kind = 'walk') => {
   let step = 0;
-  R.moveAlong(p, path, () => { done(); }, { mode, speed: p.kind === 'ai' ? Game.hopScale() : 1, onHop: () => {
-    if (mode === 'jump') return sfx('steam');
+  const mode = kind === 'walk' ? 'walk' : 'jump';
+  R.moveAlong(p, path, () => { done(); }, { mode, kind, speed: p.kind === 'ai' ? Game.hopScale() : 1, onHop: () => {
     const tp = R.tokenPos(p); const sx = R.worldToScreen(tp.x, tp.y)[0];
-    sfx('hop', { i: step++, pan: Math.max(-0.6, Math.min(0.6, (sx / (R.view.w || 1) * 2 - 1) * 0.6)) });
+    const pan = Math.max(-0.6, Math.min(0.6, (sx / (R.view.w || 1) * 2 - 1) * 0.6));
+    if (kind === 'coldSpring') return sfx('ripple', { pan, kind });
+    if (kind === 'thermal' || kind === 'jump') return sfx('steam', { pan, kind });
+    sfx('hop', { i: step++, pan });
   } });
 };
 // A short pulse of the phone's motor on a wrong answer, a stamp and the win (S4-23): where the browser can vibrate, when the Vibration setting is on
@@ -270,6 +273,7 @@ G.hooks.effect = (kind, p, purpose) => {
     R.burst(tp.x, tp.y - 10, ['#D9A23A', '#FFFFFF', '#A9432C'], 30);
   }
   if (kind === 'steam') R.burst(tp.x, tp.y - 10, ['rgba(255,255,255,0.9)', 'rgba(200,230,230,0.8)'], 20);
+  if (kind === 'ripple') R.rippleBurst(tp.x, tp.y);
   if (kind === 'win') { const n = R.towerTop(); R.burst(n.x, n.y, ['#D7263D', '#1D5BD6', '#F2A90C', '#14904A', '#FFFFFF'], 90, 'confetti'); }
 };
 
@@ -1092,7 +1096,8 @@ window.__game = {
       case 'aiSample': return Game.aiAccuracySample(args[0], args[1], args[2]);
       // board geometry for tests: node positions and radii (board units), and a node's position on screen (CSS px)
       case 'geo': return { w: BOARD_W, h: BOARD_H, squash: GEO_META ? GEO_META.squash : 0.87, horizon: GEO_META && GEO_META.horizon || 0, tracks: GEO_META ? GEO_META.tracks || [] : [],
-        edges: GEO_META ? GEO_META.edges : [], nodes: NODES.map((n) => ({ x: n.x, y: n.y, r: R.spaceR(n), type: n.type })) };
+        edges: GEO_META ? GEO_META.edges : [], nodes: NODES.map((n) => ({ x: n.x, y: n.y, r: R.spaceR(n), type: n.type })),
+        steamSources: R.STEAM_SRC(), thermalVents: THERMAL_VENTS.slice(), coldSpringPair: COLD_SPRING_PAIR.slice() };
       case 'mapHit': {
         const r = document.querySelector('#board').getBoundingClientRect();
         return R.hitDest(args[0] - r.left, args[1] - r.top, t);

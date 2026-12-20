@@ -10,7 +10,7 @@ export const CATS = [
   // `short` is the destination list's word for a category. 'Places' was 'Landmarks', which read like the stamp space's own label "Landmark" (P-N06).
   { id: 'Places & Landmarks', short: 'Places', icon: 'dome', color: '#0072B2', ink: '#FFFFFF' },
   { id: 'Food & Culture', short: 'Food & Culture', icon: 'smoker', color: '#8C5A2B', ink: '#FFFFFF' },
-  { id: 'History', short: 'History', icon: 'spring', color: '#C2410C', ink: '#FFFFFF' },
+  { id: 'History', short: 'History', icon: 'document', color: '#C2410C', ink: '#FFFFFF' },
   { id: 'Entertainment', short: 'Entertainment', icon: 'reel', color: '#56B4E9', ink: '#10233A' },
   { id: 'Nature & Lakes', short: 'Nature & Lakes', icon: 'bass', color: '#007A5A', ink: '#FFFFFF' },
   { id: 'Sports', short: 'Sports', icon: 'baseball', color: '#E69F00', ink: '#2A1C00' },

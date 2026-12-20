@@ -246,9 +246,16 @@ const PRESETS = {
   // K-02: the Steam sound setting. 'Classic' (the default) is the band-passed sweep it always was. 'Softer' (o.soft) is a low-passed noise fill: no resonant peak, a slower
   // sweep that stays under 2.4 kHz, a longer swell; its trim is set so that its peak matches the classic one at the default volume and at full volume (measured in tests/council-w4-k.test.mjs).
   steam: (o) => {
-    const pan = rand(-0.3, 0.3);
+    const pan = o.pan !== undefined ? o.pan : rand(-0.3, 0.3);
     if (o.soft) { trim *= STEAM_SOFT_TRIM; noise({ d: 1.1, v: 0.26, type: 'lowpass', f: 500, f2: 2200, qv: 0.3, pan }); return; }
     noise({ d: 0.9, v: 0.26, f: 600, f2: 4000, qv: 0.7, pan });
+  },
+  // Happy Hollow cold spring ride: cool water droplet + gentle splash ripple, distinct from thermal steam.
+  ripple: (o) => {
+    const pan = o.pan !== undefined ? o.pan : rand(-0.25, 0.25);
+    tone({ type: 'sine', f: 620, f2: 960, t: 0, a: 0.004, d: 0.14, v: 0.24, pan });
+    tone({ type: 'sine', f: 840, f2: 1220, t: 0.09, a: 0.005, d: 0.18, v: 0.2, pan });
+    noise({ t: 0.02, d: 0.26, v: 0.12, type: 'bandpass', f: 1500, f2: 850, qv: 1.8, pan });
   },
   coin: (o) => { const pan = rand(-0.2, 0.2), k = o.k || 1; tone({ type: 'square', f: 988 * k, d: 0.06, v: 0.12, q: 4000, pan }); tone({ type: 'square', f: 1319 * k, t: 0.06, d: 0.22, v: 0.12, q: 4000, pan }); },
   // A run of right answers reaches 3 or 5: a quick rising chime (a fourth note for the 5) on top of the answer's own cue.
@@ -294,7 +301,7 @@ const PRESETS = {
 // How loud each cue sits at the default volume: the preset's own shape is kept, this trims the whole cue so that the ones
 // the player must notice peak near 0.3 (measured by audioRender). click and tick are quiet interface sounds.
 const STEAM_SOFT_TRIM = 1.3; // the softer steam's level against the classic one (the classic is 1, which was also the softer one's first try); measured so the two peak alike
-const TRIM = { hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, coin: 3.6, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
+const TRIM = { hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
 // Sample the clock once so a render quantum cannot stretch a delayed roll.
 const play = (name, o) => { trim = TRIM[name] || 1; const base = cueBase; cueBase += ac.currentTime + (o.at || 0); try { PRESETS[name](o); } finally { trim = 1; cueBase = base; } };
 // The big cues the music steps back for.

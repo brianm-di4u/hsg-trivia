@@ -213,5 +213,136 @@ export const tests = [
       }
     },
   },
+
+  // ---------------- W1-P-N06 ----------------
+  node('W1-P-N06 board classifies 13-47 as cold spring, 3-30 as thermal, and History uses document icon instead of steam', () => {
+    const r = inNode(`
+      const { VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, isColdSpring, ventPartner, ventKind, DISTRICT, NODES } = await imp('board.js');
+      const { CAT } = await imp('data.js');
+      console.log(JSON.stringify({
+        vents: VENT_PAIRS, thermal: THERMAL_VENTS, cold: COLD_SPRING_PAIR,
+        cold13: isColdSpring(13), cold47: isColdSpring(47), cold3: isColdSpring(3), cold30: isColdSpring(30),
+        p13: ventPartner(13), p47: ventPartner(47), p3: ventPartner(3), p30: ventPartner(30),
+        k13: ventKind(13), k47: ventKind(47), k3: ventKind(3), k30: ventKind(30),
+        histIcon: CAT['History'].icon,
+        hollowBlurb: DISTRICT.hollow.blurb,
+        names: [3, 13, 30, 47].map(id => NODES[id].name),
+      }));
+    `);
+    assert.deepEqual(r.thermal, [3, 30]);
+    assert.deepEqual(r.cold, [13, 47]);
+    assert.equal(r.cold13, true); assert.equal(r.cold47, true);
+    assert.equal(r.cold3, false); assert.equal(r.cold30, false);
+    assert.equal(r.p13, 47); assert.equal(r.p47, 13);
+    assert.equal(r.p3, 30); assert.equal(r.p30, 3);
+    assert.equal(r.k13, 'cold'); assert.equal(r.k47, 'cold');
+    assert.equal(r.k3, 'thermal'); assert.equal(r.k30, 'thermal');
+    assert.equal(r.histIcon, 'document', 'History uses period document icon, never steam');
+    assert.equal(r.hollowBlurb, 'Home of a cold spring treated by ozone filtration');
+    assert.deepEqual(r.names, ['Display Spring vent', 'Steam vent', 'Creek mouth vent', 'Happy Hollow Spring vent']);
+  }),
+  {
+    name: 'W1-P-N06 Happy Hollow 13-47 uses exact cold-spring blurb, ripple mark and zero steam while 3-30 keeps Row thermal fact and trailhead 6 drops Quapaw dome',
+    async run(t) {
+      await t.page.mouse.click(5, 5);
+      await t.game('setState', { settings: { sound: true, effects: true, softSteam: false, motion: 'reduced', seenCoach: true, timer: 0 } });
+      await t.game('newGame', { mode: 'trail', players: [{ kind: 'human', name: 'Ada' }], target: 4, seed: 12 });
+      const geo = await t.game('act', 'geo');
+      // Verify 47 (Happy Hollow) and 13 are excluded from STEAM_SRC
+      for (const cid of [13, 47]) {
+        const n = geo.nodes[cid];
+        const hasSteam = geo.steamSources.some(([sx, sy]) => Math.hypot(sx - n.x, sy - n.y) < 1);
+        t.equal(hasSteam, false, `node ${cid} has no ambient steam emitter`);
+      }
+      for (const tid of [3, 30]) {
+        const n = geo.nodes[tid];
+        const hasSteam = geo.steamSources.some(([sx, sy]) => Math.hypot(sx - n.x, sy - n.y) < 1);
+        t.equal(hasSteam, true, `thermal vent ${tid} keeps ambient steam emitter`);
+      }
+
+      // Roll 3 from Start (0) -> destination list shows Display Spring exit name and History uses document icon
+      await t.game('act', 'roll', 3);
+      const chooseList = await t.page.evaluate(() => [...document.querySelectorAll('#panel .dest')].map(b => ({
+        arg: Number(b.dataset.arg),
+        text: b.innerText.replace(/\s+/g, ' ').trim(),
+        icon: b.querySelector('canvas.ico')?.dataset.icon || null,
+      })));
+      const disp = chooseList.find(x => x.arg === 3);
+      t.expect(disp && disp.text.includes('Creek mouth vent') && disp.icon === 'vent', 'Display Spring destination names partner and vent icon: ' + JSON.stringify(disp));
+
+      // Check both directions of cold spring 13 <-> 47 (Stay and Ride) and thermal 3 <-> 30 (Stay and Ride)
+      const landViaRoll = async (from, to) => {
+        await t.game('setState', { trail: { phase: 'roll', players: [{ node: from, tickets: 5 }] } });
+        await t.game('act', 'roll', 1);
+        const destInfo = await t.page.evaluate((id) => {
+          const b = document.querySelector(`#panel .dest[data-arg="${id}"]`);
+          return b ? { text: b.innerText.replace(/\s+/g, ' ').trim(), icon: b.querySelector('canvas.ico')?.dataset.icon } : null;
+        }, to);
+        await t.game('act', 'choose', to);
+        await t.game('act', 'finishAnim');
+        return destInfo;
+      };
+
+      for (const [from, at, partner, cold] of [[12, 13, 47, true], [46, 47, 13, true], [2, 3, 30, false], [29, 30, 3, false]]) {
+        const di = await landViaRoll(from, at);
+        t.equal(di.icon, cold ? 'ripple' : 'vent', `dest ${at} uses ${cold ? 'ripple' : 'vent'} icon`);
+        t.expect(di.text.includes(cold ? 'Cold spring' : 'Steam vent'), `dest ${at} kind text: ${di.text}`);
+        const modal = await t.page.evaluate(() => ({
+          title: document.querySelector('#mtitle')?.textContent?.trim(),
+          text: document.querySelector('#modal')?.innerText || '',
+          icon: document.querySelector('#modal canvas.ico')?.dataset.icon || null,
+        }));
+        if (cold) {
+          t.equal(modal.icon, 'ripple', `cold modal at ${at} uses ripple icon`);
+          t.expect(modal.text.includes('Home of a cold spring treated by ozone filtration'), `cold modal at ${at} carries exact Happy Hollow blurb`);
+          t.expect(!modal.text.includes('143'), `cold modal at ${at} never cites 143 F`);
+        } else {
+          t.equal(modal.icon, 'vent', `thermal modal at ${at} uses vent icon`);
+          t.expect(modal.text.includes('143 °F') && modal.text.includes('tunnel under Bathhouse Row'), `thermal modal at ${at} keeps 143 F and Row tunnel fact`);
+        }
+        // Stay: position unchanged, tickets unchanged, zero steam
+        const logBeforeStay = (await t.state()).audio.log.length;
+        await t.game('act', 'vent', false);
+        const afterStay = await t.state();
+        t.equal(afterStay.trail.players[0].node, at, `Stay at ${at} preserves position`);
+        t.equal(afterStay.trail.players[0].tickets, 5, `Stay at ${at} costs 0 tickets`);
+        const stayCues = afterStay.audio.log.slice(logBeforeStay).map(c => c.name);
+        t.expect(!stayCues.includes('steam') && !stayCues.includes('ripple'), `Stay at ${at} emits no travel cue: ${stayCues}`);
+
+        // Ride: reaches exact partner, 0 tickets, ripple for cold / single steam for thermal
+        await landViaRoll(from, at);
+        const logBeforeRide = (await t.state()).audio.log.length;
+        await t.game('act', 'vent', true);
+        await t.game('act', 'finishAnim');
+        const afterRide = await t.state();
+        t.equal(afterRide.trail.players[0].node, partner, `Ride from ${at} arrives at ${partner}`);
+        t.equal(afterRide.trail.players[0].tickets, 5, `Ride from ${at} costs 0 tickets`);
+        const rideCues = afterRide.audio.log.slice(logBeforeRide).map(c => c.name);
+        if (cold) {
+          t.equal(rideCues.filter(c => c === 'ripple').length, 1, `cold ride ${at}->${partner} emits one ripple: ${rideCues}`);
+          t.equal(rideCues.filter(c => c === 'steam').length, 0, `cold ride ${at}->${partner} emits zero steam: ${rideCues}`);
+        } else {
+          t.equal(rideCues.filter(c => c === 'steam').length, 1, `thermal ride ${at}->${partner} emits one steam: ${rideCues}`);
+        }
+      }
+
+      // Trailhead 6 herecard must not attach Quapaw's dome blurb; Quapaw (5) keeps it
+      if (t.viewport === 'desktop') {
+        await t.game('setState', { trail: { phase: 'roll', players: [{ node: 6 }] } });
+        const thCap = await t.page.locator('.here figcaption').innerText();
+        t.expect(thCap.includes('Grand Promenade trailhead') && !thCap.includes('tile dome') && !thCap.includes('1922'), 'trailhead 6 drops Quapaw dome blurb: ' + thCap);
+        await t.game('setState', { trail: { phase: 'roll', players: [{ node: 5 }] } });
+        const qCap = await t.page.locator('.here figcaption').innerText();
+        t.expect(qCap.includes('Quapaw Baths') && qCap.includes('1922 · the widest front on the Row, under a tile dome'), 'Quapaw landmark keeps its blurb: ' + qCap);
+      }
+
+      // Help legend shows History document icon and Cold spring ripple alongside Steam vent
+      await t.game('scene', 'help');
+      const helpIcons = await t.page.evaluate(() => [...document.querySelectorAll('#scene-help .legend canvas.ico')].map(c => c.dataset.icon));
+      t.expect(helpIcons.includes('document') && !helpIcons.includes('spring'), 'Help legend uses document for History: ' + helpIcons);
+      t.expect(helpIcons.includes('vent') && helpIcons.includes('ripple'), 'Help legend distinguishes Steam vent and Cold spring');
+    },
+  },
 ];
+
 

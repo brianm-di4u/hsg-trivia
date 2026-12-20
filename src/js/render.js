@@ -4,7 +4,7 @@
 // highlights, steam, tokens and effects. A camera fits the board or follows the active token. Without the art
 // (?art=0, or a failed load) the same layers sit on a plain parchment board, so the game is never blank.
 import { THEMES, TOKEN_SHAPES, TOKEN_COLORS, drawIcon, roundRect, SPECIAL_ICON, drawToken as drawVectorToken } from './art.js';
-import { NODES, ADJ, TOWER, VENT_PAIRS, START, LANDMARK, BOARD_W, BOARD_H, GEO_META, DISTRICT, distinctStamps, stampCount } from './board.js';
+import { NODES, ADJ, TOWER, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, isColdSpring, START, LANDMARK, BOARD_W, BOARD_H, GEO_META, DISTRICT, distinctStamps, stampCount } from './board.js';
 import { CAT } from './data.js';
 import { easeInOut, lerp, makeRng } from './util.js';
 import * as Assets from './assets.js';
@@ -348,7 +348,8 @@ function drawSpaces(g, T, grade = 0) {
     }
     const cat = n.cat && CAT[n.cat];
     const face = n.type === 'cat' || n.type === 'landmark';
-    const ring = n.type === 'vent' ? '#2A9D8F' : n.type === 'jury' ? '#9A2A1C' : n.type === 'start' ? '#C9A14A' : '#1F2F5C';
+    const cold = n.type === 'vent' && isColdSpring(n.id);
+    const ring = cold ? '#1D6F9A' : n.type === 'vent' ? '#2A9D8F' : n.type === 'jury' ? '#9A2A1C' : n.type === 'start' ? '#C9A14A' : '#1F2F5C';
     g.fillStyle = face ? cat.color : '#fbf6ea'; ell(g, n.x, n.y, r); g.fill();
     // a cream ring inside the ink edge (two for a landmark); special spaces keep their coloured ring
     g.strokeStyle = face ? '#fbf3dd' : ring; g.lineWidth = face ? 1.5 : 2.2; ell(g, n.x, n.y, r - 2.3); g.stroke();
@@ -366,7 +367,7 @@ function drawSpaces(g, T, grade = 0) {
     }
     g.strokeStyle = INK; g.lineWidth = 1.5; ell(g, n.x, n.y, r); g.stroke();
     if (face) icon(g, cat.icon, n.x, n.y, r * 0.7, cat.ink);
-    else icon(g, SPECIAL_ICON[n.type] || 'dot', n.x, n.y, r * 0.6, n.type === 'vent' ? '#1F7F74' : n.type === 'jury' ? '#9A2A1C' : n.type === 'start' ? '#9a7426' : '#1F2F5C');
+    else icon(g, cold ? 'ripple' : (SPECIAL_ICON[n.type] || 'dot'), n.x, n.y, r * 0.6, cold ? '#1A5E84' : n.type === 'vent' ? '#1F7F74' : n.type === 'jury' ? '#9A2A1C' : n.type === 'start' ? '#9a7426' : '#1F2F5C');
   }
 }
 
@@ -513,6 +514,13 @@ export function slump(p, cold = false) {
   animate(420, (k) => { const w = Math.sin(Math.PI * k); tp.sq = 0.8 * w; tp.lean = -0.2 * w; }, () => plant(tp), p.id);
   if (!cold) return;
   for (let i = 0; i < 9; i++) view.particles.push({ x: tp.x + (i - 4) * 2.2, y: tp.y - 8, vx: (i - 4) * 5, vy: -22 - (i % 3) * 8, life: 0, max: 0.8 + (i % 3) * 0.15, c: i % 2 ? 'rgba(176,206,232,0.9)' : 'rgba(214,228,240,0.85)', kind: 'puff', s: 2.6, rot: 0, g: -30 });
+}
+
+export function rippleBurst(x, y) {
+  if (view.reduced) return;
+  for (let i = 0; i < 2; i++) {
+    view.particles.push({ x, y, vx: 0, vy: 0, life: -i * 0.12, max: 0.55, c: i ? 'rgba(158,216,232,0.92)' : 'rgba(29,111,154,0.92)', kind: 'ring', s: 10 + i * 3, rot: 0, g: 0 });
+  }
 }
 
 export function burst(x, y, colors, n = 26, kind = 'spark') {
@@ -916,8 +924,8 @@ function drawAmbient(ctx, dt) {
   }
 }
 
-// Steam: soft puffs rising from the bathhouse roofs and every steam vent (ambient, not part of isIdle).
-const STEAM_SRC = () => (GEO.steam || []).concat(VENT_PAIRS.flat().map((id) => [NODES[id].x, NODES[id].y]));
+// Steam: soft puffs rising from the bathhouse roofs and thermal vents only (3–30; never Happy Hollow's cold spring 13–47).
+export const STEAM_SRC = () => (GEO.steam || []).concat(THERMAL_VENTS.map((id) => [NODES[id].x, NODES[id].y]));
 let PUFF = null;
 function puff() {
   if (PUFF) return PUFF;
@@ -938,6 +946,18 @@ function drawSteam(ctx) {
       ctx.drawImage(img, xx - r, yy - r, r * 2, r * 2);
     }
   }
+  // Subtle concentric water ripples on the cold spring pair (13–47), never rising steam.
+  ctx.strokeStyle = view.theme === 'dark' ? '#9ED8E8' : '#1D6F9A';
+  ctx.lineWidth = 1.4;
+  for (let ci = 0; ci < COLD_SPRING_PAIR.length; ci++) {
+    const n = NODES[COLD_SPRING_PAIR[ci]]; if (!n) continue;
+    for (let k = 0; k < 2; k++) {
+      const ph = (t * 0.35 + k * 0.5 + ci * 0.25) % 1;
+      ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.42;
+      ell(ctx, n.x, n.y, spaceR(n) * (0.45 + ph * 0.55));
+      ctx.stroke();
+    }
+  }
   ctx.globalAlpha = 1;
 }
 
@@ -945,6 +965,7 @@ function drawParticles(ctx, dt = 1 / 60) {
   dt = Math.min(0.05, dt || 1 / 60);
   view.particles = view.particles.filter((q) => (q.life += dt) < q.max);
   for (const q of view.particles) {
+    if (q.life < 0) continue;
     q.vy += (q.g ?? 260) * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.98; q.rot += dt * 6;
     ctx.globalAlpha = 1 - q.life / q.max; ctx.fillStyle = q.c;
     if (q.kind === 'confetti') { ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot); ctx.fillRect(-q.s, -q.s / 2, q.s * 2, q.s); ctx.restore(); }

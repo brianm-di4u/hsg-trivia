@@ -40,6 +40,24 @@ export function drawIcon(ctx, kind, x, y, s, ink) {
       ctx.beginPath(); ctx.ellipse(0, s * 0.45, s * 0.75, s * 0.22, 0, 0, Math.PI * 2); ctx.fill();
       for (const dx of [-0.35, 0, 0.35]) { ctx.beginPath(); ctx.moveTo(dx * s, s * 0.2); ctx.bezierCurveTo((dx + 0.22) * s, -0.05 * s, (dx - 0.22) * s, -0.3 * s, dx * s, -0.65 * s); ctx.stroke(); }
       break;
+    case 'document': // History: period parchment sheet with turned corner and ruled lines (no steam wisps)
+      L([[-0.56, -0.72], [0.22, -0.72], [0.56, -0.38], [0.56, 0.72], [-0.56, 0.72]], true); ctx.fill();
+      ctx.save(); ctx.globalCompositeOperation = 'destination-out';
+      L([[0.18, -0.72], [0.18, -0.34], [0.56, -0.34]]); ctx.lineWidth = s * 0.1; ctx.stroke();
+      ctx.lineWidth = s * 0.1;
+      for (const yy of [-0.14, 0.14, 0.42]) { L([[-0.34, yy], [0.34, yy]]); ctx.stroke(); }
+      ctx.restore();
+      break;
+    case 'ripple': // Cold spring: cool droplet above concentric water ripples (no rising steam)
+      ctx.beginPath();
+      ctx.moveTo(0, -0.74 * s);
+      ctx.bezierCurveTo(0.26 * s, -0.38 * s, 0.32 * s, -0.14 * s, 0, -0.08 * s);
+      ctx.bezierCurveTo(-0.32 * s, -0.14 * s, -0.26 * s, -0.38 * s, 0, -0.74 * s);
+      ctx.closePath(); ctx.fill();
+      ctx.lineWidth = Math.max(1.2, s * 0.11);
+      ctx.beginPath(); ctx.ellipse(0, 0.36 * s, 0.36 * s, 0.12 * s, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, 0.36 * s, 0.72 * s, 0.24 * s, 0, 0, Math.PI * 2); ctx.stroke();
+      break;
     case 'dome': // Quapaw-style dome on a block
       ctx.fillRect(-0.7 * s, 0.05 * s, 1.4 * s, 0.55 * s);
       ctx.beginPath(); ctx.ellipse(0, 0.05 * s, 0.5 * s, 0.55 * s, 0, Math.PI, 0); ctx.fill();
@@ -139,7 +157,7 @@ export function drawIcon(ctx, kind, x, y, s, ink) {
   ctx.restore();
 }
 
-export const SPECIAL_ICON = { vent: 'vent', wager: 'wager', warp: 'warp', postcard: 'postcard', jury: 'jury', trolley: 'trolley', trailhead: 'trailhead', start: 'star', tower: 'tower', trail: 'dot' };
+export const SPECIAL_ICON = { vent: 'vent', ripple: 'ripple', wager: 'wager', warp: 'warp', postcard: 'postcard', jury: 'jury', trolley: 'trolley', trailhead: 'trailhead', start: 'star', tower: 'tower', trail: 'dot' };
 
 // ---------- tokens ----------
 export function tokenPath(ctx, shape, x, y, r) {

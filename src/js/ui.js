@@ -2,7 +2,7 @@
 // Rendering is "compute HTML → write only if changed" per region, preserving focus by data-key.
 import { esc, hash32 } from './util.js';
 import { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } from './data.js';
-import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TOWER, hops, stampCount } from './board.js';
+import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TOWER, hops, stampCount, ventPartner, isColdSpring } from './board.js';
 import { drawIcon, drawStamp, tokenPath, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import * as Game from './game.js';
 import { G, ECON } from './game.js';
@@ -344,8 +344,14 @@ function expressOffer(p) {
 
 // What a space is, and where: the destination list's second line, and the name label on the board (S1-07).
 function spaceKind(n) {
+  if (n.type === 'vent') {
+    const to = ventPartner(n.id);
+    const dest = to !== null ? NODES[to].name : '';
+    const base = isColdSpring(n.id) ? 'Cold spring' : 'Steam vent';
+    return dest ? `${base} · to ${dest}` : base;
+  }
   const c = n.cat ? CAT[n.cat] : null;
-  return n.type === 'landmark' ? `Landmark · ${c.short}` : n.type === 'cat' ? c.short : { vent: 'Steam vent', wager: 'Post Time wager', warp: 'Time Warp', postcard: 'Postcard', jury: 'Grand Jury', trolley: 'Trolley stop', start: 'Start · trolley stop', trailhead: 'Trailhead', trail: 'Mountain trail', tower: 'Mountain Tower!' }[n.type];
+  return n.type === 'landmark' ? `Landmark · ${c.short}` : n.type === 'cat' ? c.short : { wager: 'Post Time wager', warp: 'Time Warp', postcard: 'Postcard', jury: 'Grand Jury', trolley: 'Trolley stop', start: 'Start · trolley stop', trailhead: 'Trailhead', trail: 'Mountain trail', tower: 'Mountain Tower!' }[n.type];
 }
 const spaceDistrict = (n) => (n.district && DISTRICT[n.district] ? DISTRICT[n.district].name : n.district === 'mountain' ? 'Hot Springs Mountain' : 'Downtown');
 // The kind is left out where the space's own name already says it ("Postcard", "Grand Jury", "Park Avenue trolley stop").
@@ -384,8 +390,9 @@ function panelHTML() {
       const list = t.dests.map((d, i) => {
         const n = NODES[d.node]; const c = n.cat ? CAT[n.cat] : null;
         const kind = kindOf(n); const dn = spaceDistrict(n);
+        const spIcon = n.type === 'vent' && isColdSpring(n.id) ? 'ripple' : n.type === 'tower' ? 'tower' : n.type === 'trail' ? 'trailhead' : ({ start: 'star' }[n.type] || n.type);
         return `<li><button class="dest${i === t.sel ? ' sel' : ''}${n.type === 'landmark' ? ' lm' : ''}" data-act="choose" data-arg="${d.node}" data-key="dest${d.node}"${ai ? ' disabled' : ''} aria-current="${i === t.sel}">
-          <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24) : ico(n.type === 'tower' ? 'tower' : n.type === 'trail' ? 'trailhead' : ({ start: 'star' }[n.type] || n.type), '', 'currentColor', 24)}
+          <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24) : ico(spIcon, '', 'currentColor', 24)}
           <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${n.type === 'landmark' ? `<strong class="dsub">${p.stamps.includes(n.cat) ? '✔ Stamp held' : 'Stamp available'}</strong>` : ''}</span></button></li>`;
       }).join('');
       action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} rolled <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
@@ -538,9 +545,16 @@ function modalHTML() {
     }
     case 'vent': {
       const to = NODES[pd.to];
-      return `<div class="mcard"><div class="mhead">${ico('vent', '#2A9D8F', '#FFFFFF', 44)}<h2 id="mtitle">Steam vent</h2></div>
-        <p>The springs average about 143 °F. Ride the steam to <strong>${esc(to.name)}</strong> in ${esc(DISTRICT[to.district].name)}?</p>
-        ${NODES[p.node].district === 'row' || to.district === 'row' ? '<p class="fact">Hot Springs Creek runs in a tunnel under Bathhouse Row and empties into Lake Hamilton.</p>' : ''}
+      const cold = isColdSpring(p.node);
+      if (cold) {
+        return `<div class="mcard"><div class="mhead">${ico('ripple', '#1D6F9A', '#FFFFFF', 44)}<h2 id="mtitle">Cold spring ride</h2></div>
+          <p>Take the free spring ride across town to <strong>${esc(to.name)}</strong> in ${esc(DISTRICT[to.district].name)}?</p>
+          <p class="fact"><strong>Happy Hollow:</strong> ${esc(DISTRICT.hollow.blurb)}</p>
+          <div class="row">${ai ? '<p class="hint">Deciding…</p>' : btn('vent', 'Ride the spring', { arg: '1', cls: 'primary', hint: 'Y', auto: true }) + btn('vent', 'Stay here', { arg: '0', cls: 'ghost', hint: 'N' })}</div></div>`;
+      }
+      return `<div class="mcard"><div class="mhead">${ico('vent', '#2A9D8F', '#FFFFFF', 44)}<h2 id="mtitle">Steam vent ride</h2></div>
+        <p>Take the free steam ride across town to <strong>${esc(to.name)}</strong> in ${esc(DISTRICT[to.district].name)}?</p>
+        <p class="fact">Hot Springs’ thermal springs average about 143 °F. Hot Springs Creek runs in a tunnel under Bathhouse Row and empties into Lake Hamilton.</p>
         <div class="row">${ai ? '<p class="hint">Deciding…</p>' : btn('vent', 'Ride the steam', { arg: '1', cls: 'primary', hint: 'Y', auto: true }) + btn('vent', 'Stay here', { arg: '0', cls: 'ghost', hint: 'N' })}</div></div>`;
     }
     case 'wager': {
@@ -936,7 +950,7 @@ export function coachAction(kind) {
 // ---------- help & settings ----------
 function helpHTML() {
   const legend = CATS.map((c) => { const d = DISTRICTS.find((x) => x.cat === c.id); return `<li>${ico(c.icon, c.color, c.ink, 30)}<span><strong>${esc(c.id)}</strong><small>${esc(d.name)} · stamp: ${esc(d.stamp)}</small></span></li>`; }).join('');
-  const sp = [['landmark', 'star', 'Landmark (gold ring): answer correctly for the district stamp + 2 tickets'], ['vent', 'vent', 'Steam vent: ride to the paired vent across town'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to a landmark'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', 'Grand Jury: miss a Legends question and lose a turn'], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Short Cut spaces cost 2 steps']];
+  const sp = [['landmark', 'star', 'Landmark (gold ring): answer correctly for the district stamp + 2 tickets'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to a landmark'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', 'Grand Jury: miss a Legends question and lose a turn'], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Short Cut spaces cost 2 steps']];
   return `<div class="page-card help-card"><h2>How to play</h2>
     <p><strong>Goal:</strong> collect your stamp target (4, 6 or 8 district stamps), climb from the Grand Promenade trailhead to the Mountain Tower, and answer the Summit question.</p>
     <ol class="rules"><li>Roll the steam gauge (1–6) and move exactly that many spaces, either way. Highlighted spaces show where you can stop.</li>
