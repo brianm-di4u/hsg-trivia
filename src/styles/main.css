@@ -30,13 +30,15 @@ body { margin: 0; background: var(--color-bg); color: var(--color-text); font-fa
 button, input, select, textarea { font: inherit; color: inherit; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Two strokes on paper, enamel and the board. The header cannot spare space outside. */
-:focus-visible { --focus-ring: 0 0 0 2px var(--focus-paper); outline: 2px solid var(--focus-ink); outline-offset: 2px;
+/* Browsers can retain touch modality after advice or a controller move. */
+:focus-visible, :where(.pad-focus *, .answers:has(.gone) .ans, .events:has(.picked) .ev):focus {
+  --focus-ring: 0 0 0 2px var(--focus-paper); outline: 2px solid var(--focus-ink); outline-offset: 2px;
   box-shadow: var(--focus-ring); scroll-margin: 6px; }
 #topbar :focus-visible { outline-offset: -4px; box-shadow: inset 0 0 0 5px var(--focus-paper); }
 body :is(.btn, .ans, .seg-b, .dest, .seat input, .seat select):not(.primary,.on,.right,.wrong,.sel) { border-color: var(--control-edge); }
 body .dest.lm:not(.sel) { border-left-color: #D9A23A; }
 @media (forced-colors: active) {
-  :focus-visible { outline-color: Highlight; }
+  :focus-visible, :where(.pad-focus *, .answers:has(.gone) .ans, .events:has(.picked) .ev):focus { outline-color: Highlight; }
   .dots .cur { outline: 2px solid CanvasText; }
   .ans[disabled] { color: CanvasText; }
 }

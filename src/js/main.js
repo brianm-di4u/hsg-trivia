@@ -425,22 +425,27 @@ function act(name, arg) { const f = ACTIONS[name]; if (f) f(arg); }
 
 // ---------- input ----------
 function wireInput() {
-  document.addEventListener('pointerdown', (e) => { ui.input = e.pointerType === 'touch' ? 'touch' : 'mouse'; }, true);
+  document.addEventListener('pointerdown', (e) => {
+    document.body.classList.remove('pad-focus');
+    ui.input = e.pointerType === 'touch' ? 'touch' : 'mouse';
+  }, true);
   document.addEventListener('focusin', (e) => {
     // Tab and clicks also preview a stop. Leave the focused DOM node in place
     // until native activation completes (including pointerup on touch).
-    if (e.target.closest('.map-list')) R.view.dirty = true;
+    const list = $modalEl().querySelector('.map-list');
+    if (list) {
+      for (const row of list.querySelectorAll('[data-act=route], [data-act=warp]')) {
+        row.setAttribute('aria-current', String(row === e.target));
+      }
+      R.view.dirty = true;
+    }
     if (!e.target.matches('.dest:enabled')) return;
     const t = G.state.trail;
-    const rows = [...document.querySelectorAll('#panel .dest')];
-    const index = rows.indexOf(e.target);
+    const index = t.dests.findIndex(d => d.node === Number(e.target.dataset.arg));
     if (index < 0 || t.phase !== 'choose' || index === t.sel) return;
     t.sel = index; R.view.dirty = true;
     if (Game.cur().kind === 'human') saveTrail({ decision: true });
-    rows.forEach((row, i) => {
-      row.classList.toggle('sel', i === index);
-      row.setAttribute('aria-current', String(i === index));
-    });
+    UI.markDestination(index);
   });
   document.addEventListener('click', e => {
     if (e.target.closest('[inert]')) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -644,6 +649,11 @@ function onKey(e) {
   // ---- game scene ----
   if (k === 'Escape') { if (ui.modal || ui.menuOpen) act('close-modal'); else act('menu'); return done(); }
   if (ui.menuOpen) return;
+  if (!ui.modal && k.startsWith('Arrow') && ['vent', 'order', 'warp', 'summit'].includes(st.trail?.phase)
+    && Game.cur().kind === 'human' && $modalEl().contains(ae) && ae.matches('button')) {
+    stepControl($modalEl(), /Left|Up/.test(k) ? -1 : 1);
+    return done();
+  }
   if (ui.modal === 'routes') {
     const t = st.trail;
     if (k.startsWith('Arrow')) stepControl($modalEl(), /Left|Up/.test(k) ? -1 : 1);
@@ -704,13 +714,26 @@ function onKey(e) {
 const PAD_KEYS = { 0: 'Enter', 1: 'Escape', 2: 'r', 4: 'f', 5: 'f', 8: 'p', 9: 'Escape', 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight' };
 let padHeld = {};
 function stepControl(root, dir) {
-  const items = [...root.querySelectorAll('button:enabled')].filter((b) => b.offsetParent !== null);
+  const items = [...root.querySelectorAll('button:enabled, select:enabled, input[type=range]:enabled')]
+    .filter(b => b.offsetParent !== null && !b.closest('[inert]'));
   if (!items.length) return;
   const at = items.indexOf(document.activeElement);
-  UI.revealControl(items[(at + dir + items.length) % items.length]);
+  UI.revealControl(items[at < 0 ? (dir > 0 ? 0 : items.length - 1) : (at + dir + items.length) % items.length]);
+}
+// Up/down always moves on. Left/right operates the native field through
+// the same input and change handlers as a pointer or keyboard edit.
+function adjustControl(el, dir) {
+  const before = el.value;
+  if (el.matches('select')) el.selectedIndex = Math.max(0, Math.min(el.length - 1, el.selectedIndex + dir));
+  else el.stepUp(dir);
+  if (before === el.value) return;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  if (document.activeElement.dataset.key === el.dataset.key) UI.revealControl(document.activeElement);
 }
 function padPress(i) {
   unlockAudio(); ui.input = 'keys';
+  document.body.classList.add('pad-focus');
   const st = G.state, q = st.question;
   const over = ui.modal || ui.menuOpen || ui.confirm || ui.saveConflict || ui.crash;
   const asking = !over && q && q.chosen === null && (st.scene === 'quiz' || (st.scene === 'game' && st.trail && st.trail.phase === 'question'));
@@ -723,7 +746,10 @@ function padPress(i) {
   const menuLike = over || (st.scene !== 'game' && st.scene !== 'quiz');
   if (i >= 12 && i <= 15 && (menuLike || !$modalEl().hidden || (st.scene === 'game' && st.trail?.phase !== 'choose'))) {
     const root = !$modalEl().hidden ? $modalEl() : document.querySelector(st.scene === 'game' ? '#panel' : '#scene-' + st.scene);
-    if (root) stepControl(root, i === 12 || i === 14 ? -1 : 1);
+    const field = document.activeElement;
+    if (i >= 14 && root?.contains(field) && field.matches('select:enabled, input[type=range]:enabled')) {
+      adjustControl(field, i === 14 ? -1 : 1);
+    } else if (root) stepControl(root, i === 12 || i === 14 ? -1 : 1);
     return;
   }
   const ae = document.activeElement;
@@ -746,9 +772,13 @@ function trapFocus(e) {
   const modal = document.querySelector('#modal');
   if (modal.hidden) return;
   const f = [...modal.querySelectorAll('.qcard, .vane-copy, button:not([disabled]), input, select, textarea')];
+  if (modal.querySelector('.map-list')) f.push(document.querySelector('#btn-zoom'));
   if (!f.length) { e.preventDefault(); modal.tabIndex = -1; modal.focus(); return; }
   const i = f.indexOf(document.activeElement);
-  if (e.shiftKey && (i <= 0)) { f[f.length - 1].focus(); e.preventDefault(); }
+  if (modal.querySelector('.map-list')) {
+    UI.revealControl(f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]);
+    e.preventDefault();
+  } else if (e.shiftKey && (i <= 0)) { f[f.length - 1].focus(); e.preventDefault(); }
   else if (!e.shiftKey && (i === f.length - 1 || i === -1)) { f[0].focus(); e.preventDefault(); }
 }
 
