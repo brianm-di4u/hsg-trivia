@@ -3336,11 +3336,14 @@ function initView(canvas) {
 function measureZoom() {
   const stage = view.canvas.parentElement.getBoundingClientRect();
   const box = document.querySelector('#btn-zoom').getBoundingClientRect();
-  view.zoomBox = box.width ? {
+  const next = box.width ? {
     l: box.left - stage.left - 4, r: box.right - stage.left + 4,
     t: box.top - stage.top - 4, b: box.bottom - stage.top + 4, weight: 1000,
   } : null;
-  markDirty();
+  const prev = view.zoomBox;
+  const same = (!prev && !next) || (prev && next && prev.l === next.l && prev.r === next.r && prev.t === next.t && prev.b === next.b);
+  view.zoomBox = next;
+  if (!same) markDirty();
 }
 
 function resize() {
@@ -4710,7 +4713,7 @@ function watchContext() {
   });
 }
 
-return { view, DUSK_AT_STAMPS, DUSK_AT_SUMMIT, DUSK_SPEED, isZoomed, artBusy, towerTopY, spaceR, camSettled, MAX_PARTICLES, isAnimating, IDLE_REDRAW_S, PRINT_INSET, DEST_DELAY_S, DEST_FADE_S, destAlpha, STEAM_SRC, nearestDest, spaceAt, towerTop, markDirty, initView, resize, setEdgeGuard, setTheme, setDusk, duskGoal, requestArt, platePalette, rowPlate, setCameraMode, setTravelOffer, snapCamera, worldToScreen, screenToWorld, panBy, tokenPos, resetTokens, setReduced, animate, finishAnims, moveAlong, slump, rippleBurst, burst, frame, say, tokenLayout, railPoint, streetcarPose, cloudSprite, ambientInfo, hitDest, nudgeDest, setTip, watchContext, START, ADJ };
+return { view, DUSK_AT_STAMPS, DUSK_AT_SUMMIT, DUSK_SPEED, isZoomed, artBusy, towerTopY, spaceR, camSettled, MAX_PARTICLES, isAnimating, IDLE_REDRAW_S, PRINT_INSET, DEST_DELAY_S, DEST_FADE_S, destAlpha, STEAM_SRC, nearestDest, spaceAt, towerTop, markDirty, initView, measureZoom, resize, setEdgeGuard, setTheme, setDusk, duskGoal, requestArt, platePalette, rowPlate, setCameraMode, setTravelOffer, snapCamera, worldToScreen, screenToWorld, panBy, tokenPos, resetTokens, setReduced, animate, finishAnims, moveAlong, slump, rippleBurst, burst, frame, say, tokenLayout, railPoint, streetcarPose, cloudSprite, ambientInfo, hitDest, nudgeDest, setTip, watchContext, START, ADJ };
 })();
 
 // ── js/record.js
@@ -6993,7 +6996,7 @@ const ACTIONS = {
   passport: () => { ui.modal = 'passport'; UI.update(); sfx('page'); },
   'close-modal': () => { if (ui.modal === 'trolley' || ui.modal === 'passport') sfx('page', { gate: 'close' }); else if (ui.modal || ui.menuOpen) sfx('click', { gate: 'close' }); ui.modal = null; ui.menuOpen = false; UI.update(); },
   menu: () => { ui.menuOpen = true; UI.update(); sfx('page'); },
-  zoom: () => { sfx('click'); R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); },
+  zoom: () => { sfx('click'); R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); R.measureZoom(); },
   wear: (a) => {
     const [kind, id] = a.split(':'); const r = G.save.commitProgress({ kind: 'profile', title: kind === 'title' ? id || null : G.save.data.profile.title, cover: kind === 'cover' ? id || null : G.save.data.profile.cover });
     noted(r); sfx('click'); UI.update();
@@ -7051,14 +7054,14 @@ function wireInput() {
         for (const row of list.querySelectorAll('[data-act=route]')) {
           row.setAttribute('aria-current', String(row === e.target));
         }
-        R.view.dirty = true;
+        R.markDirty();
       }
     }
     if (!e.target.matches('.dest:enabled')) return;
     const t = G.state.trail;
     const index = t.dests.findIndex(d => d.node === Number(e.target.dataset.arg));
     if (index < 0 || t.phase !== 'choose' || index === t.sel) return;
-    t.sel = index; R.view.dirty = true;
+    t.sel = index; R.markDirty();
     ui.listAt = -1e9;
     if (Game.cur().kind === 'human') saveTrail({ decision: true });
     UI.markDestination(index);

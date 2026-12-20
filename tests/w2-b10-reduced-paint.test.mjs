@@ -106,7 +106,9 @@ export const tests = [
     url: 'index.html?art=0',
     async run(t) {
       await reduce(t, true);
+      await t.page.evaluate(() => document.fonts?.ready);
       await soloGame(t, { target: 4, seed: 73, settings: { motion: 'reduced', seenCoach: true, timer: 0 } });
+      await t.game('resizeSettle', 0);
       await step(t);
       const s0 = await t.state();
       const arl = s0.board.landmarks['History'];
@@ -115,6 +117,7 @@ export const tests = [
       await step(t);
 
       await t.game('act', 'roll', 1);
+      await step(t);
       await step(t);
       const preDest = await patchDiff(t, arl, null);
       const preOrig = await patchDiff(t, adj, null);
@@ -134,7 +137,8 @@ export const tests = [
       const arrived = await step(t);
       t.equal(arrived.trail.players[0].node, arl, 'committed at Arlington Hotel');
       t.equal(arrived.ui.motion.paintedRev, arrived.ui.motion.rev, 'paintedRev synced before idle');
-      t.expect(await t.game('isIdle'), 'idle after first drawable frame');
+      const idleNow = await t.page.evaluate(() => ({ idle: __game.isIdle(), m: __game.getState().ui.motion }));
+      t.expect(idleNow.idle, `idle after first drawable frame (${JSON.stringify(idleNow.m)})`);
       const postDest = await patchDiff(t, arl, preDest.raw);
       const postOrig = await patchDiff(t, adj, preOrig.raw);
       t.expect(postDest.changed > 8 && postOrig.changed > 8, `canvas pixels moved from ${adj} (${postOrig.changed} px) to ${arl} (${postDest.changed} px) before safety refresh`);

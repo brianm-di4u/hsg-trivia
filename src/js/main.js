@@ -486,7 +486,7 @@ const ACTIONS = {
   passport: () => { ui.modal = 'passport'; UI.update(); sfx('page'); },
   'close-modal': () => { if (ui.modal === 'trolley' || ui.modal === 'passport') sfx('page', { gate: 'close' }); else if (ui.modal || ui.menuOpen) sfx('click', { gate: 'close' }); ui.modal = null; ui.menuOpen = false; UI.update(); },
   menu: () => { ui.menuOpen = true; UI.update(); sfx('page'); },
-  zoom: () => { sfx('click'); R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); },
+  zoom: () => { sfx('click'); R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); R.measureZoom(); },
   wear: (a) => {
     const [kind, id] = a.split(':'); const r = G.save.commitProgress({ kind: 'profile', title: kind === 'title' ? id || null : G.save.data.profile.title, cover: kind === 'cover' ? id || null : G.save.data.profile.cover });
     noted(r); sfx('click'); UI.update();
@@ -548,14 +548,14 @@ function wireInput() {
         for (const row of list.querySelectorAll('[data-act=route]')) {
           row.setAttribute('aria-current', String(row === e.target));
         }
-        R.view.dirty = true;
+        R.markDirty();
       }
     }
     if (!e.target.matches('.dest:enabled')) return;
     const t = G.state.trail;
     const index = t.dests.findIndex(d => d.node === Number(e.target.dataset.arg));
     if (index < 0 || t.phase !== 'choose' || index === t.sel) return;
-    t.sel = index; R.view.dirty = true;
+    t.sel = index; R.markDirty();
     ui.listAt = -1e9;
     if (Game.cur().kind === 'human') saveTrail({ decision: true });
     UI.markDestination(index);

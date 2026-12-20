@@ -41,14 +41,17 @@ export function initView(canvas) {
   resize();
 }
 
-function measureZoom() {
+export function measureZoom() {
   const stage = view.canvas.parentElement.getBoundingClientRect();
   const box = document.querySelector('#btn-zoom').getBoundingClientRect();
-  view.zoomBox = box.width ? {
+  const next = box.width ? {
     l: box.left - stage.left - 4, r: box.right - stage.left + 4,
     t: box.top - stage.top - 4, b: box.bottom - stage.top + 4, weight: 1000,
   } : null;
-  markDirty();
+  const prev = view.zoomBox;
+  const same = (!prev && !next) || (prev && next && prev.l === next.l && prev.r === next.r && prev.t === next.t && prev.b === next.b);
+  view.zoomBox = next;
+  if (!same) markDirty();
 }
 
 export function resize() {
