@@ -3774,16 +3774,21 @@ function tokenPos(p) {
   const id = Number.isInteger(p?.id) ? p.id : 0;
   if (!view.tok[id]) {
     const n = NODES[p?.node] || NODES[START];
-    view.tok[id] = { x: n.x, y: n.y, lift: 0, sq: 0 };
+    view.tok[id] = { x: n.x, y: n.y, lift: 0, sq: 0, lean: 0, warpScale: 1, owner: null, travelKind: null, poseSeq: 0 };
   }
   return view.tok[id];
+}
+function cancelActorAnims(id) {
+  view.anims = view.anims.filter((a) => a.owner !== id);
+  const tp = view.tok[id];
+  if (tp) { tp.owner = null; tp.travelKind = null; tp.warpScale = 1; }
 }
 function resetTokens() {
   view.tok = {}; view.anims = []; view.journey = null; clearParticles();
   view.bubble = null; view.nudge = null; view.tip = null; markDirty();
 }
 function plant(tp, node) {
-  tp.lift = tp.sq = tp.lean = 0;
+  tp.lift = 0; tp.sq = 0; tp.lean = 0; tp.warpScale = 1;
   if (node) { tp.x = node.x; tp.y = node.y; }
   markDirty();
 }
@@ -3792,7 +3797,7 @@ function setReduced(on) {
   view.reduced = on; markDirty();
   if (!on) return;
   clearParticles(); view.anims = [];
-  for (const tp of Object.values(view.tok)) plant(tp);
+  for (const tp of Object.values(view.tok)) { tp.owner = null; tp.travelKind = null; plant(tp); }
   if (view.journey) view.journey.settle = true;
 }
 function animate(dur, update, done, owner) {
@@ -3802,7 +3807,7 @@ function animate(dur, update, done, owner) {
 }
 function finishAnims() {
   view.anims = [];
-  for (const tp of Object.values(view.tok)) plant(tp);
+  for (const tp of Object.values(view.tok)) { tp.owner = null; tp.travelKind = null; plant(tp); }
   view.journey?.finish();
   Object.assign(view.cam, view.camTarget);
   markDirty();
@@ -3810,16 +3815,19 @@ function finishAnims() {
 const isAnimating = () => !!view.journey || view.anims.length > 0;
 
 const TRANSIT_PROFILE = {
-  thermal: { dur: 680, height: 64, lean: 0.22 },
-  coldSpring: { dur: 560, height: 22, lean: 0.14 },
-  trolley: { dur: 520, height: 16, lean: 0.12 },
-  express: { dur: 460, height: 36, lean: 0.20 },
-  warp: { dur: 520, height: 28, lean: 0.16 },
-  summitReturn: { dur: 620, height: 48, lean: 0.18 },
+  thermal: { dur: 680, height: 64, lean: 0.22, settleSq: 0.32 },
+  coldSpring: { dur: 540, height: 14, lean: 0.12, settleSq: 0.26 },
+  trolley: { dur: 520, height: 5, lean: 0.10, settleSq: 0.24 },
+  express: { dur: 420, height: 24, lean: 0.20, settleSq: 0.30 },
+  warp: { dur: 520, height: 18, lean: 0.14, settleSq: 0.28 },
+  summitReturn: { dur: 620, height: 46, lean: 0.18, settleSq: 0.42 },
 };
 function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, speed = 1 } = {}) {
   const tp = tokenPos(p);
-  view.anims = view.anims.filter(a => a.owner !== p.id);
+  cancelActorAnims(p.id);
+  const seq = (tp.poseSeq = (tp.poseSeq | 0) + 1);
+  tp.owner = 'move';
+  tp.travelKind = kind;
   plant(tp, NODES[path[0]]);
   const steps = mode === 'jump' ? [path[path.length - 1]] : path.slice(1);
   let i = 0, prev = path[0], landed = -1;
@@ -3827,19 +3835,29 @@ function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, speed = 1
     if (landed === index) return;
     landed = index;
     if (kind === 'coldSpring') rippleBurst(tp.x, tp.y);
-    else { dust(tp.x, tp.y); ring(tp.x, tp.y, kind === 'warp' ? 'rgba(91,74,139,0.92)' : undefined); }
+    else if (kind === 'thermal') {
+      dust(tp.x, tp.y); ring(tp.x, tp.y, 'rgba(235,248,248,0.95)');
+      for (let m = 0; m < 6; m++) spawnParticle(tp.x + (m - 2.5) * 2.5, tp.y - 6, (m - 2.5) * 6, -24 - (m % 3) * 8, 0, 0.55, 'rgba(242,248,248,0.85)', 'puff', 2.4, 0, -25);
+    } else {
+      dust(tp.x, tp.y); ring(tp.x, tp.y, kind === 'warp' ? 'rgba(91,74,139,0.92)' : undefined);
+    }
     onHop?.(steps[index]);
   }
   const journey = view.journey = {
+    owner: p.id,
+    kind,
     finish() {
       if (view.journey !== journey) return;
       view.journey = null;
+      if (tp.poseSeq === seq) { tp.owner = null; tp.travelKind = null; }
       plant(tp, NODES[path[path.length - 1]]);
       if (steps.length) contact(steps.length - 1);
       done();
     },
   };
   if (view.reduced) return journey.finish();
+  if (kind === 'warp') ring(tp.x, tp.y, 'rgba(91,74,139,0.92)');
+  else if (kind === 'coldSpring') rippleBurst(tp.x, tp.y);
   const hop = () => {
     if (i >= steps.length) return journey.finish();
     const to = steps[i]; const from = { x: tp.x, y: tp.y };
@@ -3848,21 +3866,50 @@ function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, speed = 1
     const prof = TRANSIT_PROFILE[kind];
     const dur = (prof ? prof.dur : mode === 'jump' ? 700 : Math.max(170, Math.min(320, L * 4.2))) * speed;
     const height = prof ? prof.height : mode === 'jump' ? 64 : 8 + Math.min(10, L * 0.12);
-    const leanMax = prof ? prof.lean : mode === 'jump' ? 0.22 : 0.14;
+    const leanMax = Math.min(0.22, prof ? prof.lean : mode === 'jump' ? 0.22 : 0.14);
+    const settleSq = prof ? prof.settleSq : 0.3;
     const dir = Math.sign(NODES[to].x - from.x) || 1;
     animate(dur, (phase) => {
+      if (tp.poseSeq !== seq) return;
       const k = Math.max(0, Math.min(1, (phase - 0.1) / 0.78));
-      const e = easeInOut(k); let s = e * L, j = 0;
+      let e = easeInOut(k);
+      let warpScale = 1;
+      if (kind === 'express') {
+        e = 1 - (1 - k) * (1 - k); // brisk, committed direct flight
+      } else if (kind === 'warp') {
+        if (k < 0.45) {
+          const u = k / 0.45;
+          e = 0.08 * u;
+          warpScale = lerp(1, 0.22, u * u);
+        } else if (k <= 0.55) {
+          e = lerp(0.08, 0.92, (k - 0.45) / 0.10);
+          warpScale = 0.22;
+        } else {
+          const u = (k - 0.55) / 0.45;
+          e = 0.92 + 0.08 * u;
+          warpScale = lerp(0.22, 1, 1 - (1 - u) * (1 - u));
+        }
+      }
+      let s = e * L, j = 0;
       while (j < seg.length - 1 && s > seg[j]) { s -= seg[j]; j++; }
       const f = seg[j] ? Math.min(1, s / seg[j]) : 1;
       tp.x = lerp(pts[j][0], pts[j + 1][0], f); tp.y = lerp(pts[j][1], pts[j + 1][1], f);
-      const air = k > 0 && k < 1 ? Math.sin(Math.PI * k) : 0;
-      tp.lift = air * height;
+      let air = 0;
+      if (k > 0 && k < 1) {
+        const base = Math.sin(Math.PI * k);
+        if (kind === 'thermal') air = Math.pow(base, 0.8);
+        else if (kind === 'summitReturn') air = Math.min(1.08, base * (1.18 - 0.36 * k));
+        else air = base;
+      }
+      tp.lift = Math.max(0, air * height);
+      tp.warpScale = k > 0 && k < 1 ? warpScale : 1;
       tp.sq = k === 0 ? 0.4 * Math.sin(Math.PI * phase / 0.1)
-        : k === 1 ? 0.3 * Math.sin(Math.PI * (1 - phase) / 0.12) : -air * 0.45;
-      tp.lean = air * dir * leanMax;
+        : k === 1 ? settleSq * Math.sin(Math.PI * (1 - phase) / 0.12)
+          : -Math.min(1, air) * (kind === 'trolley' ? 0.12 : 0.45);
+      tp.lean = Math.max(-0.22, Math.min(0.22, Math.min(1, air) * dir * leanMax));
       if (k === 1) contact(i);
     }, () => {
+      if (tp.poseSeq !== seq) return;
       plant(tp, NODES[to]); prev = to; i++; hop();
     }, p.id);
   };
@@ -3883,7 +3930,23 @@ function slump(p, cold = false) {
   view.fx.slump++; if (cold) view.fx.chill++;
   if (view.reduced) return;
   const tp = tokenPos(p);
-  animate(420, (k) => { const w = Math.sin(Math.PI * k); tp.sq = 0.8 * w; tp.lean = -0.2 * w; }, () => plant(tp), p.id);
+  cancelActorAnims(p.id);
+  const seq = (tp.poseSeq = (tp.poseSeq | 0) + 1);
+  tp.owner = 'slump';
+  tp.travelKind = null;
+  tp.lift = 0;
+  tp.warpScale = 1;
+  animate(420, (k) => {
+    if (tp.poseSeq !== seq) return;
+    const w = Math.sin(Math.PI * k);
+    tp.lift = 0;
+    tp.sq = 0.8 * w;
+    tp.lean = -0.2 * w;
+  }, () => {
+    if (tp.poseSeq !== seq) return;
+    tp.owner = null;
+    plant(tp);
+  }, p.id);
   if (!cold) return;
   for (let i = 0; i < 9; i++) spawnParticle(tp.x + (i - 4) * 2.2, tp.y - 8, (i - 4) * 5, -22 - (i % 3) * 8, 0, 0.8 + (i % 3) * 0.15, i % 2 ? 'rgba(176,206,232,0.9)' : 'rgba(214,228,240,0.85)', 'puff', 2.6, 0, -30);
 }
@@ -4221,12 +4284,18 @@ function tokenLayout(trail) {
     const key = Math.round(tp.x) + ',' + Math.round(tp.y);
     (groups[key] = groups[key] || []).push({ p, seat, tp });
   });
+  const mk = (p, seat, act, x, y, scale, tp, groupSize) => ({
+    p, seat, act, x, y, scale,
+    lift: tp.lift || 0, sq: tp.sq || 0, lean: tp.lean || 0,
+    warpScale: tp.warpScale ?? 1, owner: tp.owner || null, travelKind: tp.travelKind || null,
+    groupSize,
+  });
   const list = [];
   for (const key in groups) {
     const g = groups[key];
     if (g.length === 1) {
       const { p, seat, tp } = g[0];
-      list.push({ p, seat, act: p === activePlayer, x: tp.x, y: tp.y, scale: 1, lift: tp.lift || 0, sq: tp.sq || 0, lean: tp.lean || 0, groupSize: 1 });
+      list.push(mk(p, seat, p === activePlayer, tp.x, tp.y, 1, tp, 1));
       continue;
     }
     const actIdx = g.findIndex((x) => x.p === activePlayer);
@@ -4235,27 +4304,27 @@ function tokenLayout(trail) {
       const others = g.filter((_, idx) => idx !== actIdx);
       if (others.length === 1) {
         const c = others[0];
-        list.push({ p: c.p, seat: c.seat, act: false, x: c.tp.x - 6.5, y: c.tp.y - 4.5 * SQ, scale: 0.88, lift: c.tp.lift || 0, sq: c.tp.sq || 0, lean: c.tp.lean || 0, groupSize: g.length });
-        list.push({ p: actItem.p, seat: actItem.seat, act: true, x: actItem.tp.x + 4.5, y: actItem.tp.y + 3.2 * SQ, scale: 1, lift: actItem.tp.lift || 0, sq: actItem.tp.sq || 0, lean: actItem.tp.lean || 0, groupSize: g.length });
+        list.push(mk(c.p, c.seat, false, c.tp.x - 6.5, c.tp.y - 4.5 * SQ, 0.88, c.tp, g.length));
+        list.push(mk(actItem.p, actItem.seat, true, actItem.tp.x + 4.5, actItem.tp.y + 3.2 * SQ, 1, actItem.tp, g.length));
       } else if (others.length === 2) {
         others.forEach((c, j) => {
-          list.push({ p: c.p, seat: c.seat, act: false, x: c.tp.x + (j === 0 ? -8.5 : 8.5), y: c.tp.y - 4.5 * SQ, scale: 0.86, lift: c.tp.lift || 0, sq: c.tp.sq || 0, lean: c.tp.lean || 0, groupSize: g.length });
+          list.push(mk(c.p, c.seat, false, c.tp.x + (j === 0 ? -8.5 : 8.5), c.tp.y - 4.5 * SQ, 0.86, c.tp, g.length));
         });
-        list.push({ p: actItem.p, seat: actItem.seat, act: true, x: actItem.tp.x, y: actItem.tp.y + 4.2 * SQ, scale: 1, lift: actItem.tp.lift || 0, sq: actItem.tp.sq || 0, lean: actItem.tp.lean || 0, groupSize: g.length });
+        list.push(mk(actItem.p, actItem.seat, true, actItem.tp.x, actItem.tp.y + 4.2 * SQ, 1, actItem.tp, g.length));
       } else {
         const compScale = 0.80;
         others.forEach((c, j) => {
           const frac = others.length > 1 ? j / (others.length - 1) : 0.5;
           const a = -0.92 * Math.PI + frac * 0.84 * Math.PI;
-          list.push({ p: c.p, seat: c.seat, act: false, x: c.tp.x + Math.cos(a) * 9.5, y: c.tp.y - 1.8 * SQ + Math.sin(a) * 7.5 * SQ, scale: compScale, lift: c.tp.lift || 0, sq: c.tp.sq || 0, lean: c.tp.lean || 0, groupSize: g.length });
+          list.push(mk(c.p, c.seat, false, c.tp.x + Math.cos(a) * 9.5, c.tp.y - 1.8 * SQ + Math.sin(a) * 7.5 * SQ, compScale, c.tp, g.length));
         });
-        list.push({ p: actItem.p, seat: actItem.seat, act: true, x: actItem.tp.x, y: actItem.tp.y + 4.6 * SQ, scale: 1, lift: actItem.tp.lift || 0, sq: actItem.tp.sq || 0, lean: actItem.tp.lean || 0, groupSize: g.length });
+        list.push(mk(actItem.p, actItem.seat, true, actItem.tp.x, actItem.tp.y + 4.6 * SQ, 1, actItem.tp, g.length));
       }
     } else {
       const compScale = g.length >= 4 ? 0.82 : 0.88;
       g.forEach(({ p, seat, tp }, i) => {
         const a = (i / g.length) * Math.PI * 2 - Math.PI / 2;
-        list.push({ p, seat, act: false, x: tp.x + Math.cos(a) * 8.5, y: tp.y + Math.sin(a) * 7.5 * SQ, scale: compScale, lift: tp.lift || 0, sq: tp.sq || 0, lean: tp.lean || 0, groupSize: g.length });
+        list.push(mk(p, seat, false, tp.x + Math.cos(a) * 8.5, tp.y + Math.sin(a) * 7.5 * SQ, compScale, tp, g.length));
       });
     }
   }
@@ -4270,13 +4339,15 @@ function drawTokens(ctx, trail, T) {
     const fallbackIdx = it.seat % TOKEN_SHAPES.length;
     const shape = TOKEN_SHAPES.includes(it.p.shape) ? it.p.shape : TOKEN_SHAPES[fallbackIdx];
     const color = typeof it.p.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(it.p.color) ? it.p.color : TOKEN_COLORS[fallbackIdx];
-    const idle = act && !view.reduced && !view.anims.some(a => a.owner === it.p.id);
+    const idle = act && !view.reduced && !it.owner && !view.anims.some(a => a.owner === it.p.id) && view.journey?.owner !== it.p.id;
     const bob = idle ? 0.9 * (1 - Math.cos(view.time * 4.5)) : 0;
     const lift = Math.max(0, it.lift + bob);
-    const sh = Math.max(0.45, 1 - lift / 70);
+    const lean = Math.max(-0.22, Math.min(0.22, it.lean || 0));
+    const ws = it.warpScale ?? 1;
+    const sh = Math.max(0.45, 1 - lift / 70) * ws;
     const baseSh = TOKEN_SHADOW_SCALE[shape] || 0.92;
     const cast = (2.6 + Math.min(12, 0.55 * lift)) * it.scale;
-    ctx.fillStyle = `rgba(20,15,28,${0.38 * sh})`;
+    ctx.fillStyle = `rgba(20,15,28,${(0.38 * sh).toFixed(3)})`;
     ell(ctx, it.x - cast, it.y - cast * SQ, TOK.r * baseSh * it.scale * sh); ctx.fill();
     if (act) {
       const pc = color === '#F4F1EA' ? '#FFFFFF' : color;
@@ -4294,14 +4365,14 @@ function drawTokens(ctx, trail, T) {
     }
     const spr = Assets.img('token-' + shape);
     if (spr) {
-      const k = (TOK.r * it.scale) / TOK.unit; const sx = 1 + it.sq * 0.12, sy = 1 - it.sq * 0.14;
+      const k = (TOK.r * it.scale * ws) / TOK.unit; const sx = 1 + it.sq * 0.12, sy = 1 - it.sq * 0.14;
       const w = TOK.w * k * sx, h = TOK.h * k * sy;
-      ctx.save(); ctx.translate(it.x, it.y - lift); ctx.rotate(it.lean);   // leans into the hop, about its foot
+      ctx.save(); ctx.translate(it.x, it.y - lift); ctx.rotate(lean);   // leans into the hop, about its planted foot
       ctx.drawImage(spr, -TOK.fx * k * sx, -TOK.fy * k * sy, w, h); ctx.restore();
     } else {
-      ctx.save(); ctx.translate(it.x, it.y - lift); ctx.rotate(it.lean);
-      ctx.scale((1 + it.sq * 0.12) * it.scale, (1 - it.sq * 0.14) * it.scale);
-      drawVectorToken(ctx, shape, color, 0, 0, 8.5, { lift: 8.5, shadow: false, T });
+      ctx.save(); ctx.translate(it.x, it.y - lift); ctx.rotate(lean);
+      ctx.scale((1 + it.sq * 0.12) * it.scale * ws, (1 - it.sq * 0.14) * it.scale * ws);
+      drawVectorToken(ctx, shape, color, 0, 0, 8.5, { lift: 0, shadow: false, grounded: true, T });
       ctx.restore();
     }
   }
@@ -7547,7 +7618,7 @@ window.__game = {
         edges: GEO_META ? GEO_META.edges : [], nodes: NODES.map((n) => ({ x: n.x, y: n.y, r: R.spaceR(n), type: n.type })),
         plates: (R.view.plateBoxes || []).map((b) => ({ ...b })),
         steamSources: R.STEAM_SRC(), thermalVents: THERMAL_VENTS.slice(), coldSpringPair: COLD_SPRING_PAIR.slice(), hasTrack: !!R.view.hasTrack, trailGate: R.view.trailGate ? { ...R.view.trailGate } : null };
-      case 'tokenLayout': return t ? R.tokenLayout(t).map((it) => ({ id: it.p.id, seat: it.seat, shape: it.p.shape, act: it.act, x: it.x, y: it.y, scale: it.scale, lift: it.lift, lean: it.lean, sq: it.sq, groupSize: it.groupSize })) : [];
+      case 'tokenLayout': return t ? R.tokenLayout(t).map((it) => ({ id: it.p.id, seat: it.seat, shape: it.p.shape, act: it.act, x: it.x, y: it.y, scale: it.scale, lift: it.lift, lean: it.lean, sq: it.sq, warpScale: it.warpScale, owner: it.owner, travelKind: it.travelKind, groupSize: it.groupSize })) : [];
       case 'particles': return R.view.particles.map((q) => ({ x: q.x, y: q.y, vx: q.vx, vy: q.vy, life: q.life, max: q.max, kind: q.kind }));
       case 'burst': R.burst(args[0] ?? 500, args[1] ?? 400, args[2] || ['#D7263D', '#1D5BD6', '#F2A90C'], args[3] ?? 26, args[4] || 'spark'); return R.view.particles.length;
       case 'streetcar': return R.streetcarPose(args[0] ?? (R.view.reduced ? 30 : R.view.time));
