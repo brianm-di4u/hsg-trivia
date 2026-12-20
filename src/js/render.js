@@ -443,8 +443,16 @@ export function finishAnims() {
 }
 export const isAnimating = () => !!view.journey || view.anims.length > 0;
 
-// Hop along the baked route (following each edge's curve), or one arcing jump.
-export function moveAlong(p, path, done, { mode = 'walk', onHop, speed = 1 } = {}) {
+const TRANSIT_PROFILE = {
+  thermal: { dur: 680, height: 64, lean: 0.22 },
+  coldSpring: { dur: 560, height: 22, lean: 0.14 },
+  trolley: { dur: 520, height: 16, lean: 0.12 },
+  express: { dur: 460, height: 36, lean: 0.20 },
+  warp: { dur: 520, height: 28, lean: 0.16 },
+  summitReturn: { dur: 620, height: 48, lean: 0.18 },
+};
+// Hop along the baked route (following each edge's curve), or one arcing transit matched to its cause.
+export function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, speed = 1 } = {}) {
   const tp = tokenPos(p);
   view.anims = view.anims.filter(a => a.owner !== p.id);
   plant(tp, NODES[path[0]]);
@@ -453,7 +461,8 @@ export function moveAlong(p, path, done, { mode = 'walk', onHop, speed = 1 } = {
   function contact(index) {
     if (landed === index) return;
     landed = index;
-    dust(tp.x, tp.y); ring(tp.x, tp.y);
+    if (kind === 'coldSpring') rippleBurst(tp.x, tp.y);
+    else { dust(tp.x, tp.y); ring(tp.x, tp.y, kind === 'warp' ? 'rgba(91,74,139,0.92)' : undefined); }
     onHop?.(steps[index]);
   }
   const journey = view.journey = {
@@ -471,8 +480,10 @@ export function moveAlong(p, path, done, { mode = 'walk', onHop, speed = 1 } = {
     const to = steps[i]; const from = { x: tp.x, y: tp.y };
     const pts = mode === 'jump' ? [[from.x, from.y], [NODES[to].x, NODES[to].y]] : edgePts(prev, to);
     const seg = []; let L = 0; for (let k = 1; k < pts.length; k++) { const d = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); seg.push(d); L += d; }
-    const dur = (mode === 'jump' ? 700 : Math.max(170, Math.min(320, L * 4.2))) * speed;
-    const height = mode === 'jump' ? 64 : 8 + Math.min(10, L * 0.12);
+    const prof = TRANSIT_PROFILE[kind];
+    const dur = (prof ? prof.dur : mode === 'jump' ? 700 : Math.max(170, Math.min(320, L * 4.2))) * speed;
+    const height = prof ? prof.height : mode === 'jump' ? 64 : 8 + Math.min(10, L * 0.12);
+    const leanMax = prof ? prof.lean : mode === 'jump' ? 0.22 : 0.14;
     const dir = Math.sign(NODES[to].x - from.x) || 1;
     animate(dur, (phase) => {
       // Load and release only on support. A planted foot owns the contact cue.
@@ -485,7 +496,7 @@ export function moveAlong(p, path, done, { mode = 'walk', onHop, speed = 1 } = {
       tp.lift = air * height;
       tp.sq = k === 0 ? 0.4 * Math.sin(Math.PI * phase / 0.1)
         : k === 1 ? 0.3 * Math.sin(Math.PI * (1 - phase) / 0.12) : -air * 0.45;
-      tp.lean = air * dir * (mode === 'jump' ? 0.22 : 0.14);
+      tp.lean = air * dir * leanMax;
       if (k === 1) contact(i);
     }, () => {
       plant(tp, NODES[to]); prev = to; i++; hop();
@@ -495,7 +506,7 @@ export function moveAlong(p, path, done, { mode = 'walk', onHop, speed = 1 } = {
 }
 
 // a ring that spreads across the stone seat where a token lands
-function ring(x, y) { if (!view.reduced) view.particles.push({ x, y, vx: 0, vy: 0, life: 0, max: 0.45, c: 'rgba(255,248,226,0.95)', kind: 'ring', s: 9, rot: 0, g: 0 }); }
+function ring(x, y, c = 'rgba(255,248,226,0.95)') { if (!view.reduced) view.particles.push({ x, y, vx: 0, vy: 0, life: 0, max: 0.45, c, kind: 'ring', s: 9, rot: 0, g: 0 }); }
 
 function dust(x, y) {
   if (view.reduced) return;

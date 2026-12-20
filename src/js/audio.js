@@ -258,6 +258,33 @@ const PRESETS = {
     noise({ t: 0.02, d: 0.26, v: 0.12, type: 'bandpass', f: 1500, f2: 850, qv: 1.8, pan });
   },
   coin: (o) => { const pan = rand(-0.2, 0.2), k = o.k || 1; tone({ type: 'square', f: 988 * k, d: 0.06, v: 0.12, q: 4000, pan }); tone({ type: 'square', f: 1319 * k, t: 0.06, d: 0.22, v: 0.12, q: 4000, pan }); },
+  // Ticket debit: dry descending two-step punch + paper tear, distinct from rising coin earnings.
+  debit: (o) => {
+    const pan = o.pan !== undefined ? o.pan : rand(-0.18, 0.18);
+    tone({ type: 'triangle', f: 520, f2: 360, t: 0, a: 0.004, d: 0.06, v: 0.24, q: 1800, pan });
+    tone({ type: 'triangle', f: 390, f2: 250, t: 0.055, a: 0.004, d: 0.095, v: 0.24, q: 1500, pan });
+    noise({ t: 0.01, d: 0.055, v: 0.16, type: 'bandpass', f: 2400, f2: 1400, qv: 1.6, pan });
+  },
+  // Free Final Lap Express credit: airy paper pass + soft neutral chime (neither coin nor debit).
+  pass: (o) => {
+    const pan = o.pan !== undefined ? o.pan : rand(-0.18, 0.18);
+    noise({ t: 0, d: 0.09, v: 0.14, type: 'bandpass', f: 3000, f2: 4200, qv: 1.2, pan });
+    tone({ type: 'sine', f: 659.25, t: 0.02, a: 0.006, d: 0.18, v: 0.22, pan, pair: 4 });
+    tone({ type: 'triangle', f: 987.77, t: 0.02, a: 0.008, d: 0.14, v: 0.12, pan });
+  },
+  // Express arrival: brisk directed punch of air + crisp settle (distinct from trolley and thermal steam).
+  express: (o) => {
+    const pan = o.pan !== undefined ? o.pan : rand(-0.25, 0.25);
+    noise({ t: 0, d: 0.22, v: 0.18, type: 'bandpass', f: 1100, f2: 2600, qv: 1.1, pan });
+    tone({ type: 'triangle', f: 440, f2: 330, t: 0.14, a: 0.005, d: 0.12, v: 0.24, q: 1400, pan });
+  },
+  // Summit miss return to Grand Promenade trailhead: descending wooden contact (no thermal steam).
+  descent: (o) => {
+    const pan = o.pan !== undefined ? o.pan : rand(-0.2, 0.2);
+    tone({ type: 'triangle', f: 340, f2: 170, t: 0, a: 0.005, d: 0.15, v: 0.3, q: 1000, pan });
+    tone({ type: 'sine', f: 196, f2: 140, t: 0.08, a: 0.004, d: 0.16, v: 0.26, pan });
+    noise({ t: 0.08, d: 0.06, v: 0.14, type: 'lowpass', f: 900, pan });
+  },
   // A run of right answers reaches 3 or 5: a quick rising chime (a fourth note for the 5) on top of the answer's own cue.
   streak: (o) => { const pan = rand(-0.2, 0.2); (o.n >= 5 ? [1046.5, 1318.5, 1568, 2093] : [1046.5, 1318.5, 1568]).forEach((f, i) => { tone({ type: 'sine', f, t: i * 0.07, d: 0.3, v: 0.22, pan }); tone({ type: 'triangle', f: f * 2.01, t: i * 0.07, d: 0.18, v: 0.05, pan, pair: 6 }); }); },
   // The turn passes to someone: one soft tick, a little higher when it is a person's turn.
@@ -267,10 +294,15 @@ const PRESETS = {
   // A ticket chip set down on the Post Time wager: a short woody clack with a ceramic ring.
   chip: () => { const pan = rand(-0.2, 0.2); tone({ type: 'triangle', f: 330, f2: 200, d: 0.05, v: 0.4, pan }); tone({ type: 'sine', f: 1850, d: 0.12, v: 0.1, pan }); noise({ d: 0.03, v: 0.18, f: 1800, qv: 2, pan }); },
   bell: () => { [1, 2.76, 5.4].forEach((m, i) => tone({ type: 'sine', f: 660 * m, d: 0.9 - i * 0.25, v: 0.3 / (i + 1) })); tone({ type: 'sine', f: 660, t: 0.25, d: 0.7, v: 0.2 }); },
-  trolley: () => { const pan = rand(-0.4, 0.4); for (const at of [0, 0.22]) [1, 2.4, 4.1].forEach((m, i) => tone({ type: 'sine', f: 880 * m, t: at, d: 0.7 - i * 0.2, v: 0.28 / (i + 1), pan })); },
+  trolley: (o = {}) => {
+    const pan = o.pan !== undefined ? o.pan : rand(-0.4, 0.4);
+    for (const at of [0, 0.22]) [1, 2.4, 4.1].forEach((m, i) => tone({ type: 'sine', f: 880 * m, t: at, d: 0.7 - i * 0.2, v: 0.28 / (i + 1), pan }));
+    noise({ t: 0.3, d: 0.12, v: 0.12, type: 'lowpass', f: 1100, pan });
+    tone({ type: 'triangle', f: 220, f2: 150, t: 0.32, a: 0.004, d: 0.08, v: 0.18, pan });
+  },
   // Post Time: three short notes and a long one.
   bugle: () => { [[392, 0, 0.12], [523.25, 0.16, 0.12], [659.25, 0.32, 0.12], [783.99, 0.48, 0.55]].forEach(([f, t, d]) => { tone({ type: 'sawtooth', f, t, d, a: 0.02, v: 0.16, q: 2200, pair: 5 }); tone({ type: 'square', f: f * 0.5, t, d, a: 0.02, v: 0.06, q: 900 }); }); },
-  warp: () => { tone({ type: 'sawtooth', f: 200, f2: 1200, d: 0.5, v: 0.14, q: 1800 }); tone({ type: 'sine', f: 1200, f2: 300, t: 0.45, d: 0.4, v: 0.2 }); },
+  warp: (o = {}) => { const pan = o.pan !== undefined ? o.pan : 0; tone({ type: 'sawtooth', f: 200, f2: 1200, d: 0.5, v: 0.14, q: 1800, pan }); tone({ type: 'sine', f: 1200, f2: 300, t: 0.45, d: 0.4, v: 0.2, pan }); },
   gavel: () => { noise({ d: 0.08, v: 0.5, type: 'lowpass', f: 700 }); tone({ type: 'sine', f: 180, f2: 90, d: 0.12, v: 0.6 }); },
   // The answer timer's tick, once a second under 5 s: it climbs a whole tone each second (o.sec is the seconds left, 5 down to 1).
   tick: (o) => { const f = 1500 * 2 ** ((5 - Math.min(5, Math.max(1, o.sec | 0 || 5))) * 2 / 12); tone({ type: 'sine', f, d: 0.06, v: 0.45 }); noise({ d: 0.02, v: 0.2, type: 'highpass', f: 4000 }); },
@@ -301,7 +333,7 @@ const PRESETS = {
 // How loud each cue sits at the default volume: the preset's own shape is kept, this trims the whole cue so that the ones
 // the player must notice peak near 0.3 (measured by audioRender). click and tick are quiet interface sounds.
 const STEAM_SOFT_TRIM = 1.3; // the softer steam's level against the classic one (the classic is 1, which was also the softer one's first try); measured so the two peak alike
-const TRIM = { hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
+const TRIM = { hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
 // Sample the clock once so a render quantum cannot stretch a delayed roll.
 const play = (name, o) => { trim = TRIM[name] || 1; const base = cueBase; cueBase += ac.currentTime + (o.at || 0); try { PRESETS[name](o); } finally { trim = 1; cueBase = base; } };
 // The big cues the music steps back for.
@@ -313,7 +345,7 @@ const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, stamp: 5 };
 const MIN_GAP = { hop: 40 }, DEFAULT_GAP = 80, lastAt = {};
 export function sfx(name, o = {}, current) {
   if (hiddenNow() || !opts.on || !opts.effects || !PRESETS[name]) return;
-  if (paused && !['click', 'page', 'coin', 'steam'].includes(name)) return;
+  if (paused && !['click', 'page', 'steam'].includes(name)) return;
   const c = ensure(); if (!c) return;
   pending = null; // a newer valid request supersedes the delayed event, even if already running
   if (c.state !== 'running') { if (resuming) pending = { name, options: { ...o }, current }; return; }

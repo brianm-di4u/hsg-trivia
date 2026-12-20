@@ -343,6 +343,247 @@ export const tests = [
       t.expect(helpIcons.includes('vent') && helpIcons.includes('ripple'), 'Help legend distinguishes Steam vent and Cold spring');
     },
   },
+
+  // ---------------- W1-S1-12 ----------------
+  {
+    name: 'W1-S1-12 transaction cues separate debit, free pass, coin income, paper volume/nav, and fresh Quick ask while keeping all new cues in band',
+    async run(t) {
+      await t.page.mouse.click(5, 5);
+      await t.page.waitForFunction(() => window.__game.getState().audio.state === 'running', null, { timeout: 4000 }).catch(() => {});
+      await t.game('setState', { settings: { sound: true, effects: true, softSteam: false, motion: 'reduced', seenCoach: true, timer: 30 } });
+
+      // 1. Verify all new cues sit inside S5-18 cue band at default volume and < 0.95 at full volume (desktop)
+      if (t.viewport === 'desktop') {
+        const ALLOW = 1.19;
+        for (const name of ['debit', 'pass', 'express', 'descent', 'ripple', 'trolley']) {
+          const defPeaks = [], fullPeaks = [];
+          for (let i = 0; i < 5; i++) {
+            defPeaks.push((await t.page.evaluate(n => window.__game.audioRender('cue:' + n, 2, false), name)).peak);
+            fullPeaks.push((await t.page.evaluate(n => window.__game.audioRender('cue:' + n, 2, false, 1), name)).peak);
+          }
+          defPeaks.sort((a, b) => a - b);
+          const med = defPeaks[2], maxFull = Math.max(...fullPeaks);
+          t.log(`${name}: default median peak ${med.toFixed(3)}, full max ${maxFull.toFixed(3)}`);
+          t.expect(med >= 0.2 / ALLOW && med <= 0.45 * ALLOW, `${name} median peak ${med} within S5-18 band`);
+          t.expect(maxFull < 0.95, `${name} full volume max ${maxFull} < 0.95`);
+        }
+      }
+
+      const mark = async () => (await t.state()).audio.played;
+      const since = async (m) => {
+        const s = await t.state();
+        const k = Math.min(s.audio.played - m, s.audio.log.length);
+        return k > 0 ? s.audio.log.slice(-k) : [];
+      };
+
+      // 2. Seed 297, 5 tickets at 4 -> choose 5 (Quapaw): advised 5->3->5 vs direct 5->7
+      await t.game('newGame', { mode: 'trail', players: [{ kind: 'human', name: 'Ada' }], target: 4, seed: 297 });
+      await t.game('setState', { trail: { players: [{ node: 4, tickets: 5 }] } });
+      await t.game('act', 'roll', 1);
+      await t.game('act', 'choose', 5);
+      const mHint = await mark();
+      t.equal(await t.game('act', 'lifeline'), true, 'first hint succeeds');
+      t.equal((await t.state()).trail.players[0].tickets, 3, 'advised route 5->3');
+      const hintCues = (await since(mHint)).map(c => c.name);
+      t.equal(hintCues.filter(n => n === 'debit').length, 1, 'hint emits one debit: ' + hintCues);
+      t.equal(hintCues.filter(n => n === 'coin').length, 0, 'hint never emits coin');
+
+      // Blocked second hint -> no transaction
+      const mBlocked = await mark();
+      t.equal(await t.game('act', 'lifeline'), false, 'second hint blocked');
+      t.equal((await t.state()).trail.players[0].tickets, 3, 'blocked hint leaves tickets at 3');
+      t.equal((await since(mBlocked)).length, 0, 'blocked hint emits no audio');
+
+      // Correct answer -> 3->5 with coin
+      await t.page.waitForTimeout(100);
+      const mAns = await mark();
+      await t.game('act', 'answer', 'correct');
+      t.equal((await t.state()).trail.players[0].tickets, 5, 'advised correct restores 5');
+      const ansCues = (await since(mAns)).map(c => c.name);
+      t.equal(ansCues.filter(n => n === 'coin').length, 1, 'human award emits one rising coin: ' + ansCues);
+      t.equal(ansCues.filter(n => n === 'debit').length, 0, 'award emits no debit');
+      await t.game('act', 'continue');
+
+      // Direct path: 5->7 with coin and no debit
+      await t.game('newGame', { mode: 'trail', players: [{ kind: 'human', name: 'Ada' }], target: 4, seed: 297 });
+      await t.game('setState', { trail: { players: [{ node: 4, tickets: 5 }] } });
+      await t.game('act', 'roll', 1);
+      await t.game('act', 'choose', 5);
+      await t.page.waitForTimeout(100);
+      const mDir = await mark();
+      await t.game('act', 'answer', 'correct');
+      t.equal((await t.state()).trail.players[0].tickets, 7, 'direct correct leaves 7');
+      const dirCues = (await since(mDir)).map(c => c.name);
+      t.equal(dirCues.filter(n => n === 'coin').length, 1, 'direct award emits coin');
+      t.equal(dirCues.filter(n => n === 'debit').length, 0, 'direct award emits no debit');
+      await t.game('act', 'continue');
+
+      // Paid reroll -> debit, no coin
+      await t.game('act', 'roll', 2);
+      await t.page.waitForTimeout(100);
+      const mRe = await mark();
+      t.equal(await t.game('act', 'reroll'), true, 'paid reroll succeeds');
+      const reCues = (await since(mRe)).map(c => c.name);
+      t.equal(reCues.filter(n => n === 'debit').length, 1, 'reroll emits one debit: ' + reCues);
+      t.equal(reCues.filter(n => n === 'coin').length, 0, 'reroll never emits coin');
+
+      // Free Final Lap Express (3 -> 2 -> 1 -> 0) then paid Express (6 -> 0)
+      await t.game('setState', { trail: { phase: 'roll', players: [{ node: 0, tickets: 6, stamps: [], lap: 3 }] } });
+      for (let left = 3; left >= 1; left--) {
+        await t.page.waitForTimeout(100);
+        const mFree = await mark();
+        t.equal(await t.game('act', 'express'), true, `free Express ${left} succeeds`);
+        const st = await t.state();
+        t.equal(st.trail.players[0].lap, left - 1, `credits ${left}->${left - 1}`);
+        t.equal(st.trail.players[0].tickets, 6, 'free Express leaves purse at 6');
+        t.equal(st.trail.phase, 'question', 'free Express asks landmark question');
+        const cues = (await since(mFree)).map(c => c.name);
+        t.equal(cues.filter(n => n === 'pass').length, 1, `free Express emits pass: ${cues}`);
+        t.equal(cues.filter(n => n === 'express').length, 1, `free Express emits express arrival: ${cues}`);
+        t.equal(cues.filter(n => n === 'coin' || n === 'debit' || n === 'steam').length, 0, `free Express emits no coin/debit/steam: ${cues}`);
+        t.expect(st.trail.log[0].includes(`${left - 1} free`), 'log communicates remaining free rides: ' + st.trail.log[0]);
+        await t.game('act', 'answer', 'wrong');
+        await t.game('act', 'continue');
+      }
+      // 4th Express is paid (6 tickets)
+      await t.page.waitForTimeout(100);
+      const mPaid = await mark();
+      t.equal(await t.game('act', 'express'), true, 'paid Express succeeds');
+      const stPaid = await t.state();
+      t.equal(stPaid.trail.players[0].tickets, 0, 'paid Express debits 6->0');
+      t.equal(stPaid.trail.phase, 'question', 'paid Express asks landmark question');
+      const paidCues = (await since(mPaid)).map(c => c.name);
+      t.equal(paidCues.filter(n => n === 'debit').length, 1, `paid Express emits debit: ${paidCues}`);
+      t.equal(paidCues.filter(n => n === 'express').length, 1, `paid Express emits express arrival: ${paidCues}`);
+      t.equal(paidCues.filter(n => n === 'coin' || n === 'pass' || n === 'steam').length, 0, `paid Express emits no coin/pass/steam: ${paidCues}`);
+      await t.game('act', 'answer', 'wrong');
+      await t.game('act', 'continue');
+
+      // Passport open & close emit page; Volume slider emits click (never coin)
+      await t.page.waitForTimeout(100);
+      const mPP = await mark();
+      await t.game('act', 'ui', 'passport');
+      await t.page.waitForTimeout(100);
+      await t.game('act', 'ui', 'close-modal');
+      const ppCues = (await since(mPP)).map(c => c.name);
+      t.equal(ppCues.filter(n => n === 'page').length, 2, 'Passport open & close emit page: ' + ppCues);
+
+      await t.game('scene', 'settings');
+      await t.page.waitForTimeout(100);
+      const mVol = await mark();
+      await t.page.locator('[data-setting="volume"]').evaluate(el => {
+        el.value = '60';
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const volCues = (await since(mVol)).map(c => c.name);
+      t.equal(volCues.filter(n => n === 'click').length, 1, 'volume emits paper click: ' + volCues);
+      t.equal(volCues.filter(n => n === 'coin').length, 0, 'volume never emits coin');
+
+      // Quick 10 start and advance emit one ask per fresh human question
+      await t.page.waitForTimeout(100);
+      const mQ1 = await mark();
+      await t.game('newGame', { mode: 'quick', seed: 19 });
+      const q1Cues = (await since(mQ1)).map(c => c.name);
+      t.equal(q1Cues.filter(n => n === 'ask').length, 1, 'Quick Q1 emits one ask: ' + q1Cues);
+      await t.game('act', 'answer', 'correct');
+      await t.page.waitForTimeout(100);
+      const mQ2 = await mark();
+      await t.game('act', 'continue');
+      const q2Cues = (await since(mQ2)).map(c => c.name);
+      t.equal(q2Cues.filter(n => n === 'ask').length, 1, 'Quick Q2 emits one ask: ' + q2Cues);
+    },
+  },
+  {
+    name: 'W1-S1-12 all transit kinds emit one cause-specific arrival in Full, Reduced, Skip and preserve outcomes when muted without roll vibration',
+    async run(t) {
+      await t.page.evaluate(() => {
+        window.__vibes = [];
+        navigator.vibrate = (p) => { window.__vibes.push(p); return true; };
+      });
+      await t.page.mouse.click(5, 5);
+      await t.page.waitForFunction(() => window.__game.getState().audio.state === 'running', null, { timeout: 4000 }).catch(() => {});
+
+      const mark = async () => (await t.state()).audio.played;
+      const since = async (m) => {
+        const s = await t.state();
+        const k = Math.min(s.audio.played - m, s.audio.log.length);
+        return k > 0 ? s.audio.log.slice(-k) : [];
+      };
+
+      for (const motion of ['full', 'reduced']) {
+        await t.game('setState', { settings: { sound: true, effects: true, softSteam: false, motion, seenCoach: true, timer: 0 } });
+        await t.game('newGame', { mode: 'trail', players: [{ kind: 'human', name: 'Ada' }], target: 4, seed: 42 });
+
+        // 2-edge walk: skip in full or snap in reduced -> 1 hop, 0 steam, 0 roll vibration
+        const vibesBefore = await t.page.evaluate(() => window.__vibes.length);
+        await t.game('act', 'roll', 2);
+        const vibesAfter = await t.page.evaluate(() => window.__vibes.length);
+        t.equal(vibesAfter, vibesBefore, `${motion}: no routine roll vibration`);
+        await t.page.waitForTimeout(100);
+        const mWalk = await mark();
+        const dest = (await t.state()).trail.dests[0];
+        await t.game('act', 'choose', dest);
+        if (motion === 'full') await t.game('act', 'finishAnim');
+        const walkCues = (await since(mWalk)).map(c => c.name);
+        t.equal(walkCues.filter(n => n === 'hop').length, 1, `${motion} walk emits one endpoint hop: ${walkCues}`);
+        t.equal(walkCues.filter(n => n === 'steam').length, 0, `${motion} walk emits zero steam`);
+        if ((await t.state()).trail.phase === 'question') { await t.game('act', 'answer', 'wrong'); await t.game('act', 'continue'); }
+
+        // Trolley: debit + trolley, zero steam
+        await t.game('setState', { trail: { phase: 'roll', players: [{ node: 0, tickets: 5 }] } });
+        await t.page.waitForTimeout(100);
+        const mTr = await mark();
+        const toTrolley = (await t.state()).board.trolleys.find(x => x !== 0);
+        await t.game('act', 'trolley', toTrolley);
+        if (motion === 'full') await t.game('act', 'finishAnim');
+        const trCues = (await since(mTr)).map(c => c.name);
+        t.equal(trCues.filter(n => n === 'debit').length, 1, `${motion} trolley emits debit`);
+        t.equal(trCues.filter(n => n === 'trolley').length, 1, `${motion} trolley emits one trolley arrival`);
+        t.equal(trCues.filter(n => n === 'steam' || n === 'coin').length, 0, `${motion} trolley emits no steam or coin: ${trCues}`);
+
+        // Time Warp: warp, zero steam
+        await t.game('setState', { trail: { phase: 'warp', pending: { kind: 'warp', options: [5] }, players: [{ node: 37, tickets: 5, stamps: [] }] } });
+        await t.page.waitForTimeout(100);
+        const mWp = await mark();
+        await t.game('act', 'warp', 5);
+        if (motion === 'full') await t.game('act', 'finishAnim');
+        const wpCues = (await since(mWp)).map(c => c.name);
+        t.equal(wpCues.filter(n => n === 'warp').length, 1, `${motion} warp emits one warp arrival: ${wpCues}`);
+        t.equal(wpCues.filter(n => n === 'steam').length, 0, `${motion} warp emits zero steam`);
+        await t.game('act', 'answer', 'wrong'); await t.game('act', 'continue');
+
+        // Summit miss return (69 -> 6): descent, zero steam
+        const four = ['History', 'Sports', 'People', 'Food & Culture'];
+        await t.game('setState', { trail: { phase: 'roll', players: [{ node: 68, tickets: 6, stamps: four }] } });
+        await t.game('act', 'roll', 1);
+        await t.game('act', 'choose', 69);
+        if (motion === 'full') await t.game('act', 'finishAnim');
+        await t.game('act', 'continue');
+        await t.game('act', 'answer', 'wrong');
+        await t.page.waitForTimeout(100);
+        const mRet = await mark();
+        await t.game('act', 'continue');
+        if (motion === 'full') await t.game('act', 'finishAnim');
+        const retSt = await t.state();
+        t.equal(retSt.trail.players[0].node, 6, `${motion} Summit miss returns to node 6`);
+        const retCues = (await since(mRet)).map(c => c.name);
+        t.equal(retCues.filter(n => n === 'descent').length, 1, `${motion} Summit return emits one descent: ${retCues}`);
+        t.equal(retCues.filter(n => n === 'steam').length, 0, `${motion} Summit return emits zero steam`);
+      }
+
+      // Muted parity: sound off emits zero cues while preserving node, tickets and written outcomes
+      await t.game('setState', { settings: { sound: false, motion: 'reduced' } });
+      await t.game('setState', { trail: { phase: 'roll', players: [{ node: 0, tickets: 5, stamps: [], lap: 1 }] } });
+      const mMuted = await mark();
+      await t.game('act', 'express');
+      const mutedSt = await t.state();
+      t.equal((await since(mMuted)).length, 0, 'muted play emits zero audio cues');
+      t.equal(mutedSt.trail.players[0].lap, 0, 'muted free Express still consumes 1 credit');
+      t.equal(mutedSt.trail.players[0].tickets, 5, 'muted free Express leaves tickets at 5');
+      t.expect(mutedSt.trail.log[0].includes('0 free rides left'), 'muted log communicates free credit change');
+    },
+  },
 ];
+
 
 

@@ -59,6 +59,7 @@ export function next() {
   }
   const tm = G.state.settings.timer;
   G.state.question.timeMax = tm; G.state.question.timeLeft = tm;
+  sfx('ask');
   G.hooks.update();
 }
 

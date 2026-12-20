@@ -250,7 +250,7 @@ export const rerollCost = (p = cur()) => ECON.REROLL_COSTS[Math.min(p.rerolls | 
 export function reroll() {
   const t = T(); const p = cur(); const cost = rerollCost(p);
   if (t.phase !== 'choose' || t.rerolled || p.tickets < cost) return false;
-  p.tickets -= cost; p.rerolls = (p.rerolls | 0) + 1; t.rerolled = true; t.phase = 'roll'; sfx('coin');
+  p.tickets -= cost; p.rerolls = (p.rerolls | 0) + 1; t.rerolled = true; t.phase = 'roll'; sfx('debit', { cost });
   log(`${p.name} spends ${cost === 1 ? 'a ticket' : cost + ' tickets'} to re-roll.`);
   return roll();
 }
@@ -277,7 +277,7 @@ function resolve() {
     case 'landmark': return ask(n.cat, 'landmark');
     case 'vent': t.pending = { kind: 'vent', to: ventPartner(p.node), cold: isColdSpring(p.node) }; t.phase = 'vent'; sfx('page'); break;
     case 'wager': t.pending = { kind: 'wager' }; t.phase = 'wager'; sfx('bugle'); break;
-    case 'warp': t.pending = { kind: 'order', events: pickOrdering(G.rng), picks: [] }; t.phase = 'order'; sfx('warp'); break;
+    case 'warp': t.pending = { kind: 'order', events: pickOrdering(G.rng), picks: [] }; t.phase = 'order'; sfx('page'); break;
     case 'postcard': {
       const ev = pickPostcard(G.rng); p.tickets += 1; sfx('page');
       t.pending = { kind: 'postcard', ev }; t.phase = 'postcard'; log(`${p.name} found a postcard: ${ev.y} — ${ev.e}. +1 ticket.`); break;
@@ -346,12 +346,12 @@ export function lifeline() {
   const q = G.state.question; const p = cur();
   if (!q || q.chosen !== null || q.removed.length || freeTickets(p, q) < lifelineCost(q) || G.state.mode !== 'trail') return false;
   const cost = lifelineCost(q); const hint = q.purpose === 'summit';
-  p.tickets -= cost; sfx('coin');
+  p.tickets -= cost; sfx('debit', { cost });
   const wrongs = [0, 1, 2, 3].filter((i) => i !== q.correctIndex);
   const keep = wrongs[G.rng.int(3)];
   q.removed = wrongs.filter((i) => i !== keep);
   if (p.kind === 'human') G.hooks.save({ inQuestion: true });
-  log(`${p.name} uses the ${hint ? 'Summit hint' : '50/50'} (${cost} tickets).`);
+  log(`${p.name} uses the ${hint ? 'Summit hint' : '50/50'} (${cost} tickets; ${p.tickets} left).`);
   G.hooks.update();
   return true;
 }
@@ -434,7 +434,7 @@ export function proceed() {
     if (q && q.purpose === 'summit') {
       if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t); G.hooks.effect('win', p); sfx('win', { tier: 2 }, () => T() === t && t.phase === 'over'); G.hooks.scene('win'); G.hooks.update(); return; }
       G.state.question = null; t.phase = 'moving'; G.hooks.update();
-      G.hooks.moveToken(p, [p.node, TRAILHEAD], () => { p.node = TRAILHEAD; endTurn(); }, 'jump');
+      G.hooks.moveToken(p, [p.node, TRAILHEAD], () => { p.node = TRAILHEAD; endTurn(); }, 'summitReturn');
       return;
     }
     G.state.question = null; return endTurn();
@@ -492,13 +492,13 @@ function warpOptions(p) {
 export function warp(nodeId) {
   const t = T(); const p = cur(); if (t.phase !== 'warp') return false;
   const opts = t.pending.options; const to = opts.includes(nodeId) ? nodeId : opts[0];
-  t.phase = 'moving'; G.hooks.update(); sfx('warp');
+  t.phase = 'moving'; G.hooks.update();
   log(`${p.name} warps to ${NODES[to].name}.`);
   G.hooks.moveToken(p, [p.node, to], () => {
     p.node = to;
     if (NODES[to].type === 'landmark') ask(NODES[to].cat, 'warpLandmark', { landmarkCat: NODES[to].cat });
     else endTurn();
-  }, 'jump');
+  }, 'warp');
   return true;
 }
 
@@ -507,10 +507,10 @@ export function canTrolley(p = cur()) { return T().phase === 'roll' && TROLLEYS.
 export function trolley(nodeId) {
   const t = T(); const p = cur(); if (!canTrolley(p)) return false;
   const opts = trolleyOptions(p); const to = opts.includes(nodeId) ? nodeId : opts[0];
-  p.tickets -= ECON.TROLLEY_COST; sfx('trolley');
+  p.tickets -= ECON.TROLLEY_COST; sfx('debit', { cost: ECON.TROLLEY_COST });
   log(`${p.name} rides the trolley to ${NODES[to].name} (${ECON.TROLLEY_COST} tickets).`);
   t.phase = 'moving'; G.hooks.update();
-  G.hooks.moveToken(p, [p.node, to], () => { p.node = to; endTurn(); }, 'jump');
+  G.hooks.moveToken(p, [p.node, to], () => { p.node = to; endTurn(); }, 'trolley');
   return true;
 }
 
@@ -535,10 +535,10 @@ export function express() {
   const t = T(); const p = cur(); if (!canExpress(p)) return false;
   const to = expressTarget(p);
   const cost = expressCost(p); const free = p.lap > 0; if (free) p.lap--;
-  p.tickets -= cost; sfx('coin'); sfx('trolley'); record(p, { ev: 'express' });
-  log(free ? `${p.name} rides the free Final Lap Express to ${NODES[to].name}.` : `${p.name} buys an Express ticket (${cost} tickets) to ${NODES[to].name}.`);
+  p.tickets -= cost; sfx(free ? 'pass' : 'debit', free ? { left: p.lap } : { cost }); record(p, { ev: 'express' });
+  log(free ? `${p.name} rides the free Final Lap Express to ${NODES[to].name} (${p.lap} free ${p.lap === 1 ? 'ride' : 'rides'} left).` : `${p.name} buys an Express ticket (${cost} tickets) to ${NODES[to].name}.`);
   t.phase = 'moving'; G.hooks.update();
-  G.hooks.moveToken(p, [p.node, to], () => { p.node = to; ask(NODES[to].cat, 'expressLandmark', { landmarkCat: NODES[to].cat }); }, 'jump');
+  G.hooks.moveToken(p, [p.node, to], () => { p.node = to; ask(NODES[to].cat, 'expressLandmark', { landmarkCat: NODES[to].cat }); }, 'express');
   return true;
 }
 

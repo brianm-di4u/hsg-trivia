@@ -234,6 +234,14 @@ G.hooks.record = (intent) => {
 G.hooks.scene = (n) => scene(n);
 // The journal's full-passport ceremony (C4-04): a bell and a burst of confetti behind the card, drawn only when motion is allowed (the line and the page stamps are drawn in CSS).
 G.hooks.journalDone = () => { sfx('bell'); const n = R.towerTop(); R.burst(n.x, n.y, ['#D7263D', '#1D5BD6', '#F2A90C', '#14904A', '#FFFFFF'], 60, 'confetti'); };
+const TRANSIT_CUE = {
+  thermal: 'steam',
+  coldSpring: 'ripple',
+  trolley: 'trolley',
+  express: 'express',
+  warp: 'warp',
+  summitReturn: 'descent',
+};
 // Each hop of a walk steps up the pentatonic scale and sounds from where the token is on screen.
 G.hooks.moveToken = (p, path, done, kind = 'walk') => {
   let step = 0;
@@ -241,8 +249,8 @@ G.hooks.moveToken = (p, path, done, kind = 'walk') => {
   R.moveAlong(p, path, () => { done(); }, { mode, kind, speed: p.kind === 'ai' ? Game.hopScale() : 1, onHop: () => {
     const tp = R.tokenPos(p); const sx = R.worldToScreen(tp.x, tp.y)[0];
     const pan = Math.max(-0.6, Math.min(0.6, (sx / (R.view.w || 1) * 2 - 1) * 0.6));
-    if (kind === 'coldSpring') return sfx('ripple', { pan, kind });
-    if (kind === 'thermal' || kind === 'jump') return sfx('steam', { pan, kind });
+    const cue = TRANSIT_CUE[kind];
+    if (cue) return sfx(cue, { pan, kind });
     sfx('hop', { i: step++, pan });
   } });
 };
@@ -314,8 +322,8 @@ function askConfirm(c) {
 function startQuiz(kind, opts) { cancelCues(); Quiz.newQuiz(kind, opts); scene('quiz'); }
 
 const ACTIONS = {
-  goto: (a) => goto(a),
-  back: () => scene(G.state.trail && prevScene === 'game' ? 'game' : prevScene === 'game' ? 'title' : prevScene || 'title'),
+  goto: (a) => { if (G.state.scene !== a) sfx('click'); goto(a); },
+  back: () => { sfx('click'); scene(G.state.trail && prevScene === 'game' ? 'game' : prevScene === 'game' ? 'title' : prevScene || 'title'); },
   'continue-trail': () => {
     if (turnSnap?.finish) {
       retryUnsavedTrail();
@@ -448,14 +456,14 @@ const ACTIONS = {
   'trolley-open': () => { if (Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
   trolley: (a) => { ui.modal = null; syncPause(); Game.trolley(+a); },
   passport: () => { ui.modal = 'passport'; UI.update(); sfx('page'); },
-  'close-modal': () => { if (ui.modal === 'trolley') sfx('page'); ui.modal = null; ui.menuOpen = false; UI.update(); },
+  'close-modal': () => { if (ui.modal === 'trolley' || ui.modal === 'passport') sfx('page'); else if (ui.modal || ui.menuOpen) sfx('click'); ui.modal = null; ui.menuOpen = false; UI.update(); },
   menu: () => { ui.menuOpen = true; UI.update(); sfx('page'); },
-  zoom: () => { R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); },
+  zoom: () => { sfx('click'); R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); },
   wear: (a) => {
     const [kind, id] = a.split(':'); const r = G.save.commitProgress({ kind: 'profile', title: kind === 'title' ? id || null : G.save.data.profile.title, cover: kind === 'cover' ? id || null : G.save.data.profile.cover });
     noted(r); sfx('click'); UI.update();
   },
-  accuracy: a => { ui.allModes = a === 'all'; UI.update(); },
+  accuracy: a => { ui.allModes = a === 'all'; sfx('click'); UI.update(); },
   'journal-facts': (a) => { ui.journalFacts[a] = !ui.journalFacts[a]; sfx('page'); UI.update(); },
   'badge-note': (a) => { ui.badgeNotes[a] = !ui.badgeNotes[a]; sfx('click'); UI.update(); },
   'review-row': (a) => { ui.reviewOpen[a] = !ui.reviewOpen[a]; sfx('page'); UI.update(); },
@@ -538,15 +546,15 @@ function wireInput() {
   document.addEventListener('change', (e) => {
     const el = e.target;
     if (el.dataset.seatkind !== undefined) { const [k, l] = el.value.split(':'); const s = ui.setup.seats[+el.dataset.seatkind]; s.kind = k; s.level = l || 'medium'; UI.update(); }
-    if (el.dataset.setting === 'volume') { changeSettings({ volume: el.value / 100 }); sfx('coin'); }
+    if (el.dataset.setting === 'volume') { changeSettings({ volume: el.value / 100 }); sfx('click'); }
   });
   document.querySelector('#btn-home').addEventListener('click', e => {
     e.currentTarget.focus({ preventScroll: true });
     if (G.state.scene === 'game') act('menu');
-    else goto('title');
+    else { if (G.state.scene !== 'title') sfx('click'); goto('title'); }
   });
-  document.querySelector('#btn-help').addEventListener('click', () => goto('help'));
-  document.querySelector('#btn-settings').addEventListener('click', () => goto('settings'));
+  document.querySelector('#btn-help').addEventListener('click', () => { if (G.state.scene !== 'help') sfx('click'); goto('help'); });
+  document.querySelector('#btn-settings').addEventListener('click', () => { if (G.state.scene !== 'settings') sfx('click'); goto('settings'); });
   document.querySelector('#btn-sound').addEventListener('click', () => { changeSettings({ sound: !G.state.settings.sound }); UI.update(); sfx('click'); });
   document.querySelector('#btn-zoom').addEventListener('click', () => act('zoom'));
 
