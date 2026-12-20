@@ -1149,12 +1149,26 @@ function sky() {
   const r = makeRng(41), top = PRINT_INSET + 3, bot = Math.max(30, (AMB && AMB.horizon || 140) - 40);
   SKY = { clouds: Array.from({ length: 5 }, (_, i) => ({ img: cloudSprite(11 + i * 7), x: r.next() * (BW + 200) - 100, y: top + r.next() * (bot - top), w: 50 + r.next() * 40, v: 2 + r.next() * 2.5 })),
     glints: [] };
+  if (AMB && Array.isArray(AMB.glints) && AMB.glints.length) {
+    for (const q of AMB.glints) {
+      const sx = q.s * 1.2, sy = q.s * 1.2 * 0.7;
+      if (q.x - sx >= PRINT_INSET && q.x + sx <= BW - PRINT_INSET && q.y - sy >= PRINT_INSET && q.y + sy <= BH - PRINT_INSET) {
+        SKY.glints.push(q);
+      }
+    }
+    return SKY;
+  }
   for (const L of (AMB && AMB.lakes) || []) {
     const [x0, y0, x1, y1] = L.box; const P = new Path2D(); L.pts.forEach(([x, y], i) => (i ? P.lineTo(x, y) : P.moveTo(x, y))); P.closePath();
     const tst = document.createElement('canvas').getContext('2d');
     for (let k = 0, tries = 0; k < Math.min(14, L.n) && tries < 200; tries++) {
       const x = x0 + r.next() * (x1 - x0), y = y0 + r.next() * (y1 - y0);
-      if (tst.isPointInPath(P, x, y)) { SKY.glints.push({ x, y, ph: r.next() * 6.3, sp: 0.6 + r.next() * 0.9, s: 1.2 + r.next() * 1.6 }); k++; }
+      const ph = r.next() * 6.3, sp = 0.6 + r.next() * 0.9, s = 1.2 + r.next() * 1.6;
+      const sx = s * 1.2, sy = s * 1.2 * 0.7;
+      if (x - sx < PRINT_INSET || x + sx > BW - PRINT_INSET || y - sy < PRINT_INSET || y + sy > BH - PRINT_INSET) continue;
+      if (tst.isPointInPath(P, x, y) && tst.isPointInPath(P, x - sx, y) && tst.isPointInPath(P, x + sx, y) && tst.isPointInPath(P, x, y - sy) && tst.isPointInPath(P, x, y + sy)) {
+        SKY.glints.push({ x, y, ph, sp, s }); k++;
+      }
     }
   }
   return SKY;
@@ -1179,14 +1193,17 @@ function figure(ctx, name, x, y, w, flip, rot = 0, alpha = 1, grade = 0) {
   const im = Assets.img(name); if (!im) return;
   const h = (w * im.height) / im.width;
   ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(rot);
-  // Draw ground/water contact before horizontal flip so terrestrial cast shadows always point upper-left.
+  // Draw ground/water contact before horizontal flip so directional shade always points upper-left away from the lower-right key light.
   if (name === 'doodle-horse') {
     ctx.fillStyle = mixRgba([30, 24, 12, 0.25], [14, 12, 26, 0.36], grade);
     ctx.beginPath(); ctx.ellipse(-1.4, -0.6, w * 0.42, w * 0.08, 0, 0, 7); ctx.fill();
   } else {
+    // Waterborne craft: cool blue-slate waterline reflection (never a brown land shadow) + trailing wake.
+    ctx.fillStyle = mixRgba([18, 56, 94, 0.24], [10, 24, 52, 0.34], grade);
+    ctx.beginPath(); ctx.ellipse(-0.8, 0.45, w * 0.40, w * 0.08, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = mixRgba([215, 238, 250, 0.72], [168, 198, 228, 0.54], grade); ctx.lineWidth = 0.65;
     const d = flip ? -1 : 1;
-    ctx.beginPath(); ctx.moveTo(-d * w * 0.62, 1); ctx.quadraticCurveTo(-d * w * 0.2, -1, d * w * 0.45, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-d * w * 0.58, 0.9); ctx.quadraticCurveTo(-d * w * 0.18, -0.6, d * w * 0.42, 0.2); ctx.stroke();
   }
   if (flip) ctx.scale(-1, 1);
   ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();

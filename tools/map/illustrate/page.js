@@ -119,7 +119,7 @@ function clearSpot(foot, w, h, nodes, rad, placed, rings = 5) {
 }
 
 // ---------------------------------------------------------------- the painting
-window.paint = async (o) => {
+const paintBoard = async (o) => {
   const t0 = performance.now();
   await Promise.all(['400 40px Kalam', '700 40px Kalam', '40px Rye'].map((f) => document.fonts.load(f)));
   const I = await loadJSON('art-src/geo/illustrate.json');
@@ -209,7 +209,7 @@ window.paint = async (o) => {
   const cred = best(CW / 2, 12, credSpots);
   geoPatch.slots = { compass: [+comp.x.toFixed(1), +comp.y.toFixed(1)], credits: [+cred.x.toFixed(1), +cred.y.toFixed(1)] };
   report.push(`title at ${title.x.toFixed(0)},${title.y.toFixed(0)}; compass at ${comp.x.toFixed(0)},${comp.y.toFixed(0)} (clear ${comp.c.toFixed(1)})`);
-  geoPatch.ambient = ambient(I, title, TW, TH, report);
+  geoPatch.ambient = ambient(I, title, TW, TH, report, placed);
 
   // 5. dusk for the dark theme: the painting graded cool, then lamplight, lit windows, stars and the tower's beacon
   if (N) {
@@ -247,35 +247,171 @@ window.paint = async (o) => {
   out.png = cv.toDataURL('image/png').split(',')[1];
   return out;
 };
+if (typeof window !== 'undefined') window.paint = paintBoard;
+
+// ---------------------------------------------------------------- polygon clipping for visible board water (W2-P-N05)
+export const PRINT_INSET = 12;
+export function clipPolygon(pts, x0, y0, x1, y1) {
+  const clipEdge = (poly, inside, intersect) => {
+    if (!poly.length) return [];
+    const out = [];
+    let s = poly[poly.length - 1];
+    for (const e of poly) {
+      if (inside(e)) {
+        if (!inside(s)) out.push(intersect(s, e));
+        out.push(e);
+      } else if (inside(s)) {
+        out.push(intersect(s, e));
+      }
+      s = e;
+    }
+    return out;
+  };
+  let p = pts.slice();
+  p = clipEdge(p, (q) => q[0] >= x0, (a, b) => [x0, a[1] + ((b[1] - a[1]) * (x0 - a[0])) / ((b[0] - a[0]) || 1)]);
+  p = clipEdge(p, (q) => q[0] <= x1, (a, b) => [x1, a[1] + ((b[1] - a[1]) * (x1 - a[0])) / ((b[0] - a[0]) || 1)]);
+  p = clipEdge(p, (q) => q[1] >= y0, (a, b) => [a[0] + ((b[0] - a[0]) * (y0 - a[1])) / ((b[1] - a[1]) || 1), y0]);
+  p = clipEdge(p, (q) => q[1] <= y1, (a, b) => [a[0] + ((b[0] - a[0]) * (y1 - a[1])) / ((b[1] - a[1]) || 1), y1]);
+  return p;
+}
 
 // ---------------------------------------------------------------- where the game's ambient life goes (render.js drawAmbient)
-// The lakes (for glints), a boat on each of the three big lakes, the lane round Oaklawn's oval for a racehorse,
-// Central Avenue for a streetcar, the horizon and the title scroll (clouds fade behind it).
-function ambient(I, title, TW, TH, report) {
-  const area = (p) => Math.abs(p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; return a + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2;
+// The lakes (for glints), boats where visible water supports a full hull+wake orbit, the lane round Oaklawn's oval
+// for a racehorse, Central Avenue for a streetcar, the horizon and the title scroll (clouds fade behind it).
+export function ambient(I, title, TW, TH, report = [], placed = null) {
+  const area = (p) => (p.length < 3 ? 0 : Math.abs(p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; return a + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2);
   const box = (p) => p.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]);
   const r1 = (v) => Math.round(v * 10) / 10;
-  const lakes = I.lakes.filter((L) => L.pts.length > 3).map((L) => ({ pts: resample(L.pts, 3).map(([x, y]) => [r1(x), r1(y)]), a: area(L.pts) }))
-    .filter((L) => L.a > 120 && L.pts.some(([x, y]) => y > I.horizon && x > 0 && x < 1000)).sort((a, b) => b.a - a.a);
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const xMin = PRINT_INSET, xMax = 1000 - PRINT_INSET;
+  const yMin = Math.max(PRINT_INSET, I.horizon), yMax = I.h - PRINT_INSET;
+  const clampIn = ([x, y]) => [r1(clamp(x, xMin, xMax)), r1(clamp(y, yMin, yMax))];
   const inside = (p, x, y) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
-  const boats = [];
-  lakes.slice(0, 3).forEach((L, k) => {   // the most open water on each lake: the point farthest from every shore
-    const b = box(L.pts); let bestP = null, bd = 0;
-    for (let x = b[0]; x <= b[2]; x += 1.5) for (let y = b[1]; y <= b[3]; y += 1.5) {
-      if (!inside(L.pts, x, y)) continue; const d = Math.min(...L.pts.map((q) => dist(q, [x, y])));
-      if (d > bd) { bd = d; bestP = [x, y]; }
+  const distSeg = (px, py, ax, ay, bx, by) => {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    if (!l2) return Math.hypot(px - ax, py - ay);
+    const t = clamp(((px - ax) * dx + (py - ay) * dy) / l2);
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  };
+
+  // Clip every lake polygon strictly to the visible printed interior before ranking, resampling, and placing figures/glints.
+  const lakes = (I.lakes || [])
+    .filter((L) => L.pts && L.pts.length > 3)
+    .map((L) => {
+      const clipped = clipPolygon(L.pts, xMin, yMin, xMax, yMax);
+      const a = area(clipped);
+      return a > 120 ? { pts: resample(clipped, 3).map(clampIn), a } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.a - a.a);
+
+  const nodes = (I.route && I.route.nodes) || [];
+  const edges = (I.route && I.route.edges) || [];
+  const SQ = I.squash || Math.SQRT1_2;
+  const RAD = { landmark: 19, start: 16.5, trail: 7, tower: 0 };
+  const rad = (n) => (n.type in RAD ? RAD[n.type] : 15.2);
+  const lmPlaced = Array.isArray(placed) ? placed.filter((s) => s.file) : layoutLandmarks(I, nodes, rad, {}).placed;
+  const lmBoxes = lmPlaced.map((s) => [s.foot[0] - s.w / 2 - 1, s.foot[1] - s.h - 1, s.foot[0] + s.w / 2 + 1, s.foot[1] + 4]);
+
+  const waterDist = (poly, x, y) => {
+    if (x < xMin || x > xMax || y < yMin || y > yMax || !inside(poly, x, y)) return -1;
+    let m = Math.min(x - xMin, xMax - x, y - yMin, yMax - y);
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const d = distSeg(x, y, a[0], a[1], b[0], b[1]);
+      if (d < m) m = d;
     }
-    if (bestP && bd > 4) boats.push({ x: r1(bestP[0]), y: r1(bestP[1]), r: r1(Math.max(0, bd - 7)), w: k === 1 ? 11 : 12, kind: k === 1 ? 'fishing-boat' : 'sailboat' });
+    for (const nd of nodes) {
+      if (nd.type === 'tower') continue;
+      const d = Math.hypot(x - nd.x, (y - nd.y) / SQ) - (rad(nd) + 3.5);
+      if (d < m) m = d;
+    }
+    for (const e of edges) {
+      const hw = (e.trail ? 4.6 : 8.4) / 2 + 2.0;
+      for (let i = 1; i < e.pts.length; i++) {
+        const d = distSeg(x, y, e.pts[i - 1][0], e.pts[i - 1][1], e.pts[i][0], e.pts[i][1]) - hw;
+        if (d < m) m = d;
+      }
+    }
+    for (const [rx0, ry0, rx1, ry1] of lmBoxes) {
+      const dx = Math.max(0, rx0 - x, x - rx1), dy = Math.max(0, ry0 - y, y - ry1);
+      const d = Math.hypot(dx, dy);
+      if (d < m) m = d;
+    }
+    return m;
+  };
+
+  // Place a boat only where the full swept orbit + rotated hull + wake footprint clears shores and obstacles by >= 4 u.
+  const boxMargin = (poly, cx, cy, r, w) => {
+    const hx = r + w * 0.58 + 0.8;
+    const hyUp = r * 0.4 + 0.5 + 2.5;
+    const hyDn = r * 0.4 + 0.5 + 1.4;
+    let m = 1e9;
+    for (const fx of [-1, -0.5, 0, 0.5, 1]) {
+      for (const fy of [-1, 0, 1]) {
+        const d = waterDist(poly, cx + fx * hx, cy + (fy < 0 ? fy * hyUp : fy * hyDn));
+        if (d < m) m = d;
+        if (m <= 0) return m;
+      }
+    }
+    return m;
+  };
+  const boats = [];
+  lakes.slice(0, 3).forEach((L, k) => {
+    const kind = k === 0 ? 'fishing-boat' : 'sailboat';
+    const w = kind === 'fishing-boat' ? 11 : 12;
+    const b = box(L.pts);
+    let bestR = -1, bestM = -1, bestP = null;
+    for (let x = b[0]; x <= b[2]; x += 1.5) {
+      for (let y = b[1]; y <= b[3]; y += 1.5) {
+        if (waterDist(L.pts, x, y) < 9.5) continue;
+        let rOk = -1, rM = -1;
+        for (let r10 = 0; r10 <= 80; r10 += 5) {
+          const r = r10 / 10;
+          const bm = boxMargin(L.pts, x, y, r, w);
+          if (bm >= 4.4) { rOk = r; rM = bm; } else break;
+        }
+        if (rOk >= 1.5 && (rOk > bestR || (rOk === bestR && rM > bestM))) {
+          bestR = rOk; bestM = rM; bestP = [x, y];
+        }
+      }
+    }
+    if (bestP) boats.push({ x: r1(bestP[0]), y: r1(bestP[1]), r: r1(bestR), w, kind });
   });
+
+  // Pre-verify water glints across every clipped lake so all 4 peak glint tips stay on clear visible water.
+  const glints = [];
+  const grng = rng(41);
+  for (const L of lakes) {
+    const b = box(L.pts);
+    const want = Math.min(14, Math.round(L.a / 40));
+    for (let k = 0, tries = 0; k < want && tries < 800; tries++) {
+      const x = b[0] + grng() * (b[2] - b[0]), y = b[1] + grng() * (b[3] - b[1]);
+      const ph = grng() * 6.3, sp = 0.6 + grng() * 0.9, s = 1.2 + grng() * 1.6;
+      const sx = s * 1.2, sy = s * 1.2 * 0.7;
+      if (waterDist(L.pts, x, y) < sx + 3.2) continue;
+      if (waterDist(L.pts, x - sx, y) < 2.2 || waterDist(L.pts, x + sx, y) < 2.2 || waterDist(L.pts, x, y - sy) < 2.2 || waterDist(L.pts, x, y + sy) < 2.2) continue;
+      glints.push({ x: r1(x), y: r1(y), ph: r2(ph), sp: r2(sp), s: r2(s) });
+      k++;
+    }
+  }
+
   let track = null;
   if (I.oaklawnTrack.length === 2) {
     const o = I.oaklawnTrack[0], c = o.reduce((a, q) => [a[0] + q[0] / o.length, a[1] + q[1] / o.length], [0, 0]);
     track = resample(o.map(([x, y]) => [c[0] + (x - c[0]) * 0.93, c[1] + (y - c[1]) * 0.93]), 2).map(([x, y]) => [r1(x), r1(y)]);
   }
   const central = I.central ? resample(I.central.pts.filter(([x, y]) => x > 30 && x < 970 && y > I.horizon), 3).map(([x, y]) => [r1(x), r1(y)]) : null;
-  report.push(`ambient: ${lakes.length} lakes, ${boats.length} boats, track ${!!track}, streetcar ${!!central}`);
-  return { horizon: I.horizon, title: [title.x - TW, title.y - TH, title.x + TW, title.y + TH].map(r1), lakes: lakes.map((L) => ({ pts: L.pts, box: box(L.pts).map(r1), n: Math.round(L.a / 40) })),
-    boats, track, central };
+  report.push(`ambient: ${lakes.length} lakes, ${boats.length} boats, ${glints.length} glints, track ${!!track}, streetcar ${!!central}`);
+  return {
+    horizon: I.horizon,
+    title: [title.x - TW, title.y - TH, title.x + TW, title.y + TH].map(r1),
+    lakes: lakes.map((L) => ({ pts: L.pts, box: box(L.pts).map(r1), n: Math.round(L.a / 40) })),
+    boats,
+    glints,
+    track,
+    central,
+  };
 }
 
 // ---------------------------------------------------------------- the guide for the image model
