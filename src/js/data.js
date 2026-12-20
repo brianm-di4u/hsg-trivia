@@ -129,14 +129,33 @@ export const EVENTS = TIMELINE.events;
 // ORDER_MIN_GAP: no two events offered together are closer than this many years, so the repo's own dates always settle one right order; no two read the same.
 // (Before: one event from each of three different eras, so a median 33 years between the nearest two, and only distinct years were asked for.)
 export const ORDER_MIN_GAP = 5;
-export function pickOrdering(rng, n = 3) {
+// W1-S5-06: exclude event descriptions that disclose an explicit year before the player orders them.
+export const hasOrderYear = (ev) => /\b(?:1[5-9]\d{2}|20\d{2})s?\b|'\d{2}s\b|\b\d{4}[–-]\d{2,4}\b/i.test(typeof ev === 'string' ? ev : ev?.e || '');
+function spacedSubset(pool, n, rng) {
+  const sorted = shuffle(pool, rng).sort((a, b) => a.y - b.y);
+  const got = [];
+  for (const e of sorted) {
+    if (got.every((g) => Math.abs(g.y - e.y) >= ORDER_MIN_GAP && g.e !== e.e)) got.push(e);
+    if (got.length === n) return shuffle(got, rng);
+  }
+  return null;
+}
+export function pickOrdering(rng, n = 3, { maxTries = 50, events = EVENTS } = {}) {
   const eras = ERAS.map((e) => e.id).filter((id) => id !== 'ancient');
-  for (let tries = 0; tries < 50; tries++) {
+  const undated = events.filter((e) => !hasOrderYear(e));
+  for (let tries = 0; tries < maxTries; tries++) {
     const i = rng.int(eras.length - 1);
-    const pool = shuffle(EVENTS.filter((e) => e.era === eras[i] || e.era === eras[i + 1]), rng);
+    const pool = shuffle(undated.filter((e) => e.era === eras[i] || e.era === eras[i + 1]), rng);
     const got = [];
     for (const e of pool) { if (got.every((g) => Math.abs(g.y - e.y) >= ORDER_MIN_GAP && g.e !== e.e)) got.push(e); if (got.length === n) return got; }
   }
-  return shuffle(EVENTS, rng).slice(0, n);
+  // Fallback enforces the same undated, distinct, minimum-gap, and adjacent-era rules.
+  const pairIdxs = shuffle(Array.from({ length: Math.max(0, eras.length - 1) }, (_, i) => i), rng);
+  for (const i of pairIdxs) {
+    const hit = spacedSubset(undated.filter((e) => e.era === eras[i] || e.era === eras[i + 1]), n, rng);
+    if (hit) return hit;
+  }
+  const nonAncient = undated.filter((e) => eras.includes(e.era));
+  return spacedSubset(nonAncient, n, rng) || spacedSubset(undated, n, rng) || [];
 }
 export const pickPostcard = (rng) => EVENTS[rng.int(EVENTS.length)];
