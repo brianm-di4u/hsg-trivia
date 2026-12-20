@@ -411,8 +411,10 @@ function panelHTML() {
     default: action = `<p class="status">${who} ${ai ? 'is thinking…' : ['question', 'feedback'].includes(t.phase) ? 'answers at ' + esc(NODES[p.node].name) : '— your move'}</p>`;
   }
   const leader = leaderOf(t);
+  const mates = t.players.filter((q) => q.id !== p.id && q.node === p.node);
+  const shapeLabel = (q) => TOKEN_NAMES[(Number.isInteger(q?.id) && q.id >= 0 ? q.id : 0) % TOKEN_NAMES.length];
   const players = t.players.map((q, i) => `<li class="pl${i === t.turn ? ' on' : ''}${q === leader ? ' ahead' : ''}" style="--pc:${q.color}">${tokenIco(q, 30)}
-      <span class="pname">${esc(q.name)}${q.kind === 'ai' ? ` <small>AI · ${q.level}</small>` : ''}${q === leader ? ' <small class="lead">ahead</small>' : ''}${q.skip ? ' <small class="warn">skips next</small>' : ''}${q.kind === 'ai' && Game.personaTrait(q.persona) ? `<small class="trait">${esc(Game.personaTrait(q.persona))}</small>` : ''}</span>
+      <span class="pname">${esc(q.name)}<span class="sr-only"> (${shapeLabel(q)})</span>${q.kind === 'ai' ? ` <small>AI · ${q.level}</small>` : ''}${q === leader ? ' <small class="lead">ahead</small>' : ''}${q.id !== p.id && q.node === p.node ? ' <small class="co">same space</small>' : ''}${q.skip ? ' <small class="warn">skips next</small>' : ''}${q.kind === 'ai' && Game.personaTrait(q.persona) ? `<small class="trait">${esc(Game.personaTrait(q.persona))}</small>` : ''}</span>
       ${stampPips(q, t.target)}<span class="pstat"><span>${stampCount(q)}/${t.target}</span><span class="tix" title="Bath tickets">${TICKET}<span class="sr-only">tickets:</span> ${q.tickets}</span></span></li>`).join('');
   const el = Game.eligible(p);
   // Where the active token stands: the district painting, its blurb and the space name.
@@ -420,7 +422,8 @@ function panelHTML() {
   const hsrc = hd ? artSrc('land-' + hd.key) : here.district === 'mountain' ? artSrc('land-tower') : artSrc('land-row');
   const hname = hd ? hd.name : here.district === 'mountain' ? 'Hot Springs Mountain' : 'Downtown';
   const herecard = hsrc ? `<figure class="here"><img src="${hsrc}" alt="" aria-hidden="true"><figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>` : '';
-  return `<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn</div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
+  const sharedNote = mates.length ? ` · <span class="shared-count">+${mates.length} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map((m) => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>` : '';
+  return `<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sharedNote}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
     ${saveWarn()}<p class="lastline" aria-hidden="true">${esc(t.log[0] || '')}</p>
     <p class="objective">${esc(objective(t))}</p>${coachHTML('panel')}
     <div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>

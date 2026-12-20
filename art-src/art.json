@@ -38,42 +38,48 @@
    "src": "tokens/token-circle.png",
    "w": 208,
    "h": 240,
-   "fit": "contain"
+   "fit": "contain",
+   "quality": 0.84
   },
   {
    "name": "token-square",
    "src": "tokens/token-square.png",
    "w": 208,
    "h": 240,
-   "fit": "contain"
+   "fit": "contain",
+   "quality": 0.84
   },
   {
    "name": "token-triangle",
    "src": "tokens/token-triangle.png",
    "w": 208,
    "h": 240,
-   "fit": "contain"
+   "fit": "contain",
+   "quality": 0.84
   },
   {
    "name": "token-diamond",
    "src": "tokens/token-diamond.png",
    "w": 208,
    "h": 240,
-   "fit": "contain"
+   "fit": "contain",
+   "quality": 0.84
   },
   {
    "name": "token-star",
    "src": "tokens/token-star.png",
    "w": 208,
    "h": 240,
-   "fit": "contain"
+   "fit": "contain",
+   "quality": 0.84
   },
   {
    "name": "token-hexagon",
    "src": "tokens/token-hexagon.png",
    "w": 208,
    "h": 240,
-   "fit": "contain"
+   "fit": "contain",
+   "quality": 0.84
   },
   {
    "name": "stamp-row",
@@ -216,11 +222,12 @@
    "h": 110,
    "fit": "contain",
    "crop": [
-    0.08,
-    0,
-    0.84,
-    0.8
-   ]
+    0.125,
+    0.19166666666666668,
+    0.75,
+    0.75
+   ],
+   "quality": 0.84
   },
   {
    "name": "pawn-square",
@@ -229,11 +236,12 @@
    "h": 110,
    "fit": "contain",
    "crop": [
-    0.08,
-    0,
-    0.84,
-    0.8
-   ]
+    0.125,
+    0.19166666666666668,
+    0.75,
+    0.75
+   ],
+   "quality": 0.84
   },
   {
    "name": "pawn-triangle",
@@ -242,11 +250,12 @@
    "h": 110,
    "fit": "contain",
    "crop": [
-    0.08,
-    0,
-    0.84,
-    0.8
-   ]
+    0.125,
+    0.19166666666666668,
+    0.75,
+    0.75
+   ],
+   "quality": 0.84
   },
   {
    "name": "pawn-diamond",
@@ -255,11 +264,12 @@
    "h": 110,
    "fit": "contain",
    "crop": [
-    0.08,
-    0,
-    0.84,
-    0.8
-   ]
+    0.125,
+    0.19166666666666668,
+    0.75,
+    0.75
+   ],
+   "quality": 0.84
   },
   {
    "name": "pawn-star",
@@ -268,11 +278,12 @@
    "h": 110,
    "fit": "contain",
    "crop": [
-    0.08,
-    0,
-    0.84,
-    0.8
-   ]
+    0.125,
+    0.19166666666666668,
+    0.75,
+    0.75
+   ],
+   "quality": 0.84
   },
   {
    "name": "pawn-hexagon",
@@ -281,11 +292,12 @@
    "h": 110,
    "fit": "contain",
    "crop": [
-    0.08,
-    0,
-    0.84,
-    0.8
-   ]
+    0.125,
+    0.19166666666666668,
+    0.75,
+    0.75
+   ],
+   "quality": 0.84
   },
   {
    "name": "doodle-horse",

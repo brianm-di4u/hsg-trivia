@@ -3,37 +3,37 @@
   "file": "token-circle.webp",
   "w": 208,
   "h": 240,
-  "bytes": 4768
+  "bytes": 4632
  },
  "token-square": {
   "file": "token-square.webp",
   "w": 208,
   "h": 240,
-  "bytes": 3360
+  "bytes": 3688
  },
  "token-triangle": {
   "file": "token-triangle.webp",
   "w": 208,
   "h": 240,
-  "bytes": 3756
+  "bytes": 3432
  },
  "token-diamond": {
   "file": "token-diamond.webp",
   "w": 208,
   "h": 240,
-  "bytes": 4708
+  "bytes": 4858
  },
  "token-star": {
   "file": "token-star.webp",
   "w": 208,
   "h": 240,
-  "bytes": 4952
+  "bytes": 4056
  },
  "token-hexagon": {
   "file": "token-hexagon.webp",
   "w": 208,
   "h": 240,
-  "bytes": 4356
+  "bytes": 3938
  },
  "stamp-row": {
   "file": "stamp-row.webp",
@@ -165,37 +165,37 @@
   "file": "pawn-circle.webp",
   "w": 96,
   "h": 110,
-  "bytes": 2708
+  "bytes": 3404
  },
  "pawn-square": {
   "file": "pawn-square.webp",
   "w": 96,
   "h": 110,
-  "bytes": 1948
+  "bytes": 2924
  },
  "pawn-triangle": {
   "file": "pawn-triangle.webp",
   "w": 96,
   "h": 110,
-  "bytes": 2282
+  "bytes": 3110
  },
  "pawn-diamond": {
   "file": "pawn-diamond.webp",
   "w": 96,
   "h": 110,
-  "bytes": 2804
+  "bytes": 3656
  },
  "pawn-star": {
   "file": "pawn-star.webp",
   "w": 96,
   "h": 110,
-  "bytes": 2758
+  "bytes": 3394
  },
  "pawn-hexagon": {
   "file": "pawn-hexagon.webp",
   "w": 96,
   "h": 110,
-  "bytes": 2320
+  "bytes": 3050
  },
  "doodle-horse": {
   "file": "doodle-horse.webp",

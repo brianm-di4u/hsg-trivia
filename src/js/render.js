@@ -805,9 +805,9 @@ function drawTravelMarks(ctx, trail, active, s) {
     .map(cat => NODES[LANDMARK[cat]])
     .filter(n => n && Number.isFinite(n.x) && Number.isFinite(n.y)) : [];
   if (!ids.length && !earned.length) return;
-  const boxes = trail.players.map(p => {
-    const pos = tokenPos(p), [x, y] = worldToScreen(pos.x, pos.y);
-    const k = s * TOK.r / TOK.unit;
+  const boxes = tokenLayout(trail).map(it => {
+    const [x, y] = worldToScreen(it.x, it.y);
+    const k = s * TOK.r * it.scale / TOK.unit;
     return { l: x - TOK.fx * k, r: x + (TOK.w - TOK.fx) * k,
       t: y - TOK.fy * k, b: y + (TOK.h - TOK.fy) * k, weight: 15 };
   });
@@ -847,45 +847,105 @@ function drawTravelMarks(ctx, trail, active, s) {
   ctx.restore();
 }
 
-function drawTokens(ctx, trail, T) {
+// Per-shape shadow footprint scale so narrower bases (square parasol, triangle trailpost, hexagon bell) sit cleanly inside one grounded shadow.
+const TOKEN_SHADOW_SCALE = { circle: 0.96, square: 0.80, triangle: 0.86, diamond: 0.92, star: 0.94, hexagon: 0.78 };
+
+// Compute shared-space grouping with active priority in front (W1-S1-11): solo tokens keep exact center and scale 1;
+// grouped stops place companions in a compact back arc (rx <= 9.5, clear of adjacent stops like Arlington Hotel N21)
+// and keep the active traveler at full 1.0 scale in front so its silhouette is 100% unobstructed even at 5–6 seats.
+export function tokenLayout(trail) {
+  const activePlayer = trail.players[trail.turn];
   const groups = {};
-  trail.players.forEach((p, seat) => { const tp = tokenPos(p); const key = Math.round(tp.x) + ',' + Math.round(tp.y); (groups[key] = groups[key] || []).push({ p, seat }); });
+  trail.players.forEach((p, seat) => {
+    const tp = tokenPos(p);
+    const key = Math.round(tp.x) + ',' + Math.round(tp.y);
+    (groups[key] = groups[key] || []).push({ p, seat, tp });
+  });
   const list = [];
   for (const key in groups) {
     const g = groups[key];
-    g.forEach(({ p, seat }, i) => { const tp = tokenPos(p); const off = g.length > 1 ? 9 : 0; const a = (i / g.length) * Math.PI * 2 - Math.PI / 2; list.push({ p, seat, x: tp.x + Math.cos(a) * off, y: tp.y + Math.sin(a) * off * SQ, lift: tp.lift, sq: tp.sq || 0, lean: tp.lean || 0 }); });
+    if (g.length === 1) {
+      const { p, seat, tp } = g[0];
+      list.push({ p, seat, act: p === activePlayer, x: tp.x, y: tp.y, scale: 1, lift: tp.lift || 0, sq: tp.sq || 0, lean: tp.lean || 0, groupSize: 1 });
+      continue;
+    }
+    const actIdx = g.findIndex((x) => x.p === activePlayer);
+    if (actIdx >= 0) {
+      const actItem = g[actIdx];
+      const others = g.filter((_, idx) => idx !== actIdx);
+      if (others.length === 1) {
+        const c = others[0];
+        list.push({ p: c.p, seat: c.seat, act: false, x: c.tp.x - 6.5, y: c.tp.y - 4.5 * SQ, scale: 0.88, lift: c.tp.lift || 0, sq: c.tp.sq || 0, lean: c.tp.lean || 0, groupSize: g.length });
+        list.push({ p: actItem.p, seat: actItem.seat, act: true, x: actItem.tp.x + 4.5, y: actItem.tp.y + 3.2 * SQ, scale: 1, lift: actItem.tp.lift || 0, sq: actItem.tp.sq || 0, lean: actItem.tp.lean || 0, groupSize: g.length });
+      } else if (others.length === 2) {
+        others.forEach((c, j) => {
+          list.push({ p: c.p, seat: c.seat, act: false, x: c.tp.x + (j === 0 ? -8.5 : 8.5), y: c.tp.y - 4.5 * SQ, scale: 0.86, lift: c.tp.lift || 0, sq: c.tp.sq || 0, lean: c.tp.lean || 0, groupSize: g.length });
+        });
+        list.push({ p: actItem.p, seat: actItem.seat, act: true, x: actItem.tp.x, y: actItem.tp.y + 4.2 * SQ, scale: 1, lift: actItem.tp.lift || 0, sq: actItem.tp.sq || 0, lean: actItem.tp.lean || 0, groupSize: g.length });
+      } else {
+        const compScale = 0.80;
+        others.forEach((c, j) => {
+          const frac = others.length > 1 ? j / (others.length - 1) : 0.5;
+          const a = -0.92 * Math.PI + frac * 0.84 * Math.PI;
+          list.push({ p: c.p, seat: c.seat, act: false, x: c.tp.x + Math.cos(a) * 9.5, y: c.tp.y - 1.8 * SQ + Math.sin(a) * 7.5 * SQ, scale: compScale, lift: c.tp.lift || 0, sq: c.tp.sq || 0, lean: c.tp.lean || 0, groupSize: g.length });
+        });
+        list.push({ p: actItem.p, seat: actItem.seat, act: true, x: actItem.tp.x, y: actItem.tp.y + 4.6 * SQ, scale: 1, lift: actItem.tp.lift || 0, sq: actItem.tp.sq || 0, lean: actItem.tp.lean || 0, groupSize: g.length });
+      }
+    } else {
+      const compScale = g.length >= 4 ? 0.82 : 0.88;
+      g.forEach(({ p, seat, tp }, i) => {
+        const a = (i / g.length) * Math.PI * 2 - Math.PI / 2;
+        list.push({ p, seat, act: false, x: tp.x + Math.cos(a) * 8.5, y: tp.y + Math.sin(a) * 7.5 * SQ, scale: compScale, lift: tp.lift || 0, sq: tp.sq || 0, lean: tp.lean || 0, groupSize: g.length });
+      });
+    }
   }
-  list.sort((a, b) => a.y - b.y);
-  const activePlayer = trail.players[trail.turn];
+  list.sort((a, b) => a.y - b.y || (a.act ? 1 : 0) - (b.act ? 1 : 0) || a.seat - b.seat);
+  return list;
+}
+
+function drawTokens(ctx, trail, T) {
+  const list = tokenLayout(trail);
   for (const it of list) {
-    const act = it.p === activePlayer;
+    const act = it.act;
     const fallbackIdx = it.seat % TOKEN_SHAPES.length;
     const shape = TOKEN_SHAPES.includes(it.p.shape) ? it.p.shape : TOKEN_SHAPES[fallbackIdx];
     const color = typeof it.p.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(it.p.color) ? it.p.color : TOKEN_COLORS[fallbackIdx];
-    // the active pawn bounces gently in place, with a small squash each time it touches down
+    // Gentle non-negative idle lift only when the active piece has no active hop or slump tween.
     const idle = act && !view.reduced && !view.anims.some(a => a.owner === it.p.id);
-    const ph = view.time * 3, bob = idle ? Math.abs(Math.sin(ph)) * 2.6 : 0;
-    if (idle && bob < 0.01) it.sq = 0.3;
-    const lift = it.lift + bob;
-    // Directional cast shadow away from the lower-right key light (tools/map/tokens.py az=225°, el=38°); shrinks and shifts upper-left as the token rises.
+    const bob = idle ? 0.9 * (1 - Math.cos(view.time * 4.5)) : 0;
+    const lift = Math.max(0, it.lift + bob);
+    // Single grounded directional shadow away from the lower-right key light (tools/map/tokens.py az=225°, el=38°);
+    // calibrated to each piece's base width and shrunk/shifted upper-left as the piece rises.
     const sh = Math.max(0.45, 1 - lift / 70);
-    const cast = 2.8 + Math.min(12, 0.55 * lift);
+    const baseSh = TOKEN_SHADOW_SCALE[shape] || 0.92;
+    const cast = (2.6 + Math.min(12, 0.55 * lift)) * it.scale;
     ctx.fillStyle = `rgba(20,15,28,${0.38 * sh})`;
-    ell(ctx, it.x - cast, it.y - cast * SQ, TOK.r * 1.04 * sh); ctx.fill();
+    ell(ctx, it.x - cast, it.y - cast * SQ, TOK.r * baseSh * it.scale * sh); ctx.fill();
     if (act) {
+      // Two-tone grayscale-safe active base halo + front brass-ivory turn chevron, drawn above companions and beneath the active piece.
       const pc = color === '#F4F1EA' ? '#FFFFFF' : color;
-      ctx.lineWidth = 2.4; ctx.strokeStyle = pc; ctx.globalAlpha = view.reduced ? 0.9 : 0.6 + 0.4 * Math.sin(view.time * 4);
-      ell(ctx, it.x, it.y, TOK.r + 5); ctx.stroke(); ctx.globalAlpha = 1;
+      const pulse = view.reduced ? 0.92 : 0.72 + 0.28 * Math.sin(view.time * 4);
+      const ringR = TOK.r * it.scale + 4.5;
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.lineWidth = 4.2; ctx.strokeStyle = CHOICE_INK; ell(ctx, it.x, it.y, ringR); ctx.stroke();
+      ctx.lineWidth = 2.2; ctx.strokeStyle = pc; ell(ctx, it.x, it.y, ringR); ctx.stroke();
+      // Distinct non-color front turn chevron below the active base.
+      const cy = it.y + ringR * SQ + 1.2;
+      ctx.beginPath(); ctx.moveTo(it.x - 4.6, cy - 0.6); ctx.lineTo(it.x + 4.6, cy - 0.6); ctx.lineTo(it.x, cy + 4.4); ctx.closePath();
+      ctx.fillStyle = CHOICE_PAPER; ctx.fill();
+      ctx.lineWidth = 1.4; ctx.strokeStyle = CHOICE_INK; ctx.stroke();
+      ctx.restore();
     }
     const spr = Assets.img('token-' + shape);
     if (spr) {
-      const k = TOK.r / TOK.unit; const sx = 1 + it.sq * 0.12, sy = 1 - it.sq * 0.14;
+      const k = (TOK.r * it.scale) / TOK.unit; const sx = 1 + it.sq * 0.12, sy = 1 - it.sq * 0.14;
       const w = TOK.w * k * sx, h = TOK.h * k * sy;
       ctx.save(); ctx.translate(it.x, it.y - lift); ctx.rotate(it.lean);   // leans into the hop, about its foot
       ctx.drawImage(spr, -TOK.fx * k * sx, -TOK.fy * k * sy, w, h); ctx.restore();
     } else {
       ctx.save(); ctx.translate(it.x, it.y - lift); ctx.rotate(it.lean);
-      ctx.scale(1 + it.sq * 0.12, 1 - it.sq * 0.14);
+      ctx.scale((1 + it.sq * 0.12) * it.scale, (1 - it.sq * 0.14) * it.scale);
       drawVectorToken(ctx, shape, color, 0, 0, 8.5, { lift: 8.5, shadow: false, T });
       ctx.restore();
     }

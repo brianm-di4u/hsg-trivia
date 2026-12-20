@@ -26,10 +26,15 @@ img.tok.pawn { display: block; object-fit: contain; filter: drop-shadow(0 2px 1.
 .flyup { display: inline-block; color: var(--color-success); font-weight: 900; animation: flyup 0.85s ease-out; }
 @keyframes flyup { 0% { transform: translateY(4px); } 32% { transform: translateY(-3px); } 100% { transform: none; } }
 
-/* The winner on a brass plinth, with stamps dealt in. */
+/* The winner on a brass plinth, with stamps dealt in.
+   The cropped Blender pawns place their projected 3D foot at 68.6% down the image (31.4% above bottom),
+   so absolute bottom anchoring seats every shape's foot on the plinth top across tall, compact, and fallback poses
+   without fighting rise-pawn's transform animation. */
 .plinth { position: relative; display: flex; justify-content: center; margin: 4px auto 0; width: 140px; height: 112px; }
-.plinth img.tok { position: relative; z-index: 1; animation: rise-pawn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
-.plinth-top { position: absolute; bottom: 2px; left: 26px; right: 26px; height: 18px; border-radius: 50%; background: radial-gradient(ellipse at 40% 30%, #f3d98a, #b58b3a 60%, #6d5121); box-shadow: 0 6px 10px rgba(0,0,0,0.3); }
+.plinth .tok { position: absolute; left: 0; right: 0; margin: 0 auto; z-index: 1; animation: rise-pawn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.plinth img.tok.pawn { width: 84px; height: 96px; bottom: -8px; }
+.plinth canvas.tok { bottom: 8px; }
+.plinth-top { position: absolute; bottom: 2px; left: 22px; right: 22px; height: 26px; border-radius: 50%; background: radial-gradient(ellipse at 40% 30%, #f3d98a, #b58b3a 60%, #6d5121); box-shadow: 0 6px 10px rgba(0,0,0,0.3); }
 @keyframes rise-pawn { from { transform: translateY(-40px) scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
 .win-stamps { display: flex; justify-content: center; gap: 4px; flex-wrap: wrap; margin: 4px 0 2px; min-height: 8px; }
 .win-stamps span { animation: deal 0.45s calc(0.5s + var(--i) * 0.12s) cubic-bezier(0.2, 1.4, 0.4, 1) both; }
@@ -64,8 +69,11 @@ img.tok.pawn { display: block; object-fit: contain; filter: drop-shadow(0 2px 1.
   .dest .dtext { overflow-wrap: anywhere; }
   .dest .dsub { font-size: 0.74rem; }
   .plinth { height: 92px; }
+  .plinth-top { height: 22px; }
+  .plinth img.tok.pawn { width: 70px; height: 80px; bottom: -6px; }
+  .plinth canvas.tok { width: 80px !important; height: 80px !important; bottom: 6px; }
 }
-body.reduced .ans.burst::before, body.reduced .flyup, body.reduced .plinth img.tok, body.reduced .win-stamps span { animation: none; }
+body.reduced .ans.burst::before, body.reduced .flyup, body.reduced .plinth .tok, body.reduced .win-stamps span { animation: none; }
 body.reduced .rc-head .pc-stamp { animation: none; }
 body.reduced .ans.burst::before { content: none; }
 
@@ -75,7 +83,10 @@ body.reduced .ans.burst::before { content: none; }
 @media (max-height: 860px) {
   .title-art { height: 108px; } .win-art { height: 112px; } .mbanner { height: 96px; }
   .title-card { margin-top: 0; } .page { padding-top: 12px; }
-  .win-card .podium { margin: 8px 0 4px; } .plinth { height: 92px; } .plinth img.tok { width: 70px; height: 80px; }
+  .win-card .podium { margin: 8px 0 4px; }
+  .plinth { height: 92px; } .plinth-top { height: 22px; }
+  .plinth img.tok.pawn { width: 70px; height: 80px; bottom: -6px; }
+  .plinth canvas.tok { width: 80px !important; height: 80px !important; bottom: 6px; }
   .win-card .standings td, .win-card .standings th { padding: 3px 6px; }
 }
 .timer .track { height: 10px; } .timer .bar.low { animation: tpulse 0.6s ease-in-out infinite alternate; }

@@ -1103,9 +1103,11 @@ window.__game = {
       case 'adj': return ADJ[args[0]].slice();
       case 'aiSample': return Game.aiAccuracySample(args[0], args[1], args[2]);
       // board geometry for tests: node positions and radii (board units), and a node's position on screen (CSS px)
-      case 'geo': return { w: BOARD_W, h: BOARD_H, squash: GEO_META ? GEO_META.squash : 0.87, horizon: GEO_META && GEO_META.horizon || 0, tracks: GEO_META ? GEO_META.tracks || [] : [],
+      case 'geo': return { w: BOARD_W, h: BOARD_H, squash: GEO_META ? GEO_META.squash : Math.SQRT1_2, horizon: GEO_META && GEO_META.horizon || 0, tracks: GEO_META ? GEO_META.tracks || [] : [],
         edges: GEO_META ? GEO_META.edges : [], nodes: NODES.map((n) => ({ x: n.x, y: n.y, r: R.spaceR(n), type: n.type })),
-        steamSources: R.STEAM_SRC(), thermalVents: THERMAL_VENTS.slice(), coldSpringPair: COLD_SPRING_PAIR.slice() };
+        steamSources: R.STEAM_SRC(), thermalVents: THERMAL_VENTS.slice(), coldSpringPair: COLD_SPRING_PAIR.slice(), hasTrack: !!R.view.hasTrack };
+      case 'tokenLayout': return t ? R.tokenLayout(t).map((it) => ({ id: it.p.id, seat: it.seat, shape: it.p.shape, act: it.act, x: it.x, y: it.y, scale: it.scale, lift: it.lift, lean: it.lean, sq: it.sq, groupSize: it.groupSize })) : [];
+      case 'streetcar': return R.streetcarPose(args[0] ?? (R.view.reduced ? 30 : R.view.time));
       case 'mapHit': {
         const r = document.querySelector('#board').getBoundingClientRect();
         return R.hitDest(args[0] - r.left, args[1] - r.top, t);

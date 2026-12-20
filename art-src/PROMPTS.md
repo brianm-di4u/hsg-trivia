@@ -100,3 +100,17 @@ Seven original illustrations were updated with the OpenAI image generation tool 
 | `land-bridge.webp` | `research/town-content.md` & `research/culture-events-food.md`; single short brick block bounded by cross streets, crowd facing parade band | `60ce726d3947b03b1365994339d026b2f7b37ff025589f3bf472a3aa303d7666` (163,234) |
 | `doodle-streetcar.webp` | Single-truck electric trolley informed by Detroit Publishing LOC `2016806833`; trackless transparent sprite over renderer-drawn fixed rails | `18659bb64b70baa8484066a2d46ad2213cd13e5628273c86ef5d4360cc9ff4a0` (12,006) |
 
+## Decision 133 · Batch 2 Blender tabletop pieces (2026-12-12)
+
+Adopted strictly after Batch 1. Six original procedural Blender meshes (`tools/map/tokens.py`, SHA-256 `9647f98cab3c1ff485cb90022fa9171cc6df25ada82a2ee4afe3cfb98030f3ef`) with distinct silhouettes, consistent lower-right key light (200°/225° azimuth, 45° camera tilt), preserved 208×240 board / 96×110 UI pawn dimensions, foot `(104, 169.5)`, `66.67` px/unit, `TOK.r = 20`, and seat/color/shape assignments. Independently approved in two visual reviews (`pieces-review-1.md`, `pieces-review-2.md`); total 44,142 bytes across 12 WebPs (max pairwise IoU 0.59754).
+
+| Seat & motif | Board token SHA-256 (bytes) | UI pawn SHA-256 (bytes) |
+|---|---|---|
+| Red circle · Bathhouse dome | `b21fca9a5927a51987873c3fbd03a1da702af63a86c45ec9ad4f440187d5fbd7` (4,632) | `9bd648c636e8ada62d1bc4686942a7840c2bf433a9dc276800761289f95bac7d` (3,404) |
+| Blue square · Promenade parasol | `86f5cc43b5391fae3cbb47e4c1c4a05584edf8fd0f7e192d8aac0ccb26ed41f3` (3,688) | `8ef63c4ab958dcf0b881d125e23e595d6fbe7e2dd28f48d8ee1385fbf1c87ff0` (2,924) |
+| Green triangle · Pine trailpost | `f55dc6dd7a1e7c84d177728f1628dfc0afec94fd9a32c7bc9a4d46850046dc1b` (3,432) | `d787d56c6a038304eb3bdaab63cc100dedd06bd7c8e0b42a400def5ffb93acc5` (3,110) |
+| Gold diamond · Oaklawn horseshoe | `84bb951ac4722cf06aa535e307571413861125856274b8fac82edfa8eb842b88` (4,858) | `da9af1c41e92e31bac65b879f352eaf73dd0b20ed6933be12634d7e5e26fba83` (3,656) |
+| Purple star · Mountain Tower | `a14b8ba73390d2e73627c2daaebdfe54afe0e51c0ea7e0db89df4d8700bde60d` (4,056) | `f154c9a178dee15b5b07585ae1b661554f64f4d5739a011bff2b028df9b4e06d` (3,394) |
+| White hexagon · Streetcar bell | `63c18f4b924c4b545b029d3fc055d42759bcdd3344e4ce13193a56f4ae53d3fe` (3,938) | `a23f083af42ed1f75181d90880d976272ce5010bd389135f47035ea493d5bc5f` (3,050) |
+
+
