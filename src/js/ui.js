@@ -3,7 +3,7 @@
 import { esc, hash32 } from './util.js';
 import { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } from './data.js';
 import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TOWER, hops, stampCount, ventPartner, isColdSpring } from './board.js';
-import { drawIcon, drawStamp, tokenPath, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
+import { drawIcon, drawLandmarkRim, drawStamp, tokenPath, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import * as Game from './game.js';
 import { G, ECON } from './game.js';
 import * as Quiz from './quiz.js';
@@ -17,7 +17,7 @@ const last = {};
 export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null };
 
 // ---------- small render helpers ----------
-const ico = (icon, color, ink, size = 28, cls = '') => `<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}" aria-hidden="true"></canvas>`;
+const ico = (icon, color, ink, size = 28, cls = '', landmark = false) => `<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}"${landmark ? ' data-landmark="1"' : ''} aria-hidden="true"></canvas>`;
 const tokenIco = (p, size = 22) => {
   const idx = Number.isInteger(p?.id) && p.id >= 0 ? p.id % TOKEN_SHAPES.length : 0;
   const shape = TOKEN_SHAPES.includes(p?.shape) ? p.shape : TOKEN_SHAPES[idx];
@@ -71,12 +71,15 @@ const stampImg = (d, have, size = 92) => {
 };
 
 function paintCanvases(root) {
+  const dark = document.body.dataset.theme === 'dark';
   root.querySelectorAll('canvas.ico').forEach((c) => {
     const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
     const s = c.width / 2;
-    if (c.dataset.color) { g.fillStyle = c.dataset.color; g.beginPath(); g.arc(s, s, s * 0.96, 0, 7); g.fill(); }
+    const lm = c.dataset.landmark === '1';
+    if (c.dataset.color) { g.fillStyle = c.dataset.color; g.beginPath(); g.arc(s, s, s * (lm ? 0.78 : 0.96), 0, 7); g.fill(); }
+    if (lm) drawLandmarkRim(g, s, s, s * 0.84, { outerW: Math.max(2.6, s * 0.19), innerW: Math.max(1.5, s * 0.11), notch: 0.14, dark });
     const ink = c.dataset.ink === 'currentColor' ? getComputedStyle(c).color : c.dataset.ink;
-    drawIcon(g, c.dataset.icon, s, s, s * (c.dataset.color ? 0.6 : 0.85), ink);
+    drawIcon(g, c.dataset.icon, s, s, s * (lm ? 0.52 : c.dataset.color ? 0.6 : 0.85), ink);
   });
   root.querySelectorAll('canvas.tok').forEach((c) => {
     const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); const s = c.width / 2;
@@ -392,8 +395,8 @@ function panelHTML() {
         const kind = kindOf(n); const dn = spaceDistrict(n);
         const spIcon = n.type === 'vent' && isColdSpring(n.id) ? 'ripple' : n.type === 'tower' ? 'tower' : n.type === 'trail' ? 'trailhead' : ({ start: 'star' }[n.type] || n.type);
         return `<li><button class="dest${i === t.sel ? ' sel' : ''}${n.type === 'landmark' ? ' lm' : ''}" data-act="choose" data-arg="${d.node}" data-key="dest${d.node}"${ai ? ' disabled' : ''} aria-current="${i === t.sel}">
-          <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24) : ico(spIcon, '', 'currentColor', 24)}
-          <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${n.type === 'landmark' ? `<strong class="dsub">${p.stamps.includes(n.cat) ? '✔ Stamp held' : 'Stamp available'}</strong>` : ''}</span></button></li>`;
+          <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24, '', n.type === 'landmark') : ico(spIcon, '', 'currentColor', 24)}
+          <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${n.type === 'landmark' ? `<strong class="dsub">${p.stamps.includes(n.cat) ? '✔ Stamp held · 2 tickets' : 'Stamp available · +2 tickets'}</strong>` : ''}</span></button></li>`;
       }).join('');
       action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} rolled <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
         <ol class="dests" aria-label="Destinations">${list}</ol>
@@ -580,7 +583,7 @@ function modalHTML() {
         ${done ? `<ol class="order-key">${right.map((i) => `<li><strong>${evs[i].y}</strong> ${esc(evs[i].e)} <small>(${esc(evs[i].s)})</small></li>`).join('')}</ol><div class="mfoot">${cont()}</div>` : ''}</div>`;
     }
     case 'warp': {
-      const list = pd.options.map((id, i) => { const n = NODES[id]; const c = n.cat ? CAT[n.cat] : null; return btn('warp', `<span class="num">${i + 1}</span>${c ? ico(c.icon, c.color, c.ink, 22) : ''}<span>${esc(n.name)}</span><small>${esc(DISTRICT[n.district] ? DISTRICT[n.district].name : '')}</small>`, { arg: String(id), cls: 'listb', auto: i === 0, dis: ai }); }).join('');
+      const list = pd.options.map((id, i) => { const n = NODES[id]; const c = n.cat ? CAT[n.cat] : null; return btn('warp', `<span class="num">${i + 1}</span>${c ? ico(c.icon, c.color, c.ink, 22, '', true) : ''}<span>${esc(n.name)}</span><small>${esc(DISTRICT[n.district] ? DISTRICT[n.district].name : '')}</small>`, { arg: String(id), cls: 'listb', auto: i === 0, dis: ai }); }).join('');
       return `<div class="mcard map-list"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">Warp to a landmark</h2></div><p>Pick a landmark you don’t have yet. You’ll answer its question right away.</p><div class="list">${list}</div></div>`;
     }
     case 'postcard': {
@@ -950,7 +953,7 @@ export function coachAction(kind) {
 // ---------- help & settings ----------
 function helpHTML() {
   const legend = CATS.map((c) => { const d = DISTRICTS.find((x) => x.cat === c.id); return `<li>${ico(c.icon, c.color, c.ink, 30)}<span><strong>${esc(c.id)}</strong><small>${esc(d.name)} · stamp: ${esc(d.stamp)}</small></span></li>`; }).join('');
-  const sp = [['landmark', 'star', 'Landmark (gold ring): answer correctly for the district stamp + 2 tickets'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to a landmark'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', 'Grand Jury: miss a Legends question and lose a turn'], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Short Cut spaces cost 2 steps']];
+  const sp = [['landmark', 'landmark', 'Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'], ['start', 'star', 'Start (Arlington Lawn): starting star and trolley stop'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to a landmark'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', 'Grand Jury: miss a Legends question and lose a turn'], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Short Cut spaces cost 2 steps']];
   return `<div class="page-card help-card"><h2>How to play</h2>
     <p><strong>Goal:</strong> collect your stamp target (4, 6 or 8 district stamps), climb from the Grand Promenade trailhead to the Mountain Tower, and answer the Summit question.</p>
     <ol class="rules"><li>Roll the steam gauge (1–6) and move exactly that many spaces, either way. Highlighted spaces show where you can stop.</li>

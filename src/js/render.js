@@ -3,7 +3,7 @@
 // photographs). Spaces and plates are drawn crisply on top into a cache once per size/theme; each frame adds
 // highlights, steam, tokens and effects. A camera fits the board or follows the active token. Without the art
 // (?art=0, or a failed load) the same layers sit on a plain parchment board, so the game is never blank.
-import { THEMES, TOKEN_SHAPES, TOKEN_COLORS, drawIcon, roundRect, SPECIAL_ICON, drawToken as drawVectorToken } from './art.js';
+import { THEMES, TOKEN_SHAPES, TOKEN_COLORS, drawIcon, drawLandmarkRim, roundRect, SPECIAL_ICON, drawToken as drawVectorToken } from './art.js';
 import { NODES, ADJ, TOWER, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, isColdSpring, START, LANDMARK, BOARD_W, BOARD_H, GEO_META, DISTRICT, distinctStamps, stampCount } from './board.js';
 import { CAT } from './data.js';
 import { easeInOut, lerp, makeRng } from './util.js';
@@ -204,6 +204,7 @@ function ensureCache() {
     lg.addColorStop(1, 'rgba(255,176,84,0)');
     g.fillStyle = lg; g.beginPath(); g.arc(tx, ty, 78, 0, Math.PI * 2); g.fill();
   }
+  drawRouteRelief(g, !!art, grade);
   drawPlates(g, T, !!art, grade);
   drawSpaces(g, T, grade);
   view.cache = c; view.cacheKey = key; view.cacheBase = base; view.cacheBuilds++;
@@ -211,6 +212,35 @@ function ensureCache() {
 
 // The Mountain Tower's top (the goal's glow, plate and win focus): measured on the painting by the illustrator.
 export const towerTopY = () => (GEO.tower ? GEO.tower.top : null);
+
+// ---------- route relief (static cache, zero per-frame cost) ----------
+// Give the route a readable raised edge, soft contact where it meets the map, and a consistent
+// lower-right light-facing side matching the terrain and tabletop pieces (GRAPHICS-ACCEPTANCE W2-B03).
+function traceRouteEdges(g, dx = 0, dy = 0) {
+  g.beginPath();
+  for (const e of GEO.edges || []) {
+    e.pts.forEach(([x, y], i) => (i ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy)));
+  }
+}
+function drawRouteRelief(g, art, grade = 0) {
+  if (!(GEO.edges || []).length) return;
+  g.save();
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  // Soft contact shadow along upper-left edge (away from lower-right sun).
+  g.lineWidth = art ? 11.2 : 12.2;
+  g.strokeStyle = mixRgba([38, 26, 14, art ? 0.20 : 0.24], [10, 8, 22, art ? 0.34 : 0.38], grade);
+  traceRouteEdges(g, -1.2, -0.9); g.stroke();
+  // Shaded upper-left raised rim.
+  g.lineWidth = 1.5;
+  g.strokeStyle = mixRgba([88, 64, 38, art ? 0.36 : 0.45], [26, 24, 44, art ? 0.46 : 0.52], grade);
+  traceRouteEdges(g, -3.9, -2.8); g.stroke();
+  // Consistent lower-right light-facing edge (warm sun by day/dusk, cool moonlight at night).
+  g.lineWidth = 1.35;
+  g.strokeStyle = mixRgba([255, 246, 220, art ? 0.48 : 0.58], [186, 198, 224, art ? 0.28 : 0.34], grade);
+  traceRouteEdges(g, 3.8, 2.7); g.stroke();
+  g.restore();
+}
 
 // ---------- plain parchment board (no art) ----------
 function drawVectorBoard(g, T) {
@@ -333,11 +363,15 @@ export const spaceR = (n) => RADIUS[n.type] || 15.2;
 function ell(g, x, y, r) { g.beginPath(); g.ellipse(x, y, r, r * SQ, 0, 0, Math.PI * 2); }
 function icon(g, kind, x, y, s, ink) { g.save(); g.translate(x, y); g.scale(1, SQ); drawIcon(g, kind, 0, 0, s, ink); g.restore(); }
 function drawSpaces(g, T, grade = 0) {
+  const dark = view.theme === 'dark' || grade >= 0.7;
   const shCol = mixRgba([40, 28, 12, 0.32], [12, 10, 24, 0.46], grade);
+  const softCol = mixRgba([34, 24, 12, 0.16], [10, 8, 22, 0.24], grade);
+  const rimLight = mixRgba([255, 248, 224, 0.45], [190, 206, 232, 0.26], grade);
   for (const n of NODES) {
     if (n.type === 'tower') continue;
     const r = spaceR(n) + (n.steep ? 1.5 : 0);
-    // Cast shadow toward upper-left, matching the lower-right key light of the terrain and pieces.
+    // Soft contact shadow where each stone seat meets the map + upper-left cast shadow matching lower-right sun.
+    g.fillStyle = softCol; ell(g, n.x - 0.5, n.y - 0.35, r + 1.1); g.fill();
     g.fillStyle = shCol; ell(g, n.x - 1.6, n.y - 1.2, r + 0.4); g.fill();
     if (n.type === 'trail') {
       g.fillStyle = '#6b5139'; ell(g, n.x, n.y, r); g.fill();
@@ -349,25 +383,30 @@ function drawSpaces(g, T, grade = 0) {
     const cat = n.cat && CAT[n.cat];
     const face = n.type === 'cat' || n.type === 'landmark';
     const cold = n.type === 'vent' && isColdSpring(n.id);
-    const ring = cold ? '#1D6F9A' : n.type === 'vent' ? '#2A9D8F' : n.type === 'jury' ? '#9A2A1C' : n.type === 'start' ? '#C9A14A' : '#1F2F5C';
+    // Reserve brass/gold rims exclusively for the eight stamp landmarks; Start uses navy like trolley stops.
+    const ring = cold ? '#1D6F9A' : n.type === 'vent' ? '#2A9D8F' : n.type === 'jury' ? '#9A2A1C' : '#1F2F5C';
     g.fillStyle = face ? cat.color : '#fbf6ea'; ell(g, n.x, n.y, r); g.fill();
-    // a cream ring inside the ink edge (two for a landmark); special spaces keep their coloured ring
+    // a cream ring inside the ink edge; special spaces keep their coloured ring
     g.strokeStyle = face ? '#fbf3dd' : ring; g.lineWidth = face ? 1.5 : 2.2; ell(g, n.x, n.y, r - 2.3); g.stroke();
     if (n.type === 'landmark') {
-      // Four breaks in the permanent brass rim. Legal choices use ink and ivory only.
+      // Four breaks in the permanent directional brass rim. Legal choices use ink and ivory only.
       g.save();
       g.translate(n.x, n.y); g.scale(1, SQ);
-      for (let i = 0; i < 4; i++) {
-        const a = i * Math.PI / 2;
-        g.beginPath(); g.arc(0, 0, r - 2.5, a + 0.10, a + Math.PI / 2 - 0.10);
-        g.lineWidth = 4.5; g.strokeStyle = '#633919'; g.stroke();
-        g.lineWidth = 3; g.strokeStyle = '#edbd56'; g.stroke();
-      }
+      drawLandmarkRim(g, 0, 0, r - 2.5, { outerW: 4.5, innerW: 3, notch: 0.10, dark });
+      g.strokeStyle = '#fbf3dd'; g.lineWidth = 1;
+      g.beginPath(); g.arc(0, 0, r - 4.8, 0, Math.PI * 2); g.stroke();
+      g.restore();
+    } else {
+      // Subtle lower-right light-facing bevel catch-light on non-landmark medallions.
+      g.save();
+      g.translate(n.x, n.y); g.scale(1, SQ);
+      g.strokeStyle = rimLight; g.lineWidth = 1.15;
+      g.beginPath(); g.arc(0, 0, r - 0.8, 0.08 * Math.PI, 0.56 * Math.PI); g.stroke();
       g.restore();
     }
     g.strokeStyle = INK; g.lineWidth = 1.5; ell(g, n.x, n.y, r); g.stroke();
     if (face) icon(g, cat.icon, n.x, n.y, r * 0.7, cat.ink);
-    else icon(g, cold ? 'ripple' : (SPECIAL_ICON[n.type] || 'dot'), n.x, n.y, r * 0.6, cold ? '#1A5E84' : n.type === 'vent' ? '#1F7F74' : n.type === 'jury' ? '#9A2A1C' : n.type === 'start' ? '#9a7426' : '#1F2F5C');
+    else icon(g, cold ? 'ripple' : (SPECIAL_ICON[n.type] || 'dot'), n.x, n.y, r * 0.6, cold ? '#1A5E84' : n.type === 'vent' ? '#1F7F74' : n.type === 'jury' ? '#9A2A1C' : '#1F2F5C');
   }
 }
 

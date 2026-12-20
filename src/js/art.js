@@ -148,11 +148,37 @@ export function drawIcon(ctx, kind, x, y, s, ink) {
       L([[-0.3, 0.5], [0.22, 0.05], [-0.18, -0.2]]); ctx.stroke();
       ctx.fillRect(-0.32 * s, -0.8 * s, 0.64 * s, 0.38 * s);
       break;
+    case 'landmark': // 4-notched brass double rim matching the eight landmark stamp stops
+      drawLandmarkRim(ctx, 0, 0, 0.78 * s, { outerW: Math.max(2.2, s * 0.24), innerW: Math.max(1.3, s * 0.14), notch: 0.14 });
+      ctx.lineWidth = Math.max(1, s * 0.08); ctx.strokeStyle = ink;
+      ctx.beginPath(); ctx.arc(0, 0, 0.5 * s, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(0, 0, 0.18 * s, 0, Math.PI * 2); ctx.fill();
+      break;
     case 'star':
       ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = (i % 2 ? 0.32 : 0.75) * s; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); ctx.fill();
       break;
     default:
       ctx.beginPath(); ctx.arc(0, 0, 0.25 * s, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Shared 4-notched metallic brass rim for the eight landmark stamp stops (board, Help legend, and destination rows).
+// Directional reflection faces lower-right, matching the valley lighting and tabletop pieces.
+export function drawLandmarkRim(ctx, x, y, r, { outerW = 4.5, innerW = 3, notch = 0.10, dark = false } = {}) {
+  ctx.save();
+  ctx.translate(x, y);
+  const brass = ctx.createLinearGradient(-r, -r, r, r);
+  brass.addColorStop(0, '#89511f');
+  brass.addColorStop(0.32, '#c88b32');
+  brass.addColorStop(0.68, '#edbd56');
+  brass.addColorStop(0.82, dark ? '#dce8ff' : '#fff6c8');
+  brass.addColorStop(1, '#a65b1d');
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2;
+    ctx.beginPath(); ctx.arc(0, 0, r, a + notch, a + Math.PI / 2 - notch);
+    ctx.lineWidth = outerW; ctx.strokeStyle = '#633919'; ctx.stroke();
+    ctx.lineWidth = innerW; ctx.strokeStyle = brass; ctx.stroke();
   }
   ctx.restore();
 }
