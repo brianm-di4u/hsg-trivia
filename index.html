@@ -4469,11 +4469,36 @@ function drawTokens(ctx, trail, T) {
 }
 
 const AMB = GEO.ambient || null;
-const RAIL = AMB && AMB.central && AMB.central.length > 1 ? new Float64Array(AMB.central.length) : null;
-if (RAIL) for (let i = 1; i < RAIL.length; i++) {
-  const a = AMB.central[i - 1], b = AMB.central[i];
-  RAIL[i] = RAIL[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]);
+const PATH_TABLES = new WeakMap();
+let pathTableBuilds = 0;
+function pathTable(pts) {
+  if (!Array.isArray(pts) || pts.length < 2) return null;
+  let tbl = PATH_TABLES.get(pts);
+  if (tbl) return tbl;
+  const cum = new Float64Array(pts.length);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    cum[i] = cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  tbl = { pts, cum, total: cum[cum.length - 1] };
+  PATH_TABLES.set(pts, tbl);
+  pathTableBuilds++;
+  return tbl;
 }
+function samplePath(tbl, s, closed = false) {
+  if (!tbl || !(tbl.total > 0)) return null;
+  const { pts, cum, total } = tbl;
+  const d = closed ? ((s % total) + total) % total : Math.max(0, Math.min(total, s));
+  let lo = 0, hi = cum.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] < d) lo = mid; else hi = mid; }
+  const a = pts[lo], b = pts[hi], span = cum[hi] - cum[lo];
+  const f = span > 0 ? (d - cum[lo]) / span : 0;
+  return { x: lerp(a[0], b[0], f), y: lerp(a[1], b[1], f), dx: b[0] - a[0], dy: b[1] - a[1], L: total, s: d };
+}
+const pathStats = () => ({ builds: pathTableBuilds, centralL: RAIL_TABLE ? RAIL_TABLE.total : 0, trackL: TRACK_TABLE ? TRACK_TABLE.total : 0 });
+const RAIL_TABLE = AMB && AMB.central ? pathTable(AMB.central) : null;
+const TRACK_TABLE = AMB && AMB.track ? pathTable(AMB.track) : null;
+const RAIL = RAIL_TABLE ? RAIL_TABLE.cum : null;
 const RAIL_Y = 3;
 function drawRails(g, grade = 0) {
   g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
@@ -4488,22 +4513,22 @@ function drawRails(g, grade = 0) {
   g.restore();
 }
 function railPoint(s) {
-  if (!RAIL) return null;
-  const maxS = RAIL[RAIL.length - 1];
-  const cl = Math.max(0, Math.min(maxS, s));
-  let lo = 0, hi = RAIL.length - 1;
-  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (RAIL[mid] < cl) lo = mid; else hi = mid; }
-  const a = AMB.central[lo], b = AMB.central[hi], span = RAIL[hi] - RAIL[lo];
-  const f = span > 0 ? (cl - RAIL[lo]) / span : 0;
-  return { x: lerp(a[0], b[0], f), y: lerp(a[1], b[1], f) + RAIL_Y };
+  const p = samplePath(RAIL_TABLE, s, false);
+  return p ? { x: p.x, y: p.y + RAIL_Y, s: p.s, L: p.L } : null;
 }
 function streetcarPose(t) {
-  if (!RAIL) return null;
-  const px = 15 / 180, gap = 52 * px, run = RAIL[RAIL.length - 1] - gap;
-  const phase = (t * 7 / run) % 2, forward = phase < 1;
+  if (!RAIL_TABLE) return null;
+  const px = 15 / 180, gap = 52 * px, run = RAIL_TABLE.total - gap;
+  const phase = (((t * 7 / run) % 2) + 2) % 2, forward = phase < 1;
   const s = run * (1 - Math.cos(Math.PI * phase)) / 2;
   const rear = railPoint(forward ? s : s + gap), front = railPoint(forward ? s + gap : s);
-  return { px, gap, run, s, forward, rear, front };
+  return { px, gap, run, L: RAIL_TABLE.total, phase, s, forward, rear, front };
+}
+function horsePose(t) {
+  const p = samplePath(TRACK_TABLE, t * 26, true);
+  if (!p) return null;
+  const bob = Math.abs(Math.sin(t * 9)) * -0.8;
+  return { x: p.x, y: p.y, drawY: p.y + bob, bob, dx: p.dx, L: p.L, s: p.s, flip: p.dx < 0 };
 }
 function streetcar(ctx, t, grade = 0) {
   const im = Assets.img('doodle-streetcar'); if (!im || !RAIL) return;
@@ -4580,13 +4605,8 @@ function ambientInfo() {
     boats: (AMB && AMB.boats) || [],
     glints: S.glints.slice(),
     clouds: S.clouds.map(({ x, y, w, v }) => ({ x, y, w, v })),
+    paths: pathStats(),
   };
-}
-function alongLoop(pts, s) {   // point and heading at arc length s along a closed or open polyline
-  let L = 0; const seg = []; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); L += d; }
-  s = ((s % L) + L) % L; let j = 0; while (j < seg.length - 1 && s > seg[j]) { s -= seg[j]; j++; }
-  const f = seg[j] ? s / seg[j] : 0, a = pts[j], b = pts[j + 1];
-  return { x: lerp(a[0], b[0], f), y: lerp(a[1], b[1], f), dx: b[0] - a[0], L };
 }
 function figure(ctx, name, x, y, w, flip, rot = 0, alpha = 1, grade = 0) {
   const im = Assets.img(name); if (!im) return;
@@ -4638,14 +4658,15 @@ function drawAmbient(ctx, dt) {
     ctx.beginPath(); ctx.moveTo(q.x - s, q.y); ctx.lineTo(q.x + s, q.y); ctx.moveTo(q.x, q.y - s * 0.7); ctx.lineTo(q.x, q.y + s * 0.7); ctx.stroke();
   }
   ctx.globalAlpha = 1;
-  if (AMB.track) { const p = alongLoop(AMB.track, t * 26); figure(ctx, 'doodle-horse', p.x, p.y + Math.abs(Math.sin(t * 9)) * -0.8, 15, p.dx < 0, 0, 1, grade); }
+  if (TRACK_TABLE) { const p = horsePose(t); if (p) figure(ctx, 'doodle-horse', p.x, p.drawY, 15, p.flip, 0, 1, grade); }
   for (const b of AMB.boats || []) {
     const x = b.x + Math.sin(t * 0.12 + b.x) * b.r, y = b.y + Math.sin(t * 0.09 + b.y) * b.r * 0.4 + Math.sin(t * 1.6 + b.x) * 0.5;
     figure(ctx, 'doodle-' + b.kind, x, y, b.w, Math.cos(t * 0.12 + b.x) < 0, Math.sin(t * 1.3 + b.y) * 0.05, 1, grade);
   }
 }
 
-const STEAM_SRC = () => (GEO.steam || []).concat(THERMAL_VENTS.map((id) => [NODES[id].x, NODES[id].y]));
+const STEAM_SOURCES = (GEO.steam || []).concat(THERMAL_VENTS.map((id) => [NODES[id].x, NODES[id].y]));
+const STEAM_SRC = () => STEAM_SOURCES;
 const PUFFS = new Map();
 function puff(color = 'rgba(255,255,255,1)') {
   let c = PUFFS.get(color);
@@ -4800,7 +4821,7 @@ function watchContext() {
   });
 }
 
-return { view, DUSK_AT_STAMPS, DUSK_AT_SUMMIT, DUSK_SPEED, isZoomed, artBusy, towerTopY, spaceR, camSettled, MAX_PARTICLES, isAnimating, IDLE_REDRAW_S, PRINT_INSET, DEST_DELAY_S, DEST_FADE_S, destAlpha, STEAM_SRC, nearestDest, spaceAt, towerTop, markDirty, initView, measureZoom, resize, setEdgeGuard, setTheme, setDusk, duskGoal, requestArt, platePalette, rowPlate, setCameraMode, setTravelOffer, snapCamera, worldToScreen, screenToWorld, panBy, tokenPos, resetTokens, setReduced, animate, finishAnims, moveAlong, slump, rippleBurst, burst, frame, say, tokenLayout, railPoint, streetcarPose, cloudSprite, ambientInfo, hitDest, nudgeDest, setTip, watchContext, START, ADJ };
+return { view, DUSK_AT_STAMPS, DUSK_AT_SUMMIT, DUSK_SPEED, isZoomed, artBusy, towerTopY, spaceR, camSettled, MAX_PARTICLES, isAnimating, IDLE_REDRAW_S, PRINT_INSET, DEST_DELAY_S, DEST_FADE_S, destAlpha, pathStats, STEAM_SRC, nearestDest, spaceAt, towerTop, markDirty, initView, measureZoom, resize, setEdgeGuard, setTheme, setDusk, duskGoal, requestArt, platePalette, rowPlate, setCameraMode, setTravelOffer, snapCamera, worldToScreen, screenToWorld, panBy, tokenPos, resetTokens, setReduced, animate, finishAnims, moveAlong, slump, rippleBurst, burst, frame, say, tokenLayout, pathTable, samplePath, railPoint, streetcarPose, horsePose, cloudSprite, ambientInfo, hitDest, nudgeDest, setTip, watchContext, START, ADJ };
 })();
 
 // ── js/record.js
@@ -7716,7 +7737,7 @@ function publicState() {
       held: G.paused, framePending: frameId !== null, waits: Game.waits(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
-      ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
+      ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
     art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok), states: Object.fromEntries(Object.entries(ART.imgs).map(([k, r]) => [k, r.state])) },
   }));
@@ -7790,6 +7811,8 @@ window.__game = {
       case 'particles': return R.view.particles.map((q) => ({ x: q.x, y: q.y, vx: q.vx, vy: q.vy, life: q.life, max: q.max, kind: q.kind }));
       case 'burst': R.burst(args[0] ?? 500, args[1] ?? 400, args[2] || ['#D7263D', '#1D5BD6', '#F2A90C'], args[3] ?? 26, args[4] || 'spark'); return R.view.particles.length;
       case 'streetcar': return R.streetcarPose(args[0] ?? (R.view.reduced ? 30 : R.view.time));
+      case 'horse': return R.horsePose(args[0] ?? (R.view.reduced ? 0 : R.view.time));
+      case 'railPoint': return R.railPoint(args[0]);
       case 'ambient': return R.ambientInfo();
       case 'ambientTime': R.view.time = Number(args[0]) || 0; R.markDirty(); R.frame(0, G.state); return R.view.time;
       case 'mapHit': {

@@ -1092,7 +1092,7 @@ function publicState() {
       held: G.paused, framePending: frameId !== null, waits: Game.waits(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
-      ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
+      ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
     art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok), states: Object.fromEntries(Object.entries(ART.imgs).map(([k, r]) => [k, r.state])) },
   }));
@@ -1168,6 +1168,8 @@ window.__game = {
       case 'particles': return R.view.particles.map((q) => ({ x: q.x, y: q.y, vx: q.vx, vy: q.vy, life: q.life, max: q.max, kind: q.kind }));
       case 'burst': R.burst(args[0] ?? 500, args[1] ?? 400, args[2] || ['#D7263D', '#1D5BD6', '#F2A90C'], args[3] ?? 26, args[4] || 'spark'); return R.view.particles.length;
       case 'streetcar': return R.streetcarPose(args[0] ?? (R.view.reduced ? 30 : R.view.time));
+      case 'horse': return R.horsePose(args[0] ?? (R.view.reduced ? 0 : R.view.time));
+      case 'railPoint': return R.railPoint(args[0]);
       case 'ambient': return R.ambientInfo();
       case 'ambientTime': R.view.time = Number(args[0]) || 0; R.markDirty(); R.frame(0, G.state); return R.view.time;
       case 'mapHit': {

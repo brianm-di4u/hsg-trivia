@@ -1188,12 +1188,38 @@ function drawTokens(ctx, trail, T) {
 // figures go about their day where they really would: a racehorse round Oaklawn's oval, boats on the lakes, a
 // streetcar up and down Central Avenue. Places come from the painting (GEO.ambient, tools/map/illustrate/page.js).
 const AMB = GEO.ambient || null;
-// Central Avenue is an open route. Index cumulative distances once, including the final endpoint, with no wraparound.
-const RAIL = AMB && AMB.central && AMB.central.length > 1 ? new Float64Array(AMB.central.length) : null;
-if (RAIL) for (let i = 1; i < RAIL.length; i++) {
-  const a = AMB.central[i - 1], b = AMB.central[i];
-  RAIL[i] = RAIL[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]);
+// Precompute cumulative arc lengths once per static polyline (Central Avenue open rail, Oaklawn closed oval)
+// so steady animated draws perform zero segment-table allocations or Math.hypot loops (W3-S4-03 / W4-S1-04).
+const PATH_TABLES = new WeakMap();
+let pathTableBuilds = 0;
+export function pathTable(pts) {
+  if (!Array.isArray(pts) || pts.length < 2) return null;
+  let tbl = PATH_TABLES.get(pts);
+  if (tbl) return tbl;
+  const cum = new Float64Array(pts.length);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    cum[i] = cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  tbl = { pts, cum, total: cum[cum.length - 1] };
+  PATH_TABLES.set(pts, tbl);
+  pathTableBuilds++;
+  return tbl;
 }
+export function samplePath(tbl, s, closed = false) {
+  if (!tbl || !(tbl.total > 0)) return null;
+  const { pts, cum, total } = tbl;
+  const d = closed ? ((s % total) + total) % total : Math.max(0, Math.min(total, s));
+  let lo = 0, hi = cum.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] < d) lo = mid; else hi = mid; }
+  const a = pts[lo], b = pts[hi], span = cum[hi] - cum[lo];
+  const f = span > 0 ? (d - cum[lo]) / span : 0;
+  return { x: lerp(a[0], b[0], f), y: lerp(a[1], b[1], f), dx: b[0] - a[0], dy: b[1] - a[1], L: total, s: d };
+}
+export const pathStats = () => ({ builds: pathTableBuilds, centralL: RAIL_TABLE ? RAIL_TABLE.total : 0, trackL: TRACK_TABLE ? TRACK_TABLE.total : 0 });
+const RAIL_TABLE = AMB && AMB.central ? pathTable(AMB.central) : null;
+const TRACK_TABLE = AMB && AMB.track ? pathTable(AMB.track) : null;
+const RAIL = RAIL_TABLE ? RAIL_TABLE.cum : null;
 const RAIL_Y = 3;
 function drawRails(g, grade = 0) {
   g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
@@ -1208,23 +1234,23 @@ function drawRails(g, grade = 0) {
   g.restore();
 }
 export function railPoint(s) {
-  if (!RAIL) return null;
-  const maxS = RAIL[RAIL.length - 1];
-  const cl = Math.max(0, Math.min(maxS, s));
-  let lo = 0, hi = RAIL.length - 1;
-  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (RAIL[mid] < cl) lo = mid; else hi = mid; }
-  const a = AMB.central[lo], b = AMB.central[hi], span = RAIL[hi] - RAIL[lo];
-  const f = span > 0 ? (cl - RAIL[lo]) / span : 0;
-  return { x: lerp(a[0], b[0], f), y: lerp(a[1], b[1], f) + RAIL_Y };
+  const p = samplePath(RAIL_TABLE, s, false);
+  return p ? { x: p.x, y: p.y + RAIL_Y, s: p.s, L: p.L } : null;
 }
 export function streetcarPose(t) {
-  if (!RAIL) return null;
+  if (!RAIL_TABLE) return null;
   // In the 180 × 157 trackless car (W1-S1-10) the two wheel contacts sit at (52, 152.5) and (104, 156.5).
-  const px = 15 / 180, gap = 52 * px, run = RAIL[RAIL.length - 1] - gap;
-  const phase = (t * 7 / run) % 2, forward = phase < 1;
+  const px = 15 / 180, gap = 52 * px, run = RAIL_TABLE.total - gap;
+  const phase = (((t * 7 / run) % 2) + 2) % 2, forward = phase < 1;
   const s = run * (1 - Math.cos(Math.PI * phase)) / 2;
   const rear = railPoint(forward ? s : s + gap), front = railPoint(forward ? s + gap : s);
-  return { px, gap, run, s, forward, rear, front };
+  return { px, gap, run, L: RAIL_TABLE.total, phase, s, forward, rear, front };
+}
+export function horsePose(t) {
+  const p = samplePath(TRACK_TABLE, t * 26, true);
+  if (!p) return null;
+  const bob = Math.abs(Math.sin(t * 9)) * -0.8;
+  return { x: p.x, y: p.y, drawY: p.y + bob, bob, dx: p.dx, L: p.L, s: p.s, flip: p.dx < 0 };
 }
 function streetcar(ctx, t, grade = 0) {
   const im = Assets.img('doodle-streetcar'); if (!im || !RAIL) return;
@@ -1306,13 +1332,8 @@ export function ambientInfo() {
     boats: (AMB && AMB.boats) || [],
     glints: S.glints.slice(),
     clouds: S.clouds.map(({ x, y, w, v }) => ({ x, y, w, v })),
+    paths: pathStats(),
   };
-}
-function alongLoop(pts, s) {   // point and heading at arc length s along a closed or open polyline
-  let L = 0; const seg = []; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); L += d; }
-  s = ((s % L) + L) % L; let j = 0; while (j < seg.length - 1 && s > seg[j]) { s -= seg[j]; j++; }
-  const f = seg[j] ? s / seg[j] : 0, a = pts[j], b = pts[j + 1];
-  return { x: lerp(a[0], b[0], f), y: lerp(a[1], b[1], f), dx: b[0] - a[0], L };
 }
 function figure(ctx, name, x, y, w, flip, rot = 0, alpha = 1, grade = 0) {
   const im = Assets.img(name); if (!im) return;
@@ -1370,7 +1391,7 @@ function drawAmbient(ctx, dt) {
   }
   ctx.globalAlpha = 1;
   // a racehorse round the oval, boats on the lakes
-  if (AMB.track) { const p = alongLoop(AMB.track, t * 26); figure(ctx, 'doodle-horse', p.x, p.y + Math.abs(Math.sin(t * 9)) * -0.8, 15, p.dx < 0, 0, 1, grade); }
+  if (TRACK_TABLE) { const p = horsePose(t); if (p) figure(ctx, 'doodle-horse', p.x, p.drawY, 15, p.flip, 0, 1, grade); }
   for (const b of AMB.boats || []) {
     const x = b.x + Math.sin(t * 0.12 + b.x) * b.r, y = b.y + Math.sin(t * 0.09 + b.y) * b.r * 0.4 + Math.sin(t * 1.6 + b.x) * 0.5;
     figure(ctx, 'doodle-' + b.kind, x, y, b.w, Math.cos(t * 0.12 + b.x) < 0, Math.sin(t * 1.3 + b.y) * 0.05, 1, grade);
@@ -1378,7 +1399,8 @@ function drawAmbient(ctx, dt) {
 }
 
 // Steam: soft puffs rising from the bathhouse roofs and thermal vents only (3–30; never Happy Hollow's cold spring 13–47).
-export const STEAM_SRC = () => (GEO.steam || []).concat(THERMAL_VENTS.map((id) => [NODES[id].x, NODES[id].y]));
+const STEAM_SOURCES = (GEO.steam || []).concat(THERMAL_VENTS.map((id) => [NODES[id].x, NODES[id].y]));
+export const STEAM_SRC = () => STEAM_SOURCES;
 const PUFFS = new Map();
 function puff(color = 'rgba(255,255,255,1)') {
   let c = PUFFS.get(color);
