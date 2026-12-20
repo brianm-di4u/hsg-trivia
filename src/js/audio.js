@@ -349,11 +349,13 @@ export function sfx(name, o = {}, current) {
   const c = ensure(); if (!c) return;
   pending = null; // a newer valid request supersedes the delayed event, even if already running
   if (c.state !== 'running') { if (resuming) pending = { name, options: { ...o }, current }; return; }
+  const { gate, ...rest } = o;
+  const key = gate ? `${name}:${gate}` : name;
   const at = performance.now();
-  if (at - (lastAt[name] === undefined ? -1 : lastAt[name]) < (MIN_GAP[name] || DEFAULT_GAP)) return;
-  lastAt[name] = at;
-  if (name === 'steam' && opts.softSteam) o = { ...o, soft: true };
-  try { play(name, o); audioStats.played++; audioStats.log.push({ name, ...o }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (o.tier >= 2 ? 2600 : 1600) : 700); } catch (e) { /* audio must never break the game */ }
+  if (at - (lastAt[key] === undefined ? -1 : lastAt[key]) < (MIN_GAP[name] || DEFAULT_GAP)) return;
+  lastAt[key] = at;
+  const out = name === 'steam' && opts.softSteam ? { ...rest, soft: true } : rest;
+  try { play(name, out); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : 700); } catch (e) { /* audio must never break the game */ }
 }
 export const SOUND_NAMES = Object.keys(PRESETS);
 

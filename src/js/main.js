@@ -456,7 +456,7 @@ const ACTIONS = {
   'trolley-open': () => { if (Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
   trolley: (a) => { ui.modal = null; syncPause(); Game.trolley(+a); },
   passport: () => { ui.modal = 'passport'; UI.update(); sfx('page'); },
-  'close-modal': () => { if (ui.modal === 'trolley' || ui.modal === 'passport') sfx('page'); else if (ui.modal || ui.menuOpen) sfx('click'); ui.modal = null; ui.menuOpen = false; UI.update(); },
+  'close-modal': () => { if (ui.modal === 'trolley' || ui.modal === 'passport') sfx('page', { gate: 'close' }); else if (ui.modal || ui.menuOpen) sfx('click', { gate: 'close' }); ui.modal = null; ui.menuOpen = false; UI.update(); },
   menu: () => { ui.menuOpen = true; UI.update(); sfx('page'); },
   zoom: () => { sfx('click'); R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); },
   wear: (a) => {
