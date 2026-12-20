@@ -142,13 +142,17 @@ function spacedSubset(pool, n, rng) {
 }
 export function pickOrdering(rng, n = 3, { maxTries = 50, events = EVENTS } = {}) {
   const eras = ERAS.map((e) => e.id).filter((id) => id !== 'ancient');
-  const undated = events.filter((e) => !hasOrderYear(e));
   for (let tries = 0; tries < maxTries; tries++) {
     const i = rng.int(eras.length - 1);
-    const pool = shuffle(undated.filter((e) => e.era === eras[i] || e.era === eras[i + 1]), rng);
+    const pool = shuffle(events.filter((e) => e.era === eras[i] || e.era === eras[i + 1]), rng);
     const got = [];
-    for (const e of pool) { if (got.every((g) => Math.abs(g.y - e.y) >= ORDER_MIN_GAP && g.e !== e.e)) got.push(e); if (got.length === n) return got; }
+    for (const e of pool) {
+      if (hasOrderYear(e)) continue;
+      if (got.every((g) => Math.abs(g.y - e.y) >= ORDER_MIN_GAP && g.e !== e.e)) got.push(e);
+      if (got.length === n) return got;
+    }
   }
+  const undated = events.filter((e) => !hasOrderYear(e));
   // Fallback enforces the same undated, distinct, minimum-gap, and adjacent-era rules.
   const pairIdxs = shuffle(Array.from({ length: Math.max(0, eras.length - 1) }, (_, i) => i), rng);
   for (const i of pairIdxs) {
