@@ -137,15 +137,15 @@ const mixRgba = (a, b, t) => `rgba(${Math.round(a[0] + (b[0] - a[0]) * t)},${Mat
 export function platePalette(grade) {
   const g = Math.max(0, Math.min(1, grade || 0));
   return {
-    stockLo: mixRgb([228, 204, 152], [185, 180, 171], g), // shaded upper-left parchment
-    stockHi: mixRgb([248, 234, 198], [211, 206, 194], g), // sunlit lower-right parchment
-    roll:    mixRgb([205, 176, 122], [140, 136, 130], g), // rolled scroll outer
-    core:    mixRgb([158, 125,  71], [ 99,  96,  92], g), // rolled scroll inner
-    ink:     mixRgb([ 58,  42,  26], [ 27,  24,  36], g), // Rye title & border ink (>= 8.46:1 across all grades)
-    sub:     mixRgb([ 87,  55,  27], [ 48,  36,  48], g), // Kalam subtitle ink (>= 6.81:1 across all grades)
-    shadow:  mixRgba([40,  28,  12, 0.30], [14, 12, 26, 0.44], g),
-    credit:  mixRgba([244, 230, 194, 0.92], [200, 195, 184, 0.92], g),
-    halo:    mixRgba([248, 238, 212, 0.85], [211, 206, 194, 0.85], g),
+    stockLo: mixRgb([228, 204, 152], [166, 162, 156], g), // shaded upper-left parchment
+    stockHi: mixRgb([248, 234, 198], [192, 188, 180], g), // sunlit lower-right parchment
+    roll:    mixRgb([205, 176, 122], [126, 123, 120], g), // rolled scroll outer
+    core:    mixRgb([158, 125,  71], [ 88,  86,  84], g), // rolled scroll inner
+    ink:     mixRgb([ 58,  42,  26], [ 27,  24,  36], g), // Rye title & border ink (>= 6.92:1 across all grades)
+    sub:     mixRgb([ 87,  55,  27], [ 48,  36,  48], g), // Kalam subtitle ink (>= 5.86:1 across all grades)
+    shadow:  mixRgba([40,  28,  12, 0.30], [12, 10, 24, 0.46], g),
+    credit:  mixRgba([244, 230, 194, 0.92], [180, 176, 168, 0.92], g),
+    halo:    mixRgba([248, 238, 212, 0.85], [192, 188, 180, 0.85], g),
     rule:    mixRgba([ 58,  42,  26, 0.85], [ 27,  24,  36, 0.88], g),
     border:  mixRgba([ 58,  42,  26, 0.70], [ 27,  24,  36, 0.78], g),
   };
@@ -175,9 +175,12 @@ function ensureCache() {
   g.scale(res / BW, res / BW);
   const T = view.T;
   if (art) { g.imageSmoothingQuality = 'high'; g.drawImage(art, 0, 0, BW, BH); }
-  else drawVectorBoard(g, T);
+  else drawVectorBoard(g, T, grade);
   if (dusk && art) {
     g.globalAlpha = view.duskStep; g.drawImage(dusk, 0, 0, BW, BH);
+    g.globalAlpha = 1;
+  }
+  if (view.duskOn && view.duskStep > 0) {
     // Directional golden-hour light from the lower-right sun (tools/map/build_board.py, tokens.py):
     // upper-left ridge shadows cool first while lower-right fronts catch the last low sun (no flat orange wash).
     const golden = 1 - Math.abs(2 * view.duskStep - 1);
@@ -187,16 +190,15 @@ function ensureCache() {
       skyLight.addColorStop(0.45, 'rgba(34,40,74,0)');
       skyLight.addColorStop(0.76, `rgba(255,194,104,${(0.11 * golden).toFixed(3)})`);
       skyLight.addColorStop(1, `rgba(255,222,148,${(0.17 * golden).toFixed(3)})`);
-      g.globalAlpha = 1; g.fillStyle = skyLight; g.fillRect(0, 0, BW, BH);
+      g.fillStyle = skyLight; g.fillRect(0, 0, BW, BH);
     }
-    g.globalAlpha = 1;
   }
   if (view.theme === 'dark' && art && !Assets.img('board-night') && !Assets.img('board-night-lo')) {
     g.fillStyle = 'rgba(10,12,30,0.55)'; g.fillRect(0, 0, BW, BH);
   }
   const tt = towerTopY();
-  if (art && tt && grade >= 0.4) {
-    // Localized lantern warmth around the Mountain Tower peak as twilight gathers.
+  if (tt && grade >= 0.4) {
+    // Localized lantern warmth around the Mountain Tower peak as twilight gathers (painted and fallback).
     const lantern = Math.min(1, (grade - 0.35) / 0.65);
     const [tx, ty] = tt;
     const lg = g.createRadialGradient(tx, ty, 3, tx, ty, 78);
@@ -209,7 +211,7 @@ function ensureCache() {
   view.hasTrack = hasTrack;
   if (hasTrack) drawRails(g, grade);
   drawPlates(g, T, !!art, grade);
-  drawSpaces(g, T, grade);
+  drawSpaces(g, T, grade, !!art);
   view.cache = c; view.cacheKey = key; view.cacheBase = base; view.cacheBuilds++;
 }
 
@@ -246,12 +248,17 @@ function drawRouteRelief(g, art, grade = 0) {
 }
 
 // ---------- plain parchment board (no art) ----------
-function drawVectorBoard(g, T) {
-  g.fillStyle = '#e9dcb6'; g.fillRect(0, 0, BW, BH);
-  const grd = g.createLinearGradient(0, 0, 0, BH); grd.addColorStop(0, 'rgba(150,185,115,0.35)'); grd.addColorStop(1, 'rgba(110,150,85,0.5)');
+function drawVectorBoard(g, T, grade = 0) {
+  g.fillStyle = mixRgb([233, 220, 182], [28, 32, 48], grade); g.fillRect(0, 0, BW, BH);
+  // Directional valley gradient: shaded upper-left ridge -> lit lower-right valley across Day, Dusk, and Night.
+  const grd = g.createLinearGradient(0, 0, BW * 0.45, BH);
+  grd.addColorStop(0, mixRgba([150, 185, 115, 0.35], [18, 24, 46, 0.58], grade));
+  grd.addColorStop(1, mixRgba([110, 150, 85, 0.50], [42, 48, 68, 0.42], grade));
   g.fillStyle = grd; g.fillRect(0, 0, BW, BH);
   g.lineCap = 'round'; g.lineJoin = 'round';
-  for (const [w, col] of [[11, INK], [8.4, '#f5e8c9']]) {
+  const roadEdge = mixRgb([58, 42, 26], [18, 16, 28], grade);
+  const roadFill = mixRgb([245, 232, 201], [156, 149, 134], grade);
+  for (const [w, col] of [[11, roadEdge], [8.4, roadFill]]) {
     g.lineWidth = w; g.strokeStyle = col;
     for (const e of GEO.edges || []) { g.beginPath(); e.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
   }
@@ -292,24 +299,39 @@ function plate(g, x, y, text, sub, accent, size = 13, pal = platePalette(0)) {
 function drawPlates(g, T, art, grade = 0) {
   const pal = platePalette(grade);
   const baked = new Set(art ? GEO.baked || [] : []);
+  const boxes = [];
   for (const L of GEO.labels || []) {
     if ((L.kind === 'vignette' || L.kind === 'ring') && L.ring) {   // the insets drawn closer than they are
-      g.save(); g.setLineDash([3, 4]); g.lineWidth = 1.3; g.strokeStyle = 'rgba(58,42,26,0.55)';
+      g.save(); g.setLineDash([3, 4]); g.lineWidth = 1.3; g.strokeStyle = pal.border;
       g.beginPath(); L.ring.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke(); g.restore();
     }
   }
   for (const L of GEO.labels || []) {
     if (!L.at || baked.has(L.kind)) continue;
-    const [x, y] = L.at;
+    let [x, y] = L.at;
     if (L.kind === 'district') {
       const d = DISTRICT[L.key]; const cat = d && CAT[d.cat];
-      if (L.key === 'row') { const r = rowPlate(); if (r) { plate(g, r[0], r[1], L.text, null, cat ? cat.color : null, 14, pal); continue; } }
+      if (L.key === 'row') {
+        const r = rowPlate();
+        if (r) {
+          g.strokeStyle = pal.rule; g.lineWidth = 1.3; g.beginPath(); g.moveTo(r[0] - 18, r[1] + 10); g.lineTo(585, 456); g.stroke();
+          const sz = plate(g, r[0], r[1], L.text, null, cat ? cat.color : null, 14, pal);
+          boxes.push({ key: 'row', text: L.text, x: r[0], y: r[1], w: sz.w, h: sz.h, grade });
+          continue;
+        }
+      }
+      if (L.key === 'hollow') y -= 4;
+      if (L.key === 'park') y += 3;
       if (L.anchor) { g.strokeStyle = pal.rule; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); g.lineTo(L.anchor[0], L.anchor[1]); g.stroke(); }
-      plate(g, x, y, L.text, L.sub || null, cat ? cat.color : null, 14, pal);
+      const sz = plate(g, x, y, L.text, L.sub || null, cat ? cat.color : null, 14, pal);
+      boxes.push({ key: L.key, text: L.text, x, y, w: sz.w, h: sz.h, grade });
     } else if (L.kind === 'vignette') {
-      plate(g, x, y, L.text, L.truth ? `${L.truth} · moved closer` : null, null, 12.5, pal);
+      const sz = plate(g, x, y, L.text, L.truth ? `${L.truth} · moved closer` : null, null, 12.5, pal);
+      boxes.push({ key: L.text, text: L.text, x, y, w: sz.w, h: sz.h, grade });
     } else if (L.kind === 'mountain') {
       if (GEO.tower && L.text === 'Hot Springs Mountain') continue;   // named on the tower plate
+      if (!art && L.text === 'North Mountain') { x = 122; y = 212; }
+      if (!art && L.text === 'West Mountain') { x = 744; y = 792; }
       g.font = `12px ${DISPLAY}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineWidth = 3.4; g.strokeStyle = pal.halo; g.strokeText(L.text, x, y); g.fillStyle = pal.ink; g.fillText(L.text, x, y);
     } else if (L.kind === 'street') {
@@ -324,7 +346,8 @@ function drawPlates(g, T, art, grade = 0) {
     const [tx, ty0] = tt; const ty = Math.max(ty0, 30); const px = tx + 92, py = ty + 26;
     g.strokeStyle = pal.rule; g.lineWidth = 1.3; g.beginPath(); g.moveTo(tx + 2, ty - 2); g.lineTo(px - 30, py + 4); g.stroke();
     g.fillStyle = '#c9a14a'; g.beginPath(); g.arc(tx, ty, 2.6, 0, 7); g.fill(); g.strokeStyle = pal.ink; g.lineWidth = 0.9; g.stroke();
-    plate(g, px, py, '★ Mountain Tower', 'the Summit · Hot Springs Mountain', '#c9a14a', 12.5, pal);
+    const sz = plate(g, px, py, '★ Mountain Tower', 'the Summit · Hot Springs Mountain', '#c9a14a', 12.5, pal);
+    boxes.push({ key: 'tower', text: '★ Mountain Tower', x: px, y: py, w: sz.w, h: sz.h, grade });
   }
   // legend and credits on a parchment strip (OSM data is ODbL: attribution must be visible with the map), in the
   // bottom corner the spaces leave clearest
@@ -339,6 +362,8 @@ function drawPlates(g, T, art, grade = 0) {
   g.strokeStyle = pal.border; g.lineWidth = 0.9; g.stroke();
   g.fillStyle = pal.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
   CREDITS.forEach((t, i) => g.fillText(t, cx0, cy0 - 4.6 + i * 9.4)); g.restore();
+  boxes.push({ key: 'credits', text: 'credits', x: cx0, y: cy0, w: cw, h: ch, grade });
+  view.plateBoxes = boxes;
   if (!baked.has('compass')) drawCompass(g, ...(GEO.slots && GEO.slots.compass ? GEO.slots.compass : [40, BH - 44]), pal);
 }
 // A plain compass rose for the board without art (the painting carries its own); north points where GEO.north says.
@@ -352,12 +377,12 @@ function drawCompass(g, cx, cy, pal = platePalette(0)) {
   g.restore();
 }
 
-// Bathhouse Row's plate: above (east of) the Row's spaces, between the Hale and the Fordyce.
-function rowPlate() {
+// Bathhouse Row's plate: placed cleanly in the open hillside east of the Row (W2-P-N04 / wf-2/CONTRACT.md:83),
+// keeping >= 44 u clearance from Node 61 (483.94, 405.74) and the mountain climb route.
+export function rowPlate() {
   const row = NODES.filter((n) => n.district === 'row' && n.type !== 'trailhead');
   if (!row.length) return null;
-  const xs = row.map((n) => n.x), ys = row.map((n) => n.y);
-  return [(Math.min(...xs) + Math.max(...xs)) / 2, Math.min(...ys) - 44];
+  return [625, 365];
 }
 
 // ---------- spaces (static): colour medallions on the painted path's stone seats ----------
@@ -365,13 +390,26 @@ const RADIUS = { landmark: 19, start: 16.5, trail: 7 };   // the painted seats a
 export const spaceR = (n) => RADIUS[n.type] || 15.2;
 function ell(g, x, y, r) { g.beginPath(); g.ellipse(x, y, r, r * SQ, 0, 0, Math.PI * 2); }
 function icon(g, kind, x, y, s, ink) { g.save(); g.translate(x, y); g.scale(1, SQ); drawIcon(g, kind, 0, 0, s, ink); g.restore(); }
-function drawSpaces(g, T, grade = 0) {
+function drawSpaces(g, T, grade = 0, art = true) {
   const dark = view.theme === 'dark' || grade >= 0.7;
   const shCol = mixRgba([40, 28, 12, 0.32], [12, 10, 24, 0.46], grade);
   const softCol = mixRgba([34, 24, 12, 0.16], [10, 8, 22, 0.24], grade);
   const rimLight = mixRgba([255, 248, 224, 0.45], [190, 206, 232, 0.26], grade);
   for (const n of NODES) {
-    if (n.type === 'tower') continue;
+    if (n.type === 'tower') {
+      if (art) continue;
+      // Fallback (?art=0) summit endpoint: clear brass-rimmed Tower seat below the Mountain Tower plate.
+      const tr = 17.5;
+      g.fillStyle = softCol; ell(g, n.x - 0.5, n.y - 0.35, tr + 1.1); g.fill();
+      g.fillStyle = shCol; ell(g, n.x - 1.6, n.y - 1.2, tr + 0.4); g.fill();
+      g.fillStyle = '#fbf6ea'; ell(g, n.x, n.y, tr); g.fill();
+      g.save(); g.translate(n.x, n.y); g.scale(1, SQ);
+      drawLandmarkRim(g, 0, 0, tr - 2.3, { outerW: 4, innerW: 2.6, notch: 0.10, dark });
+      g.restore();
+      g.strokeStyle = INK; g.lineWidth = 1.5; ell(g, n.x, n.y, tr); g.stroke();
+      icon(g, 'tower', n.x, n.y, tr * 0.65, '#1F2F5C');
+      continue;
+    }
     const r = spaceR(n) + (n.steep ? 1.5 : 0);
     // Soft contact shadow where each stone seat meets the map + upper-left cast shadow matching lower-right sun.
     g.fillStyle = softCol; ell(g, n.x - 0.5, n.y - 0.35, r + 1.1); g.fill();
@@ -995,7 +1033,7 @@ export function streetcarPose(t) {
   const rear = railPoint(forward ? s : s + gap), front = railPoint(forward ? s + gap : s);
   return { px, gap, run, s, forward, rear, front };
 }
-function streetcar(ctx, t) {
+function streetcar(ctx, t, grade = 0) {
   const im = Assets.img('doodle-streetcar'); if (!im || !RAIL) return;
   const pose = streetcarPose(t);
   const { px, gap, run, s, rear, front } = pose;
@@ -1010,8 +1048,10 @@ function streetcar(ctx, t) {
     ctx.clip('evenodd');
   }
   // Project the wheelbase onto the open near rail, keeping cabin verticals upright around every bend.
+  // Cast shadow shifts gently upper-left away from the lower-right sun while staying grounded on the rails.
   ctx.transform((front.x - rear.x) / gap, (front.y - rear.y - 4 * px) / gap, 0, 1, rear.x, rear.y);
-  ctx.fillStyle = 'rgba(27,16,10,0.46)'; ctx.beginPath(); ctx.ellipse(gap / 2, 0.12, 4.2, 0.8, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = mixRgba([27, 16, 10, 0.42], [12, 10, 24, 0.54], grade);
+  ctx.beginPath(); ctx.ellipse(gap / 2 - 1.1, -0.45, 4.2, 0.85, 0, 0, 7); ctx.fill();
   ctx.drawImage(im, -52 * px, -152.5 * px, 15, 157 * px);
   ctx.restore();
 }
@@ -1020,8 +1060,9 @@ function cloudSprite(seed) {
   const r = makeRng(seed), W = 200, H = 80, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   const puffs = []; const n = 5 + Math.floor(r.next() * 3);
   for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; puffs.push([20 + t * 160, 52 - Math.sin(t * Math.PI) * (16 + r.next() * 12), 14 + Math.sin(t * Math.PI) * (12 + r.next() * 8)]); }
-  const light = g.createLinearGradient(0, 12, 0, 75);
-  light.addColorStop(0, '#fffdf6'); light.addColorStop(0.65, '#e8e9e3'); light.addColorStop(1, 'rgba(161,182,202,0.32)');
+  // Lit from the lower-right sun: shaded upper-left crest, bright sunlit lower-right face.
+  const light = g.createLinearGradient(24, 14, 176, 68);
+  light.addColorStop(0, 'rgba(170,188,208,0.52)'); light.addColorStop(0.42, '#eaebe5'); light.addColorStop(1, '#fffdf6');
   g.fillStyle = light; g.beginPath();
   for (const [x, y, rr] of puffs) { g.moveTo(x + rr, y); g.arc(x, y, rr, 0, Math.PI * 2); }
   g.fill();
@@ -1048,55 +1089,63 @@ function alongLoop(pts, s) {   // point and heading at arc length s along a clos
   const f = seg[j] ? s / seg[j] : 0, a = pts[j], b = pts[j + 1];
   return { x: lerp(a[0], b[0], f), y: lerp(a[1], b[1], f), dx: b[0] - a[0], L };
 }
-function figure(ctx, name, x, y, w, flip, rot = 0, alpha = 1) {
+function figure(ctx, name, x, y, w, flip, rot = 0, alpha = 1, grade = 0) {
   const im = Assets.img(name); if (!im) return;
   const h = (w * im.height) / im.width;
-  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(rot); if (flip) ctx.scale(-1, 1);
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(rot);
+  // Draw ground/water contact before horizontal flip so terrestrial cast shadows always point upper-left.
   if (name === 'doodle-horse') {
-    ctx.fillStyle = 'rgba(30,24,12,0.25)'; ctx.beginPath(); ctx.ellipse(0, 0, w * 0.42, w * 0.08, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = mixRgba([30, 24, 12, 0.25], [14, 12, 26, 0.36], grade);
+    ctx.beginPath(); ctx.ellipse(-1.4, -0.6, w * 0.42, w * 0.08, 0, 0, 7); ctx.fill();
   } else {
-    ctx.strokeStyle = 'rgba(215,238,250,0.72)'; ctx.lineWidth = 0.65;
-    ctx.beginPath(); ctx.moveTo(-w * 0.62, 1); ctx.quadraticCurveTo(-w * 0.2, -1, w * 0.45, 0); ctx.stroke();
+    ctx.strokeStyle = mixRgba([215, 238, 250, 0.72], [168, 198, 228, 0.54], grade); ctx.lineWidth = 0.65;
+    const d = flip ? -1 : 1;
+    ctx.beginPath(); ctx.moveTo(-d * w * 0.62, 1); ctx.quadraticCurveTo(-d * w * 0.2, -1, d * w * 0.45, 0); ctx.stroke();
   }
+  if (flip) ctx.scale(-1, 1);
   ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
 }
 function drawAmbient(ctx, dt) {
   if (!AMB) return;
-  if (view.hasTrack) streetcar(ctx, view.reduced ? 30 : view.time);
+  const grade = view.theme === 'dark' ? 1 : view.duskOn ? view.duskStep : 0;
+  if (view.hasTrack) streetcar(ctx, view.reduced ? 30 : view.time, grade);
   if (view.reduced) return;
-  const t = view.time, S = sky(), night = view.theme === 'dark';
-  // clouds (they fade where they pass behind the title scroll)
+  const t = view.time, S = sky();
+  // clouds (they fade smoothly with twilight grade and where they pass behind the title scroll)
   const tr = AMB.title;
+  const cloudBase = lerp(0.85, 0.35, grade);
   for (const c of S.clouds) {
     const x = ((c.x + t * c.v + 150) % (BW + 300)) - 150, h = c.w * 0.4;
-    let a = night ? 0.35 : 0.85;
+    let a = cloudBase;
     if (tr && x + c.w / 2 > tr[0] && x - c.w / 2 < tr[2] && c.y + h > tr[1] && c.y < tr[3]) a *= 0.15;
     ctx.globalAlpha = a; ctx.drawImage(c.img, x - c.w / 2, c.y, c.w, h);
   }
   ctx.globalAlpha = 1;
-  // a small flock crossing the sky every 24 seconds
+  // a small flock crossing the sky every 24 seconds (fades out into deep dusk and night)
   const cyc = 24, ft = t % cyc;
-  if (!night && ft < 14) {
+  if (grade < 0.7 && ft < 14) {
     const dir = Math.floor(t / cyc) % 2 ? -1 : 1, x0 = dir > 0 ? -30 : BW + 30, y0 = 40 + (Math.floor(t / cyc) % 3) * 22;
-    ctx.strokeStyle = 'rgba(58,42,26,0.85)'; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+    ctx.strokeStyle = mixRgba([58, 42, 26, 0.85], [34, 28, 42, 0.15], Math.min(1, grade / 0.7)); ctx.lineWidth = 1.1; ctx.lineCap = 'round';
     for (let i = 0; i < 5; i++) {
       const bx = x0 + dir * (ft * 80 - i * 9 - (i % 2) * 4), by = y0 + i * 3.4 + Math.sin(t * 1.3 + i) * 2, f = Math.sin(t * 11 + i * 1.7) * 2.2;
       ctx.beginPath(); ctx.moveTo(bx - 4, by - f); ctx.quadraticCurveTo(bx - 2, by - 1.5, bx, by); ctx.quadraticCurveTo(bx + 2, by - 1.5, bx + 4, by - f); ctx.stroke();
     }
   }
-  // glints of light on the lakes
+  // glints of light on the lakes: white by day, warm gold at golden hour, cool moonlight at night
+  const glintCol = grade <= 0.5 ? mixRgb([255, 255, 255], [255, 232, 176], grade * 2) : mixRgb([255, 232, 176], [223, 232, 255], (grade - 0.5) * 2);
+  const glintAlpha = lerp(0.95, 0.60, grade);
   for (const q of S.glints) {
     const k = Math.max(0, Math.sin(t * q.sp + q.ph)) ** 6; if (k < 0.05) continue;
     const s = q.s * (0.6 + k * 0.6);
-    ctx.globalAlpha = k * (night ? 0.6 : 0.95); ctx.strokeStyle = night ? '#dfe8ff' : '#ffffff'; ctx.lineWidth = 0.9;
+    ctx.globalAlpha = k * glintAlpha; ctx.strokeStyle = glintCol; ctx.lineWidth = 0.9;
     ctx.beginPath(); ctx.moveTo(q.x - s, q.y); ctx.lineTo(q.x + s, q.y); ctx.moveTo(q.x, q.y - s * 0.7); ctx.lineTo(q.x, q.y + s * 0.7); ctx.stroke();
   }
   ctx.globalAlpha = 1;
   // a racehorse round the oval, boats on the lakes
-  if (AMB.track) { const p = alongLoop(AMB.track, t * 26); figure(ctx, 'doodle-horse', p.x, p.y + Math.abs(Math.sin(t * 9)) * -0.8, 15, p.dx < 0); }
+  if (AMB.track) { const p = alongLoop(AMB.track, t * 26); figure(ctx, 'doodle-horse', p.x, p.y + Math.abs(Math.sin(t * 9)) * -0.8, 15, p.dx < 0, 0, 1, grade); }
   for (const b of AMB.boats || []) {
     const x = b.x + Math.sin(t * 0.12 + b.x) * b.r, y = b.y + Math.sin(t * 0.09 + b.y) * b.r * 0.4 + Math.sin(t * 1.6 + b.x) * 0.5;
-    figure(ctx, 'doodle-' + b.kind, x, y, b.w, Math.cos(t * 0.12 + b.x) < 0, Math.sin(t * 1.3 + b.y) * 0.05);
+    figure(ctx, 'doodle-' + b.kind, x, y, b.w, Math.cos(t * 0.12 + b.x) < 0, Math.sin(t * 1.3 + b.y) * 0.05, 1, grade);
   }
 }
 

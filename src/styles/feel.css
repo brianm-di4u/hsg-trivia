@@ -369,8 +369,7 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
    so Back notices and earned awards never cover the upper map, Warp, Passport, or Journal. */
 :root { --toast-h: 0px; }
 body.scene-game #stage { top: calc(var(--top) + var(--toast-h, 0px)); }
-.page, #modal:not(.dock) { top: calc(var(--top) + var(--toast-h, 0px)); }
-#modal:not(.dock) .sheet { max-height: calc(100dvh - var(--top) - var(--toast-h, 0px) - 16px); }
+.page, #modal:not(.dock):not(.blocking) { top: calc(var(--top) + var(--toast-h, 0px)); }
 @media (max-width: 760px) {
   body.scene-game #stage { height: calc(100dvh - var(--top) - var(--toast-h, 0px) - var(--panel-h)); }
 }
