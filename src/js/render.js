@@ -34,7 +34,9 @@ export function initView(canvas) {
   // Zoom's label changes width with the view, the font and the text size.
   const tools = new ResizeObserver(measureZoom);
   tools.observe(document.querySelector('#btn-zoom'));
-  Assets.onLoad(() => { view.cacheKey = ''; markDirty(); });
+  Assets.onLoad((name) => {
+    if (name.startsWith('board-') || name.startsWith('token-') || name.startsWith('doodle-')) markDirty();
+  });
   // Canvas text never starts a font load: ask for the board's faces (inlined in the CSS) before the first bake.
   Promise.allSettled(['700 16px Kalam', '400 16px Kalam', '16px Rye'].map((f) => document.fonts.load(f)))
     .then(() => { view.fontsReady = true; view.cacheKey = ''; markDirty(); });
@@ -112,7 +114,7 @@ export const isZoomed = () => view.mode === 'follow';
 
 // ---------- art selection ----------
 function boardArt() {
-  const base = view.theme === 'dark' && Assets.has('board-night') ? 'board-night' : 'board-day';
+  const base = view.theme === 'dark' && Assets.listed('board-night') ? 'board-night' : 'board-day';
   return { lo: base + '-lo', hi: base };
 }
 // Pixels the cache needs across the board width at the most zoomed camera we use.
@@ -126,12 +128,13 @@ export function requestArt() {
   if (!Assets.ART.enabled) return;
   const a = boardArt();
   Assets.load(a.lo);
+  if (view.backdrop) return;
   if (wantRes() > 1700) Assets.load(a.hi);
   if (view.duskOn) { Assets.load('board-night-lo'); if (wantRes() > 1700) Assets.load('board-night'); }
   for (const s of ['circle', 'square', 'triangle', 'diamond', 'star', 'hexagon']) Assets.load('token-' + s);
   for (const d of Object.keys(DISTRICT)) { Assets.load('land-' + d); Assets.load('stamp-' + d); }
   Assets.load('land-tower');
-  for (const f of ['horse', 'sailboat', 'fishing-boat', 'streetcar']) if (Assets.has('doodle-' + f)) Assets.load('doodle-' + f);
+  for (const f of ['horse', 'sailboat', 'fishing-boat', 'streetcar']) if (Assets.listed('doodle-' + f)) Assets.load('doodle-' + f);
 }
 export const artBusy = () => Assets.loading() || !view.fontsReady;
 

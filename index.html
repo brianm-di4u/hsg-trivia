@@ -3271,21 +3271,55 @@ const MAN = typeof ASSET_MANIFEST !== 'undefined' ? ASSET_MANIFEST : {};
 const off = typeof location !== 'undefined' && /[?&]art=0\b/.test(location.search);
 const ART = { enabled: !off, imgs: {}, pending: 0, failed: [], listeners: [] };
 
-function has(name) { return ART.enabled && !!MAN[name]; }
-function img(name) { const r = ART.imgs[name]; return r && r.ok ? r.img : null; }
+function listed(name) { return ART.enabled && !!MAN[name]; }
+function status(name) {
+  if (!listed(name)) return 'off';
+  return ART.imgs[name] ? ART.imgs[name].state : 'idle';
+}
+function has(name) { return listed(name) && ART.imgs[name]?.state !== 'failed'; }
+function img(name) { const r = ART.imgs[name]; return r && r.state === 'ready' ? r.img : null; }
+function fail(name) {
+  if (!listed(name)) return;
+  const rec = ART.imgs[name];
+  if (rec) {
+    if (rec.state === 'failed') return;
+    if (rec.state === 'pending') ART.pending = Math.max(0, ART.pending - 1);
+    rec.ok = false; rec.state = 'failed';
+    if (rec.img) rec.img.onload = rec.img.onerror = null;
+  } else {
+    ART.imgs[name] = { img: null, ok: false, state: 'failed', p: Promise.resolve(null) };
+  }
+  if (!ART.failed.includes(name)) ART.failed.push(name);
+  ART.listeners.forEach((f) => f(name, false));
+}
 
 function load(name) {
-  if (!has(name)) return Promise.resolve(null);
+  if (!listed(name)) return Promise.resolve(null);
   if (ART.imgs[name]) return ART.imgs[name].p;
   const im = new Image();
-  const rec = { img: im, ok: false, p: null };
+  const rec = { img: im, ok: false, state: 'pending', p: null };
   ART.imgs[name] = rec; ART.pending++;
   rec.p = new Promise((resolve) => {
-    im.onload = () => {
-      const fin = () => { rec.ok = true; ART.pending--; ART.listeners.forEach((f) => f(name)); resolve(im); };
-      if (im.decode) im.decode().then(fin, fin); else fin();
+    let settled = false;
+    const settle = (ok) => {
+      if (settled) return;
+      settled = true;
+      im.onload = im.onerror = null;
+      const wasPending = rec.state === 'pending';
+      const valid = !!ok && rec.state !== 'failed' && im.naturalWidth > 0 && im.naturalHeight > 0;
+      rec.ok = valid;
+      rec.state = valid ? 'ready' : 'failed';
+      if (wasPending) ART.pending = Math.max(0, ART.pending - 1);
+      if (!valid && !ART.failed.includes(name)) ART.failed.push(name);
+      ART.listeners.forEach((f) => f(name, valid));
+      resolve(valid ? im : null);
     };
-    im.onerror = () => { ART.pending--; ART.failed.push(name); resolve(null); };
+    im.onload = () => {
+      if (!(im.naturalWidth > 0 && im.naturalHeight > 0)) return settle(false);
+      if (typeof im.decode === 'function') im.decode().then(() => settle(true), () => settle(false));
+      else settle(true);
+    };
+    im.onerror = () => settle(false);
   });
   im.src = 'assets/' + name + '.webp';
   return rec.p;
@@ -3294,7 +3328,7 @@ function onLoad(f) { ART.listeners.push(f); }
 const loading = () => ART.pending > 0;
 function manifest() { return MAN; }
 
-return { ART, loading, has, img, load, onLoad, manifest };
+return { ART, loading, listed, status, has, img, fail, load, onLoad, manifest };
 })();
 
 // ── js/render.js
@@ -3327,7 +3361,9 @@ function initView(canvas) {
   const ro = new ResizeObserver(() => { view.resizedAt = performance.now(); resize(); }); ro.observe(canvas.parentElement);
   const tools = new ResizeObserver(measureZoom);
   tools.observe(document.querySelector('#btn-zoom'));
-  Assets.onLoad(() => { view.cacheKey = ''; markDirty(); });
+  Assets.onLoad((name) => {
+    if (name.startsWith('board-') || name.startsWith('token-') || name.startsWith('doodle-')) markDirty();
+  });
   Promise.allSettled(['700 16px Kalam', '400 16px Kalam', '16px Rye'].map((f) => document.fonts.load(f)))
     .then(() => { view.fontsReady = true; view.cacheKey = ''; markDirty(); });
   resize();
@@ -3394,7 +3430,7 @@ const followZoom = () => (view.w < 600 ? 1.9 : 1.6);
 const isZoomed = () => view.mode === 'follow';
 
 function boardArt() {
-  const base = view.theme === 'dark' && Assets.has('board-night') ? 'board-night' : 'board-day';
+  const base = view.theme === 'dark' && Assets.listed('board-night') ? 'board-night' : 'board-day';
   return { lo: base + '-lo', hi: base };
 }
 function wantRes() {
@@ -3406,12 +3442,13 @@ function requestArt() {
   if (!Assets.ART.enabled) return;
   const a = boardArt();
   Assets.load(a.lo);
+  if (view.backdrop) return;
   if (wantRes() > 1700) Assets.load(a.hi);
   if (view.duskOn) { Assets.load('board-night-lo'); if (wantRes() > 1700) Assets.load('board-night'); }
   for (const s of ['circle', 'square', 'triangle', 'diamond', 'star', 'hexagon']) Assets.load('token-' + s);
   for (const d of Object.keys(DISTRICT)) { Assets.load('land-' + d); Assets.load('stamp-' + d); }
   Assets.load('land-tower');
-  for (const f of ['horse', 'sailboat', 'fishing-boat', 'streetcar']) if (Assets.has('doodle-' + f)) Assets.load('doodle-' + f);
+  for (const f of ['horse', 'sailboat', 'fishing-boat', 'streetcar']) if (Assets.listed('doodle-' + f)) Assets.load('doodle-' + f);
 }
 const artBusy = () => Assets.loading() || !view.fontsReady;
 
@@ -5294,14 +5331,24 @@ const $ = (s) => document.querySelector(s);
 const last = {};
 const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null };
 
+function readyArtSrc(name) {
+  if (!Assets.listed(name)) return null;
+  const st = Assets.status(name);
+  if (st === 'idle') Assets.load(name);
+  return st === 'ready' ? `assets/${name}.webp` : null;
+}
+const waitArtAttr = (name, kind, extra = '') => (Assets.has(name) && Assets.status(name) !== 'ready'
+  ? ` data-art-wait="${name}" data-art-kind="${kind}"${extra}` : '');
 const ico = (icon, color, ink, size = 28, cls = '', landmark = false) => `<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}"${landmark ? ' data-landmark="1"' : ''} aria-hidden="true"></canvas>`;
 const tokenIco = (p, size = 22) => {
   const idx = Number.isInteger(p?.id) && p.id >= 0 ? p.id % TOKEN_SHAPES.length : 0;
   const shape = TOKEN_SHAPES.includes(p?.shape) ? p.shape : TOKEN_SHAPES[idx];
   const color = typeof p?.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.color) ? p.color : TOKEN_COLORS[idx];
-  return (Assets.has('pawn-' + shape)
-    ? `<img class="tok pawn" src="assets/pawn-${shape}.webp" alt="" width="${Math.round(size * 0.87)}" height="${size}" aria-hidden="true">`
-    : `<canvas class="tok" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-shape="${shape}" data-tcolor="${color}" aria-hidden="true"></canvas>`);
+  const key = 'pawn-' + shape;
+  const src = readyArtSrc(key);
+  return (src
+    ? `<img class="tok pawn" data-art="${key}" data-shape="${shape}" data-tcolor="${color}" data-art-size="${size}" src="${src}" alt="" width="${Math.round(size * 0.87)}" height="${size}" aria-hidden="true">`
+    : `<canvas class="tok" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-shape="${shape}" data-tcolor="${color}"${waitArtAttr(key, 'pawn', ` data-art-size="${size}"`)} aria-hidden="true"></canvas>`);
 };
 const btn = (act, label, { arg = '', cls = '', key = '', hint = '', dis = false, auto = false } = {}) =>
   `<button class="btn ${cls}" data-act="${act}" data-arg="${esc(arg)}" data-key="${esc(key || act + ':' + arg)}"${dis ? ' disabled' : ''}${auto ? ' data-autofocus' : ''}>${label}${hint ? `<span class="kbd" aria-hidden="true">${hint}</span>` : ''}</button>`;
@@ -5322,7 +5369,6 @@ const dayWords = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''
 const DIFF_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const eraName = (id) => (ERA[id] ? ERA[id].name : 'Any era');
 const eraTag = (id) => (ERA[id] ? ERA[id].name + (ERA[id].start > 0 ? ` ${ERA[id].start}–${ERA[id].end}` : '') : '');
-const artSrc = (name) => (Assets.has(name) ? `assets/${name}.webp` : null);
 const DIST_OF = Object.fromEntries(DISTRICTS.map((d) => [d.cat, d]));
 const SUBJECT_ART = [
   [/arlington/i, 'central', 'Central Avenue'], [/mountain tower|hot springs mountain/i, 'tower', 'Hot Springs Mountain'],
@@ -5332,14 +5378,15 @@ const SUBJECT_ART = [
 ];
 function cardArt(q) {
   const text = q.text; // never the answer: the picture is shown before the player has chosen
-  for (const [re, key, name] of SUBJECT_ART) if (re.test(text) && artSrc('land-' + key)) return { src: artSrc('land-' + key), name };
-  const d = DIST_OF[q.category]; return d && artSrc('land-' + d.key) ? { src: artSrc('land-' + d.key), name: d.name } : null;
+  for (const [re, key, name] of SUBJECT_ART) if (re.test(text) && Assets.listed('land-' + key)) return { key: 'land-' + key, src: readyArtSrc('land-' + key), name };
+  const d = DIST_OF[q.category]; return d && Assets.listed('land-' + d.key) ? { key: 'land-' + d.key, src: readyArtSrc('land-' + d.key), name: d.name } : null;
 }
 const STAMP_ROT = { row: -9, bridge: 6, central: -4, oaklawn: 8, lakes: -7, ballfields: 5, hollow: -11, park: 7 };
 const stampImg = (d, have, size = 92) => {
-  const src = artSrc('stamp-' + d.key);
-  return src ? `<img class="stampimg" src="${src}" alt="" width="${size}" height="${size}" style="--rot:${STAMP_ROT[d.key] || 0}deg" aria-hidden="true">`
-    : `<canvas class="stampc" width="${size * 2}" height="${size * 2}" data-d="${d.key}" data-have="${have ? 1 : 0}" style="width:${size}px;height:${size}px" aria-hidden="true"></canvas>`;
+  const key = 'stamp-' + d.key;
+  const src = readyArtSrc(key);
+  return src ? `<img class="stampimg" data-art="${key}" data-d="${d.key}" data-have="${have ? 1 : 0}" data-art-size="${size}" src="${src}" alt="" width="${size}" height="${size}" style="--rot:${STAMP_ROT[d.key] || 0}deg" aria-hidden="true">`
+    : `<canvas class="stampc" width="${size * 2}" height="${size * 2}" data-d="${d.key}" data-have="${have ? 1 : 0}" style="width:${size}px;height:${size}px"${waitArtAttr(key, 'stamp', ` data-art-size="${size}"`)} aria-hidden="true"></canvas>`;
 };
 
 function paintCanvases(root) {
@@ -5364,6 +5411,160 @@ function paintCanvases(root) {
     const d = DISTRICTS.find((x) => x.key === c.dataset.d); const T = THEMES[document.body.dataset.theme === 'dark' ? 'dark' : 'light'];
     drawStamp(g, c.width / 2, c.height / 2, c.width * 0.42, CAT[d.cat], d, c.dataset.have === '1', T, c.dataset.have === '1' ? -0.15 : 0);
   });
+}
+
+function invalidateRegionFor(el) {
+  if (!el) return;
+  if (el.closest('#panel')) last.panel = '';
+  else if (el.closest('#modal')) last.modal = '';
+  else {
+    const sc = el.closest('[id^="scene-"]');
+    if (sc) last[sc.id.slice(6)] = '';
+  }
+}
+function makeDomArtImg(key, cls = '') {
+  const im = document.createElement('img');
+  if (cls) im.className = cls;
+  im.dataset.art = key;
+  im.src = `assets/${key}.webp`;
+  im.alt = '';
+  im.setAttribute('aria-hidden', 'true');
+  return im;
+}
+function clearWaitAttrs(el) {
+  el.removeAttribute('data-art-wait');
+  el.removeAttribute('data-art-kind');
+  el.removeAttribute('data-art-size');
+  el.removeAttribute('data-art-cap');
+}
+function replaceImgWithFallback(im) {
+  const parent = im.parentElement;
+  if (!parent) return;
+  invalidateRegionFor(parent);
+  if (im.classList.contains('pawn')) {
+    const size = Math.max(12, Number(im.dataset.artSize) || Number(im.getAttribute('height')) || 22);
+    const cv = document.createElement('canvas');
+    cv.className = 'tok';
+    cv.width = size * 2; cv.height = size * 2;
+    cv.style.width = size + 'px'; cv.style.height = size + 'px';
+    cv.dataset.shape = im.dataset.shape || 'circle';
+    cv.dataset.tcolor = im.dataset.tcolor || TOKEN_COLORS[0];
+    cv.setAttribute('aria-hidden', 'true');
+    im.replaceWith(cv);
+    paintCanvases(parent);
+    return;
+  }
+  if (im.classList.contains('stampimg')) {
+    const size = Math.max(24, Number(im.dataset.artSize) || Number(im.getAttribute('width')) || 92);
+    const cv = document.createElement('canvas');
+    cv.className = 'stampc';
+    cv.width = size * 2; cv.height = size * 2;
+    cv.style.width = size + 'px'; cv.style.height = size + 'px';
+    cv.dataset.d = im.dataset.d || 'row';
+    cv.dataset.have = im.dataset.have || '1';
+    cv.setAttribute('aria-hidden', 'true');
+    im.replaceWith(cv);
+    paintCanvases(parent);
+    return;
+  }
+  const qbanner = im.closest('.qbanner');
+  if (qbanner) { qbanner.closest('.qcard')?.classList.remove('has-art'); qbanner.remove(); return; }
+  const wrap = im.closest('.title-art, .mbanner, .win-art');
+  if (wrap) { wrap.remove(); return; }
+  const here = im.closest('.here');
+  if (here) { here.classList.add('no-art'); im.remove(); return; }
+  im.remove();
+}
+function hydrateDomArt(name, ok) {
+  if (typeof document === 'undefined') return;
+  const sel = `[data-art-wait="${CSS.escape(name)}"]`;
+  for (const el of [...document.querySelectorAll(sel)]) {
+    const kind = el.dataset.artKind;
+    if (!ok) {
+      clearWaitAttrs(el);
+      invalidateRegionFor(el);
+      continue;
+    }
+    if (kind === 'pawn') {
+      const size = Math.max(12, Number(el.dataset.artSize) || 22);
+      const im = makeDomArtImg(name, 'tok pawn');
+      im.dataset.shape = el.dataset.shape || 'circle';
+      im.dataset.tcolor = el.dataset.tcolor || TOKEN_COLORS[0];
+      im.dataset.artSize = String(size);
+      im.width = Math.round(size * 0.87); im.height = size;
+      el.replaceWith(im);
+      invalidateRegionFor(im);
+    } else if (kind === 'stamp') {
+      const size = Math.max(24, Number(el.dataset.artSize) || 92);
+      const dk = el.dataset.d || name.slice(6);
+      const im = makeDomArtImg(name, 'stampimg');
+      im.dataset.d = dk;
+      im.dataset.have = el.dataset.have || '1';
+      im.dataset.artSize = String(size);
+      im.width = size; im.height = size;
+      im.style.setProperty('--rot', (STAMP_ROT[dk] || 0) + 'deg');
+      el.replaceWith(im);
+      invalidateRegionFor(im);
+    } else if (kind === 'title-art') {
+      if (!el.querySelector('.title-art')) {
+        const div = document.createElement('div');
+        div.className = 'title-art';
+        div.appendChild(makeDomArtImg(name));
+        el.prepend(div);
+      }
+      clearWaitAttrs(el); invalidateRegionFor(el);
+    } else if (kind === 'here') {
+      el.classList.remove('no-art');
+      if (!el.querySelector('img')) el.prepend(makeDomArtImg(name));
+      clearWaitAttrs(el); invalidateRegionFor(el);
+    } else if (kind === 'qbanner') {
+      if (!el.querySelector('.qbanner')) {
+        const div = document.createElement('div');
+        div.className = 'qbanner';
+        div.appendChild(makeDomArtImg(name, 'qart'));
+        const cap = document.createElement('span');
+        cap.className = 'qcap';
+        cap.textContent = 'Illustration · ' + (el.dataset.artCap || '');
+        div.appendChild(cap);
+        el.classList.add('has-art');
+        el.appendChild(div);
+      }
+      clearWaitAttrs(el); invalidateRegionFor(el);
+    } else if (kind === 'mbanner') {
+      if (!el.querySelector('.mbanner')) {
+        const div = document.createElement('div');
+        div.className = 'mbanner';
+        div.appendChild(makeDomArtImg(name));
+        el.appendChild(div);
+      }
+      clearWaitAttrs(el); invalidateRegionFor(el);
+    } else if (kind === 'win-art') {
+      if (!el.querySelector('.win-art')) {
+        const div = document.createElement('div');
+        div.className = 'win-art';
+        div.appendChild(makeDomArtImg(name));
+        const eyebrow = el.querySelector('.eyebrow');
+        if (eyebrow) el.insertBefore(div, eyebrow); else el.prepend(div);
+      }
+      clearWaitAttrs(el); invalidateRegionFor(el);
+    } else if (kind === 'jpage') {
+      if (!el.querySelector('img')) el.prepend(makeDomArtImg(name));
+      clearWaitAttrs(el); invalidateRegionFor(el);
+    }
+  }
+  if (!ok) {
+    for (const im of [...document.querySelectorAll(`img[data-art="${CSS.escape(name)}"]`)]) replaceImgWithFallback(im);
+  }
+}
+Assets.onLoad(hydrateDomArt);
+if (typeof document !== 'undefined') {
+  document.addEventListener('error', (e) => {
+    const im = e.target;
+    if (!(im instanceof HTMLImageElement) || !im.dataset.art) return;
+    const key = im.dataset.art;
+    Assets.fail(key);
+    if (im.isConnected) replaceImgWithFallback(im);
+  }, true);
 }
 
 const repaintIcons = () => paintCanvases(document.body);
@@ -5435,10 +5636,12 @@ function previewTravelStop(nodeId, { say = false, pan = true } = {}) {
 function write(el, html, key) {
   if (!el) return false;
   if (last[key] === html) return false;
-  const ae = document.activeElement; const fk = ae && el.contains(ae) ? ae.dataset.key : null;
+  const ae = document.activeElement;
+  const fk = ae && el.contains(ae) ? ae.dataset.key : null;
+  const fcls = !fk && ae && el.contains(ae) ? (ae.classList.contains('qcard') ? '.qcard' : ae.classList.contains('vane-copy') ? '.vane-copy' : null) : null;
   el.innerHTML = html; last[key] = html;
   paintCanvases(el);
-  const again = fk && (fk.startsWith('dest') ? el.querySelector('.dest.sel:enabled') : el.querySelector(`[data-key="${CSS.escape(fk)}"]:not(:disabled)`));
+  const again = fk ? (fk.startsWith('dest') ? el.querySelector('.dest.sel:enabled') : el.querySelector(`[data-key="${CSS.escape(fk)}"]:not(:disabled)`)) : fcls ? el.querySelector(fcls) : null;
   if (again) again.focus({ preventScroll: true });
   return true;
 }
@@ -5582,9 +5785,9 @@ function titleHTML() {
   const sv = G.save.data; const has = G.save.data.trail && !G.save.trailDiscarded && G.save.data.trail.phase !== 'over' && G.save.data.trail.winner == null;
   ui.dailyOffer = G.today();
   const daily = sv.daily?.results?.[ui.dailyOffer], taken = G.save.dailyUsed(ui.dailyOffer);
-  const hero = artSrc('land-row');
-  return `<div class="page-card title-card">
-    ${hero ? `<div class="title-art"><img src="${hero}" alt="" aria-hidden="true"></div>` : ''}
+  const hero = readyArtSrc('land-row');
+  return `<div class="page-card title-card"${waitArtAttr('land-row', 'title-art')}>
+    ${hero ? `<div class="title-art"><img data-art="land-row" src="${hero}" alt="" aria-hidden="true"></div>` : ''}
     <p class="eyebrow">Hot Springs, Arkansas</p>
     <h1 class="logo">Valley of Vapors<span>Trivia Trail</span></h1>
     <p class="tag">Answer your way across the Spa City, fill your passport with landmark stamps, then race up to the Mountain Tower for the Summit question.</p>
@@ -5836,9 +6039,10 @@ function panelHTML() {
   }).join('');
   const el = Game.eligible(p);
   const here = NODES[p.node]; const hd = here.district && DISTRICT[here.district];
-  const hsrc = hd ? artSrc('land-' + hd.key) : here.district === 'mountain' ? artSrc('land-tower') : artSrc('land-row');
+  const hkey = hd ? 'land-' + hd.key : here.district === 'mountain' ? 'land-tower' : 'land-row';
+  const hsrc = readyArtSrc(hkey);
   const hname = hd ? hd.name : here.district === 'mountain' ? 'Hot Springs Mountain' : 'Downtown';
-  const herecard = `<figure class="here${hsrc ? '' : ' no-art'}">${hsrc ? `<img src="${hsrc}" alt="" aria-hidden="true">` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
+  const herecard = `<figure class="here${hsrc ? '' : ' no-art'}"${waitArtAttr(hkey, 'here')}>${hsrc ? `<img data-art="${hkey}" src="${hsrc}" alt="" aria-hidden="true">` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
   const sharedNote = mates.length ? ` · <span class="shared-count">+${mates.length} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map((m) => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>` : '';
   return `<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sharedNote}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
     ${saveWarn()}<p class="lastline" aria-hidden="true">${esc(t.log[0] || '')}</p>
@@ -5910,7 +6114,7 @@ function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', allowLi
       <p class="expl">${esc(q.explanation)}</p>
       <p class="src">${badge} Source: ${esc(q.source)}</p>${badgeNote}</div>` : '';
   const restored = answered && q.removed.length ? `<p class="retired">Ruled out by the hint: ${q.removed.slice().sort().map(i => `<strong>${'ABCD'[i]}</strong> ${esc(q.choices[i])}`).join(' · ')}</p>` : '';
-  return `<div tabindex="0" role="region" aria-labelledby="${prefix}mtitle" class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">
+  return `<div tabindex="0" role="region" aria-labelledby="${prefix}mtitle" class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}"${art ? waitArtAttr(art.key, 'qbanner', ` data-art-cap="${esc(art.name)}"`) : ''} style="--cat:${c.color};--catink:${c.ink}">
     ${fb}
     ${q.timeMax && !answered ? `<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" aria-hidden="true">${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>` : ''}
     ${intro}
@@ -5922,7 +6126,7 @@ function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', allowLi
     ${!answered && allowLifeline ? `<div class="qtools">${btn('lifeline', `${q.purpose === 'summit' ? 'Summit hint' : 'Ask the bellhop · 50/50'} · ${plural(Game.lifelineCost(q), 'ticket')}`, { cls: 'ghost small', hint: 'F', dis: tickets < Game.lifelineCost(q) || q.removed.length > 0 })}</div>` : ''}
     ${restored}${notes}
     <div class="qmeta">${DIFF_LABEL[q.difficulty]} · <span class="qperiod">Question period: ${esc(eraTag(q.era) || eraName(q.era))}</span></div>
-    ${banner ? `<div class="qbanner"><img class="qart" src="${banner}" alt="" aria-hidden="true"><span class="qcap">Illustration · ${esc(art.name)}</span></div>` : ''}
+    ${banner ? `<div class="qbanner"><img class="qart" data-art="${art.key}" src="${banner}" alt="" aria-hidden="true"><span class="qcap">Illustration · ${esc(art.name)}</span></div>` : ''}
   </div>`;
 }
 
@@ -6030,12 +6234,12 @@ function modalHTML() {
     case 'jury': return `<div class="mcard"><div class="mhead">${ico('jury', '#9A2A1C', '#FFFFFF', 44)}<h2 id="mtitle">Grand Jury!</h2></div><p id="jury-rule">You’ve been called before the grand jury. Answer a <strong>Legends &amp; Oddities</strong> question, or sit out your next turn.</p><p class="src" id="jury-line">In 1946 a federal judge threw out almost a quarter of the poll tax receipts used in the primary, after GI reform candidates sued.</p><div class="mfoot">${cont('Face the jury')}</div></div>`;
     case 'summit': {
       const c = CAT[pd.cat];
-      const tw = artSrc('land-tower');
+      const tw = readyArtSrc('land-tower');
       return `<div class="mcard center summit">
-        <div class="vane-copy" tabindex="0" role="region" aria-labelledby="mtitle">
+        <div class="vane-copy" tabindex="0" role="region" aria-labelledby="mtitle"${waitArtAttr('land-tower', 'mbanner')}>
           <div class="mhead">${ico('tower', '#8C877C', '#FFFFFF', 44)}<h2 id="mtitle">The Summit question</h2></div>
           <p class="vane">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">Win with a hard question in this category. Miss and you return to the Grand Promenade trailhead (6), losing up to one ticket. You keep your stamps.</p>
-          <p>You climbed to the 216-ft Mountain Tower. The weather vane swings to…</p>${tw ? `<div class="mbanner"><img src="${tw}" alt="" aria-hidden="true"></div>` : ''}
+          <p>You climbed to the 216-ft Mountain Tower. The weather vane swings to…</p>${tw ? `<div class="mbanner"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}
         </div>
         <div class="mfoot">${!ai && Game.canRedraw() ? btn('summit-redraw', 'Spin the vane again · once', { cls: 'ghost small', hint: 'S' }) : ''}${cont('Take the question')}</div>
       </div>`;
@@ -6175,9 +6379,9 @@ function winHTML() {
   const t = Game.T(); if (!t || t.winner === null) return '';
   const w = t.players[t.winner];
   const order = t.players.slice().sort((a, b) => (b.id === t.winner) - (a.id === t.winner) || stampCount(b) - stampCount(a) || b.tickets - a.tickets);
-  const tw = artSrc('land-tower');
+  const tw = readyArtSrc('land-tower');
   const podium = order.slice(0, 3).map((p, i) => `<li class="pod p${i + 1}"><span class="place">${['1st', '2nd', '3rd'][i]}</span>${tokenIco(p, 30)}<strong>${esc(p.name)}</strong>${stampPips(p)}<small>${plural(stampCount(p), 'stamp')} · ${plural(p.tickets, 'ticket')}</small></li>`).join('');
-  return `<div class="page-card win-card">${saveWarn()}${tw ? `<div class="win-art"><img src="${tw}" alt="" aria-hidden="true"></div>` : ''}<p class="eyebrow">Summit reached · round ${t.round}</p><div class="plinth" aria-hidden="true">${tokenIco(w, 96)}<span class="plinth-top"></span></div><div class="win-stamps" aria-hidden="true">${DISTRICTS.filter((d) => w.stamps.includes(d.cat)).map((d, i) => `<span style="--i:${i}">${stampImg(d, true, 46)}</span>`).join('')}</div><h2>${esc(w.name)} ${w.kind === 'ai' && t.players.some((x) => x.kind === 'human') ? 'reached the Mountain Tower first!' : 'conquered the Mountain Tower!'}</h2>
+  return `<div class="page-card win-card"${waitArtAttr('land-tower', 'win-art')}>${saveWarn()}${tw ? `<div class="win-art"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}<p class="eyebrow">Summit reached · round ${t.round}</p><div class="plinth" aria-hidden="true">${tokenIco(w, 96)}<span class="plinth-top"></span></div><div class="win-stamps" aria-hidden="true">${DISTRICTS.filter((d) => w.stamps.includes(d.cat)).map((d, i) => `<span style="--i:${i}">${stampImg(d, true, 46)}</span>`).join('')}</div><h2>${esc(w.name)} ${w.kind === 'ai' && t.players.some((x) => x.kind === 'human') ? 'reached the Mountain Tower first!' : 'conquered the Mountain Tower!'}</h2>
     ${winLine(t) ? `<p class="win-line">${esc(winLine(t))}</p>` : ''}
     <p>Three towers have stood on Hot Springs Mountain since 1877; today’s rises 216 feet.</p>
     <ol class="podium">${podium}</ol>
@@ -6258,9 +6462,9 @@ function recordHTML() {
       + (open ? `<ol class="jfacts" id="${id}" aria-label="${esc(x.name)}: ${plural(n, 'fact')}">${x.facts.map((f) => `<li>${esc(f.text)}<span class="src">Source: ${esc(f.source)}</span></li>`).join('')}</ol>` : '');
   };
   const pages = DISTRICTS.map((x, i) => {
-    const got = !!jr[x.key]; const src = got ? artSrc('land-' + x.key) : null;
+    const got = !!jr[x.key]; const key = 'land-' + x.key; const src = got ? readyArtSrc(key) : null;
     return got
-      ? `<li class="jpage got${jfacts[x.key] ? ' open' : ''}"${ceremony ? ` style="--i:${i}"` : ''}>${src ? `<img src="${src}" alt="" aria-hidden="true" loading="lazy">` : ''}<span><strong>${esc(x.name)}</strong><small>${esc(x.stamp)} stamp · ${jr[x.key] === JOURNAL_BEFORE ? 'won before the journal was kept' : 'won ' + esc(jr[x.key])}</small><em>${esc(x.blurb)}</em>${factsHTML(x)}</span></li>`
+      ? `<li class="jpage got${jfacts[x.key] ? ' open' : ''}"${ceremony ? ` style="--i:${i}"` : ''}${waitArtAttr(key, 'jpage')}>${src ? `<img data-art="${key}" src="${src}" alt="" aria-hidden="true">` : ''}<span><strong>${esc(x.name)}</strong><small>${esc(x.stamp)} stamp · ${jr[x.key] === JOURNAL_BEFORE ? 'won before the journal was kept' : 'won ' + esc(jr[x.key])}</small><em>${esc(x.blurb)}</em>${factsHTML(x)}</span></li>`
       : `<li class="jpage lock"><span><strong>${esc(x.name)}</strong><small>Win the ${esc(x.stamp)} stamp to open this page.</small></span></li>`;
   }).join('');
   const eraBest = Object.values(d.best.era || {}).filter((v) => v > 0).length;
@@ -7553,7 +7757,7 @@ function publicState() {
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
       ceremony: !!ui.journalCeremony, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
-    art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok) },
+    art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok), states: Object.fromEntries(Object.entries(ART.imgs).map(([k, r]) => [k, r.state])) },
   }));
 }
 

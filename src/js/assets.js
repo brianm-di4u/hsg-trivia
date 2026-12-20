@@ -6,22 +6,56 @@ const MAN = typeof ASSET_MANIFEST !== 'undefined' ? ASSET_MANIFEST : {};
 const off = typeof location !== 'undefined' && /[?&]art=0\b/.test(location.search);
 export const ART = { enabled: !off, imgs: {}, pending: 0, failed: [], listeners: [] };
 
-export function has(name) { return ART.enabled && !!MAN[name]; }
-export function img(name) { const r = ART.imgs[name]; return r && r.ok ? r.img : null; }
+export function listed(name) { return ART.enabled && !!MAN[name]; }
+export function status(name) {
+  if (!listed(name)) return 'off';
+  return ART.imgs[name] ? ART.imgs[name].state : 'idle';
+}
+export function has(name) { return listed(name) && ART.imgs[name]?.state !== 'failed'; }
+export function img(name) { const r = ART.imgs[name]; return r && r.state === 'ready' ? r.img : null; }
+export function fail(name) {
+  if (!listed(name)) return;
+  const rec = ART.imgs[name];
+  if (rec) {
+    if (rec.state === 'failed') return;
+    if (rec.state === 'pending') ART.pending = Math.max(0, ART.pending - 1);
+    rec.ok = false; rec.state = 'failed';
+    if (rec.img) rec.img.onload = rec.img.onerror = null;
+  } else {
+    ART.imgs[name] = { img: null, ok: false, state: 'failed', p: Promise.resolve(null) };
+  }
+  if (!ART.failed.includes(name)) ART.failed.push(name);
+  ART.listeners.forEach((f) => f(name, false));
+}
 
-// Load once; resolves to the image or null. `onload` callbacks let renderers rebuild caches.
+// Load once; resolves once to the decoded image or null. Listeners run on both ready and failed settlement.
 export function load(name) {
-  if (!has(name)) return Promise.resolve(null);
+  if (!listed(name)) return Promise.resolve(null);
   if (ART.imgs[name]) return ART.imgs[name].p;
   const im = new Image();
-  const rec = { img: im, ok: false, p: null };
+  const rec = { img: im, ok: false, state: 'pending', p: null };
   ART.imgs[name] = rec; ART.pending++;
   rec.p = new Promise((resolve) => {
-    im.onload = () => {
-      const fin = () => { rec.ok = true; ART.pending--; ART.listeners.forEach((f) => f(name)); resolve(im); };
-      if (im.decode) im.decode().then(fin, fin); else fin();
+    let settled = false;
+    const settle = (ok) => {
+      if (settled) return;
+      settled = true;
+      im.onload = im.onerror = null;
+      const wasPending = rec.state === 'pending';
+      const valid = !!ok && rec.state !== 'failed' && im.naturalWidth > 0 && im.naturalHeight > 0;
+      rec.ok = valid;
+      rec.state = valid ? 'ready' : 'failed';
+      if (wasPending) ART.pending = Math.max(0, ART.pending - 1);
+      if (!valid && !ART.failed.includes(name)) ART.failed.push(name);
+      ART.listeners.forEach((f) => f(name, valid));
+      resolve(valid ? im : null);
     };
-    im.onerror = () => { ART.pending--; ART.failed.push(name); resolve(null); };
+    im.onload = () => {
+      if (!(im.naturalWidth > 0 && im.naturalHeight > 0)) return settle(false);
+      if (typeof im.decode === 'function') im.decode().then(() => settle(true), () => settle(false));
+      else settle(true);
+    };
+    im.onerror = () => settle(false);
   });
   im.src = 'assets/' + name + '.webp';
   return rec.p;
