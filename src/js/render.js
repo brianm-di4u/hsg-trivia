@@ -260,6 +260,73 @@ function drawRouteRelief(g, art, grade = 0) {
 }
 
 // ---------- plain parchment board (no art) ----------
+// Distinct non-reward Mountain Tower endpoint for the vector (?art=0) board:
+// stone terrace + tapered steel lattice + observation deck + railing + spire meeting GEO.tower.top.
+function drawVectorTower(g, grade = 0) {
+  const tw = GEO.tower;
+  const n69 = NODES[TOWER];
+  if (!tw || !tw.top || !n69) return;
+  const [tx, ty] = tw.top;
+  const bx = tw.base ? tw.base[0] : n69.x;
+  const by = tw.base ? tw.base[1] : n69.y;
+  const h = Math.max(24, by - ty);
+  const deckY = ty + Math.max(9, h * 0.16);
+  const deckH = Math.max(6, h * 0.11);
+  const steel = mixRgb([56, 62, 74], [186, 198, 218], grade);
+  const steelHi = mixRgb([124, 134, 150], [228, 236, 248], grade);
+  const glass = mixRgb([152, 186, 212], [255, 218, 132], grade);
+  const roof = mixRgb([76, 54, 38], [138, 128, 118], grade);
+  const shadow = mixRgba([38, 28, 16, 0.28], [10, 10, 24, 0.44], grade);
+  g.save();
+  // Upper-left cast shadow matching lower-right key light.
+  g.fillStyle = shadow;
+  g.beginPath();
+  g.moveTo(bx - 10, by); g.lineTo(bx + 8, by); g.lineTo(tx - 16, ty + 6); g.lineTo(tx - 24, ty + 14);
+  g.closePath(); g.fill();
+  // Tapered lattice legs + cross-bracing from base terrace to observation deck.
+  const legBot = 7.5, legTop = 3.8, baseY = by - 5;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.strokeStyle = steel; g.lineWidth = 1.6;
+  g.beginPath();
+  g.moveTo(bx - legBot, baseY); g.lineTo(tx - legTop, deckY + deckH);
+  g.moveTo(bx + legBot, baseY); g.lineTo(tx + legTop, deckY + deckH);
+  g.stroke();
+  g.lineWidth = 1.05;
+  const bays = 4;
+  for (let i = 0; i < bays; i++) {
+    const t0 = i / bays, t1 = (i + 1) / bays;
+    const y0 = lerp(baseY, deckY + deckH, t0), y1 = lerp(baseY, deckY + deckH, t1);
+    const w0 = lerp(legBot, legTop, t0), w1 = lerp(legBot, legTop, t1);
+    const x0 = lerp(bx, tx, t0), x1 = lerp(bx, tx, t1);
+    g.beginPath();
+    g.moveTo(x0 - w0, y0); g.lineTo(x1 + w1, y1);
+    g.moveTo(x0 + w0, y0); g.lineTo(x1 - w1, y1);
+    g.moveTo(x1 - w1, y1); g.lineTo(x1 + w1, y1);
+    g.stroke();
+  }
+  // Sunlit lower-right lattice edge.
+  g.strokeStyle = steelHi; g.lineWidth = 0.85;
+  g.beginPath(); g.moveTo(bx + legBot, baseY); g.lineTo(tx + legTop, deckY + deckH); g.stroke();
+  // Observation deck cab + glass gallery.
+  g.fillStyle = glass; g.strokeStyle = steel; g.lineWidth = 1.25;
+  g.beginPath();
+  g.moveTo(tx - 6.8, deckY); g.lineTo(tx + 6.8, deckY);
+  g.lineTo(tx + 5.6, deckY + deckH); g.lineTo(tx - 5.6, deckY + deckH);
+  g.closePath(); g.fill(); g.stroke();
+  // Roof cap, open top observation railing, and central spire meeting GEO.tower.top.
+  g.fillStyle = roof;
+  g.beginPath();
+  g.moveTo(tx - 7.6, deckY); g.lineTo(tx + 7.6, deckY);
+  g.lineTo(tx + 5.8, deckY - 2.6); g.lineTo(tx - 5.8, deckY - 2.6);
+  g.closePath(); g.fill(); g.stroke();
+  g.strokeStyle = steelHi; g.lineWidth = 1.05;
+  g.beginPath();
+  g.moveTo(tx - 5.2, deckY - 2.6); g.lineTo(tx - 5.2, deckY - 5.2);
+  g.lineTo(tx + 5.2, deckY - 5.2); g.lineTo(tx + 5.2, deckY - 2.6);
+  g.moveTo(tx, deckY - 5.2); g.lineTo(tx, ty);
+  g.stroke();
+  g.restore();
+}
 function drawVectorBoard(g, T, grade = 0) {
   g.fillStyle = mixRgb([233, 220, 182], [28, 32, 48], grade); g.fillRect(0, 0, BW, BH);
   // Directional valley gradient: shaded upper-left ridge -> lit lower-right valley across Day, Dusk, and Night.
@@ -274,6 +341,7 @@ function drawVectorBoard(g, T, grade = 0) {
     g.lineWidth = w; g.strokeStyle = col;
     for (const e of GEO.edges || []) { g.beginPath(); e.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
   }
+  drawVectorTower(g, grade);
 }
 
 // ---------- plates, rings, the credits (static) ----------
@@ -310,6 +378,7 @@ function plate(g, x, y, text, sub, accent, size = 13, pal = platePalette(0)) {
 }
 function drawPlates(g, T, art, grade = 0) {
   const pal = platePalette(grade);
+  const leaderCol = !art && grade >= 0.45 ? mixRgba([58, 42, 26, 0.85], [210, 206, 198, 0.82], grade) : pal.rule;
   const baked = new Set(art ? GEO.baked || [] : []);
   const boxes = [];
   for (const L of GEO.labels || []) {
@@ -324,17 +393,20 @@ function drawPlates(g, T, art, grade = 0) {
     if (L.kind === 'district') {
       const d = DISTRICT[L.key]; const cat = d && CAT[d.cat];
       if (L.key === 'row') {
-        const r = rowPlate();
+        const r = rowPlate(g, 14, L.text, !!(cat && cat.color));
         if (r) {
-          g.strokeStyle = pal.rule; g.lineWidth = 1.3; g.beginPath(); g.moveTo(r[0] - 18, r[1] + 10); g.lineTo(585, 456); g.stroke();
+          // Short leader drops through the open green corridor west of the Hospital toward the Bathhouse Row roofline,
+          // clearing Node 60, Node 61, edge (6,60), and the 6->60 trail gate.
+          const lx1 = r[0] - 59, ly1 = r[1] + 10, lx2 = 566, ly2 = 449;
+          g.strokeStyle = leaderCol; g.lineWidth = 1.3; g.beginPath(); g.moveTo(lx1, ly1); g.lineTo(lx2, ly2); g.stroke();
           const sz = plate(g, r[0], r[1], L.text, null, cat ? cat.color : null, 14, pal);
-          boxes.push({ key: 'row', text: L.text, x: r[0], y: r[1], w: sz.w, h: sz.h, grade });
+          boxes.push({ key: 'row', text: L.text, x: r[0], y: r[1], w: sz.w, h: sz.h, grade, leader: [[lx1, ly1], [lx2, ly2]] });
           continue;
         }
       }
       if (L.key === 'hollow') y -= 4;
       if (L.key === 'park') y += 3;
-      if (L.anchor) { g.strokeStyle = pal.rule; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); g.lineTo(L.anchor[0], L.anchor[1]); g.stroke(); }
+      if (L.anchor) { g.strokeStyle = leaderCol; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); g.lineTo(L.anchor[0], L.anchor[1]); g.stroke(); }
       const sz = plate(g, x, y, L.text, L.sub || null, cat ? cat.color : null, 14, pal);
       boxes.push({ key: L.key, text: L.text, x, y, w: sz.w, h: sz.h, grade });
     } else if (L.kind === 'vignette') {
@@ -349,26 +421,31 @@ function drawPlates(g, T, art, grade = 0) {
     } else if (L.kind === 'street') {
       g.save(); g.translate(x, y); const a = L.dir ? Math.atan2(L.dir[1], L.dir[0]) : 0; g.rotate(Math.abs(a) > Math.PI / 2 ? a + Math.PI : a);
       g.font = `700 8.5px ${HAND}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = pal.rule; g.fillText(L.text.toUpperCase().split('').join(' '), 0, 0); g.restore();
+      g.fillStyle = leaderCol; g.fillText(L.text.toUpperCase().split('').join(' '), 0, 0); g.restore();
     }
   }
-  // the goal: a plate on a leader line beside the painted Mountain Tower
+  // the goal: a plate on a leader line beside the painted (or vector fallback) Mountain Tower
   const tt = towerTopY();
   if (tt) {
     const [tx, ty0] = tt; const ty = Math.max(ty0, 30); const px = tx + 92, py = ty + 26;
-    g.strokeStyle = pal.rule; g.lineWidth = 1.3; g.beginPath(); g.moveTo(tx + 2, ty - 2); g.lineTo(px - 30, py + 4); g.stroke();
+    g.strokeStyle = leaderCol; g.lineWidth = 1.3; g.beginPath(); g.moveTo(tx + 2, ty - 2); g.lineTo(px - 30, py + 4); g.stroke();
     g.fillStyle = '#c9a14a'; g.beginPath(); g.arc(tx, ty, 2.6, 0, 7); g.fill(); g.strokeStyle = pal.ink; g.lineWidth = 0.9; g.stroke();
     const sz = plate(g, px, py, '★ Mountain Tower', 'the Summit · Hot Springs Mountain', '#c9a14a', 12.5, pal);
     boxes.push({ key: 'tower', text: '★ Mountain Tower', x: px, y: py, w: sz.w, h: sz.h, grade });
   }
   // legend and credits on a parchment strip (OSM data is ODbL: attribution must be visible with the map), in the
-  // bottom corner the spaces leave clearest
+  // bottom corner the spaces, compass and controls leave clearest
   const CREDITS = ['Downtown true to layout · directions true · far places moved closer · landmarks drawn larger than life',
     'Map data © OpenStreetMap contributors, USGS, US Census · landmarks painted from public-domain photographs'];
   g.font = `700 7.6px ${HAND}`; const cw = Math.max(...CREDITS.map((t) => g.measureText(t).width)) + 14, ch = 22;
-  // the painting keeps a clear strip for it (GEO.slots.credits); without art, the clearest of three spots
+  const compPos = GEO.slots && GEO.slots.compass ? GEO.slots.compass : [40, BH - 44];
+  // the painting keeps a clear strip for it (GEO.slots.credits); without art, prefer bottom-right clear of nodes & compass
   const spots = [[BW - 16 - cw / 2, BH - 21], [BW / 2, BH - 21], [16 + cw / 2 + (baked.has('compass') ? 0 : 70), BH - 21]];
-  const hit = ([sx, sy]) => NODES.reduce((m, n) => Math.min(m, Math.max(Math.abs(n.x - sx) - cw / 2, Math.abs(n.y - sy) - ch / 2) - spaceR(n)), 1e9);
+  const hit = ([sx, sy]) => {
+    const nodeClear = NODES.reduce((m, n) => Math.min(m, Math.max(Math.abs(n.x - sx) - cw / 2, Math.abs(n.y - sy) - ch / 2) - spaceR(n)), 1e9);
+    const compClear = Math.max(Math.abs(compPos[0] - sx) - cw / 2, Math.abs(compPos[1] - sy) - ch / 2) - 30;
+    return Math.min(nodeClear, compClear);
+  };
   const [cx0, cy0] = art && GEO.slots && GEO.slots.credits ? GEO.slots.credits : spots.sort((a, b) => hit(b) - hit(a))[0];
   g.save(); g.fillStyle = pal.credit; roundRect(g, cx0 - cw / 2, cy0 - ch / 2, cw, ch, 3); g.fill();
   g.strokeStyle = pal.border; g.lineWidth = 0.9; g.stroke();
@@ -376,7 +453,7 @@ function drawPlates(g, T, art, grade = 0) {
   CREDITS.forEach((t, i) => g.fillText(t, cx0, cy0 - 4.6 + i * 9.4)); g.restore();
   boxes.push({ key: 'credits', text: 'credits', x: cx0, y: cy0, w: cw, h: ch, grade });
   view.plateBoxes = boxes;
-  if (!baked.has('compass')) drawCompass(g, ...(GEO.slots && GEO.slots.compass ? GEO.slots.compass : [40, BH - 44]), pal);
+  if (!baked.has('compass')) drawCompass(g, compPos[0], compPos[1], pal);
 }
 // A plain compass rose for the board without art (the painting carries its own); north points where GEO.north says.
 function drawCompass(g, cx, cy, pal = platePalette(0)) {
@@ -389,12 +466,51 @@ function drawCompass(g, cx, cy, pal = platePalette(0)) {
   g.restore();
 }
 
-// Bathhouse Row's plate: placed cleanly in the open hillside east of the Row (W2-P-N04 / wf-2/CONTRACT.md:83),
-// keeping >= 44 u clearance from Node 61 (483.94, 405.74) and the mountain climb route.
-export function rowPlate() {
+// Minimum clearance from a plate rectangle (including rolled ends & cast shadow) to all nodes, road strokes, and other district labels.
+function plateRectClearance(cx, cy, hw, hh) {
+  let minD = Math.min(cx - hw - 12, BW - 12 - (cx + hw), cy - hh - 12, BH - 12 - (cy + hh));
+  for (const n of NODES) {
+    const dx = Math.max(0, Math.abs(n.x - cx) - hw);
+    const dy = Math.max(0, Math.abs(n.y - cy) - hh);
+    minD = Math.min(minD, Math.hypot(dx, dy) - spaceR(n));
+  }
+  for (const e of GEO.edges || []) {
+    const pts = e.pts || [];
+    for (let i = 0; i < pts.length; i++) {
+      const [px, py] = pts[i];
+      const dx = Math.max(0, Math.abs(px - cx) - hw);
+      const dy = Math.max(0, Math.abs(py - cy) - hh);
+      minD = Math.min(minD, Math.hypot(dx, dy) - 5.5);
+      if (i + 1 < pts.length) {
+        const mx = (px + pts[i + 1][0]) / 2, my = (py + pts[i + 1][1]) / 2;
+        minD = Math.min(minD, Math.hypot(Math.max(0, Math.abs(mx - cx) - hw), Math.max(0, Math.abs(my - cy) - hh)) - 5.5);
+      }
+    }
+  }
+  return minD;
+}
+// Bathhouse Row's plate: selects from measured clear rectangles outside all nodes, road strokes, and paths
+// (W2-S3-03 / W2-P-N04 / wf-2/CONTRACT.md:83), preferring the open hillside anchor (625, 365).
+const ROW_PLATE_CANDIDATES = [[625, 365], [625, 354], [642, 362], [524, 588]];
+export function rowPlate(g = null, size = 14, text = 'Bathhouse Row', accent = true) {
   const row = NODES.filter((n) => n.district === 'row' && n.type !== 'trailhead');
   if (!row.length) return null;
-  return [625, 365];
+  let w = 164, h = 30;
+  if (g && typeof g.measureText === 'function') {
+    g.save();
+    g.font = `${size}px ${DISPLAY}`;
+    w = g.measureText(text).width + (accent ? 10 : 0) + 20;
+    h = size + 9;
+    g.restore();
+  }
+  const hw = w / 2 + 6, hh = h / 2 + 4; // includes rolled ends (+/-4.2), stroke, and upper-left cast shadow
+  let best = ROW_PLATE_CANDIDATES[0], bestD = -Infinity;
+  for (const cand of ROW_PLATE_CANDIDATES) {
+    const d = plateRectClearance(cand[0], cand[1], hw, hh);
+    if (d >= 24) return [cand[0], cand[1]];
+    if (d > bestD) { bestD = d; best = cand; }
+  }
+  return [best[0], best[1]];
 }
 
 // ---------- spaces (static): colour medallions on the painted path's stone seats ----------
@@ -410,16 +526,16 @@ function drawSpaces(g, T, grade = 0, art = true) {
   for (const n of NODES) {
     if (n.type === 'tower') {
       if (art) continue;
-      // Fallback (?art=0) summit endpoint: clear brass-rimmed Tower seat below the Mountain Tower plate.
-      const tr = 17.5;
+      // Fallback (?art=0) summit endpoint: distinct non-reward plinth (reserves notched brass rims strictly for the 8 stamp landmarks).
+      const tr = 16.5;
+      const plinth = mixRgb([31, 47, 92], [148, 174, 214], grade);
+      const face = mixRgb([251, 246, 234], [218, 214, 204], grade);
       g.fillStyle = softCol; ell(g, n.x - 0.5, n.y - 0.35, tr + 1.1); g.fill();
       g.fillStyle = shCol; ell(g, n.x - 1.6, n.y - 1.2, tr + 0.4); g.fill();
-      g.fillStyle = '#fbf6ea'; ell(g, n.x, n.y, tr); g.fill();
-      g.save(); g.translate(n.x, n.y); g.scale(1, SQ);
-      drawLandmarkRim(g, 0, 0, tr - 2.3, { outerW: 4, innerW: 2.6, notch: 0.10, dark });
-      g.restore();
-      g.strokeStyle = INK; g.lineWidth = 1.5; ell(g, n.x, n.y, tr); g.stroke();
-      icon(g, 'tower', n.x, n.y, tr * 0.65, '#1F2F5C');
+      g.fillStyle = face; ell(g, n.x, n.y, tr); g.fill();
+      g.strokeStyle = plinth; g.lineWidth = 2.6; ell(g, n.x, n.y, tr - 2.2); g.stroke();
+      g.strokeStyle = mixRgb([58, 42, 26], [27, 24, 36], grade); g.lineWidth = 1.4; ell(g, n.x, n.y, tr); g.stroke();
+      icon(g, 'tower', n.x, n.y, tr * 0.62, '#1F2F5C');
       continue;
     }
     const r = spaceR(n) + (n.steep ? 1.5 : 0);
@@ -1037,6 +1153,12 @@ function drawTravelMarks(ctx, trail, active, s) {
       t: y - TOK.fy * k, b: y + (TOK.h - TOK.fy) * k, weight: 15 };
   });
   if (view.zoomBox) boxes.push(view.zoomBox);
+  const rowBox = (view.plateBoxes || []).find((b) => b.key === 'row');
+  if (rowBox) {
+    const [rl, rt] = worldToScreen(rowBox.x - rowBox.w / 2 - 5, rowBox.y - rowBox.h / 2 - 3);
+    const [rr, rb] = worldToScreen(rowBox.x + rowBox.w / 2 + 5, rowBox.y + rowBox.h / 2 + 3);
+    boxes.push({ l: rl - 2, r: rr + 2, t: rt - 2, b: rb + 2, weight: 25 });
+  }
   const targets = ids.map(id => NODES[id]).filter(n => n && Number.isFinite(n.x) && Number.isFinite(n.y));
   for (const n of [...targets, ...earned]) {
     const [x, y] = worldToScreen(n.x, n.y), r = spaceR(n) * s;
