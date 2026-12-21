@@ -213,6 +213,7 @@ function scene(name) {
     if (R.view.journey || R.view.anims.length) R.resetTokens();
   }
   if (!detour && name !== 'game' && name !== 'quiz') { hostHeld = false; lastActKey = -1e9; }
+  if (name === 'game' || name === 'quiz') { ui.recordBack = 'title'; ui.recordReturn = null; ui.setupBack = 'title'; ui.setupReturn = null; }
   const backdrop = name !== 'game';
   R.view.backdrop = backdrop;
   if (backdrop) { R.view.mode = 'fit'; const tw = R.towerTop(); R.view.backdropFocus = name === 'win' ? { x: tw.x - 40, y: tw.y + 20, at: 0.72 } : null; }
@@ -223,8 +224,38 @@ function scene(name) {
   if (name === 'game') Game.resume();
   if (BG.armed && !backGuardLive()) disarmBackGuard(); // the title, the results and the winner's page leave the history as it was
 }
-let prevScene = 'title';
+let prevScene = 'title', detourReturn = null;
 const underlyingScene = () => ['help', 'settings'].includes(G.state.scene) ? prevScene : G.state.scene;
+const sceneEl = (name) => document.querySelector('#scene-' + name);
+const recordCaller = () => (ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : 'title');
+const setupCaller = () => (ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title');
+function captureControl(sc) {
+  const ae = document.activeElement;
+  const scrollTop = sceneEl(sc)?.scrollTop || 0;
+  const inTopbar = !!ae?.closest('#topbar');
+  const inScene = !!ae?.closest('#scene-' + sc);
+  const key = (inScene || inTopbar) && ae?.dataset?.key ? ae.dataset.key : null;
+  const id = !key && (inScene || inTopbar) && ae?.id ? ae.id : null;
+  return { scene: sc, scrollTop, key, id };
+}
+function restoreReturn(ret) {
+  if (!ret || G.state.scene !== ret.scene) return false;
+  const page = sceneEl(ret.scene);
+  if (page && Number.isFinite(ret.scrollTop)) page.scrollTop = ret.scrollTop;
+  let target = null;
+  if (ret.key) {
+    target = page?.querySelector(`[data-key="${CSS.escape(ret.key)}"]:enabled`)
+      || document.querySelector(`#topbar [data-key="${CSS.escape(ret.key)}"]:enabled`);
+  } else if (ret.id) {
+    const byId = document.getElementById(ret.id);
+    if (byId && !byId.disabled && !byId.closest('[inert]')) target = byId;
+  }
+  if (target && target.getClientRects().length) {
+    UI.revealControl(target);
+    return true;
+  }
+  return false;
+}
 const countedDaily = q => q?.kind === 'daily' && !q.practice && !q.done;
 function leaveQuiz() {
   const q = G.state.quiz;
@@ -235,26 +266,42 @@ function goto(name) {
   const from = underlyingScene();
   if (name === 'title' && from === 'game') saveOnLeave();
   if (name === 'title' && from === 'quiz') return leaveQuiz();
-  let returnKey = null;
-  if (from === 'record' && name === ui.recordBack) returnKey = 'goto:record';
-  if (from === 'setup' && name === ui.setupBack && name === 'results') returnKey = 'goto:setup';
+  let ret = null;
+  if (from === 'record' && name === recordCaller()) {
+    ret = ui.recordReturn?.scene === name ? ui.recordReturn : { scene: name, scrollTop: 0, key: 'goto:record', id: null };
+    ui.recordReturn = null;
+    detourReturn = null;
+  } else if (from === 'setup' && name === setupCaller() && name === 'results') {
+    ret = ui.setupReturn?.scene === name ? ui.setupReturn : { scene: name, scrollTop: 0, key: 'goto:setup', id: null };
+    ui.setupReturn = null;
+    detourReturn = null;
+  }
   if (name === 'record' && from !== 'record') {
     ui.recordBack = from === 'win' && G.state.trail?.winner != null ? 'win' : 'title';
+    ui.recordReturn = { scene: ui.recordBack, scrollTop: sceneEl(ui.recordBack)?.scrollTop || 0, key: 'goto:record', id: null };
     ui.allModes = false;
+    detourReturn = null;
   }
   if (name === 'setup' && from !== 'setup') {
     ui.setupBack = from === 'results' && G.state.quiz?.done ? 'results' : 'title';
+    ui.setupReturn = { scene: ui.setupBack, scrollTop: sceneEl(ui.setupBack)?.scrollTop || 0, key: 'goto:setup', id: null };
+    detourReturn = null;
   }
   if (name === 'title') {
     ui.recordBack = 'title';
+    ui.recordReturn = null;
     ui.setupBack = 'title';
+    ui.setupReturn = null;
+    detourReturn = null;
   }
-  if (['help', 'settings'].includes(name)) prevScene = from;
+  if (['help', 'settings'].includes(name)) {
+    if (G.state.scene !== 'help' && G.state.scene !== 'settings') {
+      prevScene = from;
+      detourReturn = captureControl(from);
+    }
+  }
   scene(name);
-  if (returnKey) {
-    const opener = document.querySelector(`#scene-${name} [data-key="${CSS.escape(returnKey)}"]:enabled`);
-    if (opener && opener.getClientRects().length) UI.revealControl(opener);
-  }
+  if (ret) restoreReturn(ret);
 }
 
 // ---------- game hooks used by the rules engine ----------
@@ -390,7 +437,11 @@ const ACTIONS = {
     const fromSettings = G.state.scene === 'settings' && prevScene === 'game';
     const t = G.state.trail;
     if (fromSettings && t && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed && !ui.saveConflict) saveOnLeave();
-    scene(t && prevScene === 'game' ? 'game' : prevScene === 'game' ? 'title' : prevScene || 'title');
+    const target = t && prevScene === 'game' ? 'game' : prevScene === 'game' ? 'title' : prevScene || 'title';
+    const ret = detourReturn && detourReturn.scene === target ? detourReturn : null;
+    detourReturn = null;
+    scene(target);
+    if (ret && target !== 'game' && target !== 'quiz') restoreReturn(ret);
   },
   'continue-trail': () => {
     if (turnSnap?.finish) {
@@ -671,8 +722,8 @@ function wireInput() {
     if (G.state.scene === 'game') act('menu');
     else { if (G.state.scene !== 'title') sfx('click'); goto('title'); }
   });
-  document.querySelector('#btn-help').addEventListener('click', () => { if (G.state.scene !== 'help') sfx('click'); goto('help'); });
-  document.querySelector('#btn-settings').addEventListener('click', () => { if (G.state.scene !== 'settings') sfx('click'); goto('settings'); });
+  document.querySelector('#btn-help').addEventListener('click', (e) => { e.currentTarget.focus({ preventScroll: true }); if (G.state.scene !== 'help') sfx('click'); goto('help'); });
+  document.querySelector('#btn-settings').addEventListener('click', (e) => { e.currentTarget.focus({ preventScroll: true }); if (G.state.scene !== 'settings') sfx('click'); goto('settings'); });
   document.querySelector('#btn-sound').addEventListener('click', () => { changeSettings({ sound: !G.state.settings.sound }); UI.update(); sfx('click'); });
   document.querySelector('#btn-zoom').addEventListener('click', () => act('zoom'));
 
@@ -852,8 +903,8 @@ function onKey(e) {
   if (sc !== 'game') {
     if (k === 'Escape' && sc !== 'title') {
       if (sc === 'help' || sc === 'settings') act('back');
-      else if (sc === 'record') act('goto', ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : 'title');
-      else if (sc === 'setup') act('goto', ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title');
+      else if (sc === 'record') act('goto', recordCaller());
+      else if (sc === 'setup') act('goto', setupCaller());
       else act('goto', 'title');
       return done();
     }
