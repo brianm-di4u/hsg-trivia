@@ -258,7 +258,7 @@ function scene(name, opts = {}) {
   syncSoundscape();
   R.resize(); R.snapCamera(); R.requestArt();
   if (name === 'game' && !opts.noResume) Game.resume();
-  if (BG.armed && !backGuardLive()) disarmBackGuard(); // the title, the results and the winner's page leave the history as it was
+  if (!opts.prepare && BG.armed && !backGuardLive()) disarmBackGuard(); // the title, the results and the winner's page leave the history as it was
 }
 let prevScene = 'title', detourReturn = null;
 const underlyingScene = () => ['help', 'settings'].includes(G.state.scene) ? prevScene : G.state.scene;
@@ -485,7 +485,7 @@ function askConfirm(c) {
   ui.confirm = { ...c, caller: c.caller || document.activeElement?.dataset.key };
   UI.update();
 }
-function startQuiz(kind, opts) { cancelResultCadence(); cancelCues(); Quiz.newQuiz(kind, opts); scene('quiz', { keepCues: true }); }
+function startQuiz(kind, opts) { cancelResultCadence(); cancelCues(); G.state.quiz = null; G.state.question = null; scene('quiz', { prepare: true }); ui.focusNext = 'scene'; Quiz.newQuiz(kind, opts); }
 
 const ACTIONS = {
   goto: (a) => {

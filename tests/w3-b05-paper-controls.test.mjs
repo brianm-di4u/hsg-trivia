@@ -281,4 +281,54 @@ export const tests = [
       t.expect(!!mutedSt.question?.id, 'muted question identity preserved: ' + mutedSt.question?.id);
     },
   },
+
+  {
+    name: 'W4-S5-02 / W4-P-N03 detour-to-quiz: starting Quick 10 from paused Settings or Help detour clears detour pause before Q1 ask and never kills ask at t=0',
+    async run(t) {
+      await unlockByDevice(t);
+      await t.page.evaluate(() => {
+        if (OscillatorNode.prototype.__w3b05PaperPatched) return;
+        OscillatorNode.prototype.__w3b05PaperPatched = true;
+        window.__w3b05Killed = [];
+        const origStart = OscillatorNode.prototype.start;
+        const origStop = OscillatorNode.prototype.stop;
+        OscillatorNode.prototype.start = function (when = 0) {
+          this.__w3b05Start = when || this.context.currentTime;
+          return origStart.apply(this, arguments);
+        };
+        OscillatorNode.prototype.stop = function (when = 0) {
+          if (this.__w3b05Start !== undefined && arguments.length === 0) {
+            window.__w3b05Killed.push({ dt: this.context.currentTime - this.__w3b05Start });
+          }
+          return origStop.apply(this, arguments);
+        };
+      });
+
+      for (const [detourScene, seed] of [['settings', 19], ['help', 23]]) {
+        await soloGame(t, { seed: 42, target: 4, settings: { sound: true, effects: true, music: false, ambience: false, motion: 'reduced', timer: 0, seenCoach: true } });
+        await t.game('scene', detourScene);
+        await waitFor(t, (s) => s.scene === detourScene, 3000, `${detourScene} detour`);
+        const heldSt = await t.state();
+        const heldAudio = await t.game('audioState');
+        t.equal(heldSt.ui.held, true, `Trail -> direct scene('${detourScene}') holds gameplay (W4-P-N03)`);
+        t.equal(heldAudio.holds.paused, true, `Trail -> direct scene('${detourScene}') pauses audio`);
+
+        const m = await mark(t);
+        await t.page.evaluate(() => { window.__w3b05Killed.length = 0; });
+        await t.game('newGame', { mode: 'quick', seed });
+        await waitFor(t, (s) => s.scene === 'quiz' && !!s.question, 3000, `quick Q1 from ${detourScene}`);
+        const q1St = await t.state();
+        const q1Audio = await t.game('audioState');
+        t.equal(q1St.ui.held, false, `Quick Q1 from ${detourScene} clears gameplay hold`);
+        t.equal(q1Audio.holds.paused, false, `Quick Q1 from ${detourScene} clears audio pause`);
+        t.equal(await since(t, m), ['ask'], `Quick Q1 from ${detourScene} detour emits one live ask cue`);
+        t.equal(await t.page.evaluate(() => window.__w3b05Killed.length), 0, `Quick Q1 ask from ${detourScene} is not killed at t=0`);
+        const focusInQuiz = await t.page.evaluate(() => {
+          const ae = document.activeElement;
+          return !!ae && !!ae.closest('#scene-quiz') && (ae.matches('.ans') || ae.matches('.qcard'));
+        });
+        t.equal(focusInQuiz, true, `Quick Q1 from ${detourScene} focuses quiz answer or card`);
+      }
+    },
+  },
 ];
