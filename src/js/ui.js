@@ -385,7 +385,7 @@ export function update() {
     const changed = write(sheet, m, 'modal');
     sheet.setAttribute('aria-modal', String(!sheet.querySelector('.map-list')));
     // A question dialog is named by its category; the question itself is its description, so it is read on entering.
-    if (sheet.querySelector('#qtext')) sheet.setAttribute('aria-describedby', 'qtext'); else if (sheet.querySelector('#jury-line')) sheet.setAttribute('aria-describedby', 'jury-rule jury-line'); else sheet.removeAttribute('aria-describedby');
+    if (sheet.querySelector('#qtext')) sheet.setAttribute('aria-describedby', 'qtext'); else if (sheet.querySelector('#jury-line')) sheet.setAttribute('aria-describedby', 'jury-rule jury-line'); else if (sheet.querySelector('#pass-who')) sheet.setAttribute('aria-describedby', 'pass-who'); else sheet.removeAttribute('aria-describedby');
     // S4-13: a question takes the panel's place, so the board and the token stay in view while it is open.
     modal.classList.toggle('dock', sc === 'game' && !!sheet.querySelector('.qcard, .map-list'));
     if (changed) {
@@ -856,7 +856,10 @@ function modalHTML() {
   const p = Game.cur(); const ai = p.kind === 'ai'; const q = G.state.question; const pd = t.pending;
   const cont = (label = 'Continue') => ai ? `<p class="hint ai-note">${esc(p.name)} will continue… Tap or press a key to skip.</p>` + btn('proceed', label + ' now', { cls: 'ghost small', hint: 'Enter' }) : btn('proceed', label, { cls: 'primary', hint: 'Enter', auto: true });
   switch (t.phase) {
-    case 'pass': return `<div class="mcard center"><h2 id="mtitle">Pass the device</h2>${tokenIco(p, 56)}<p class="big">to <strong>${esc(p.name)}</strong></p><p class="hint">Others, look away from the next question!</p>${btn('pass', `I’m ${esc(p.name)} — let’s go`, { cls: 'primary', hint: 'Enter', auto: true })}</div>`;
+    case 'pass': {
+      const pShape = tokenShape(p);
+      return `<div class="mcard center pass-card" style="--pc:${p.color}" data-shape="${pShape}"><h2 id="mtitle">Pass the device</h2><div class="pass-who" id="pass-who"><span class="pass-tok">${tokenIco(p, 56)}</span><p class="big pass-name">to <strong>${esc(p.name)}</strong><span class="pass-shape">${esc(shapeLabel(p))}</span></p></div><p class="hint">Others, look away from the next question!</p>${btn('pass', `I’m ${esc(p.name)} — let’s go`, { cls: 'primary', hint: 'Enter', auto: true })}</div>`;
+    }
     case 'question': case 'feedback': {
       const n = NODES[p.node];
       const stampOf = () => (DISTRICT[n.district] ? DISTRICT[n.district].stamp : '');

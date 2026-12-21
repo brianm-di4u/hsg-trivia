@@ -6,6 +6,13 @@ img.tok.pawn { display: block; object-fit: contain; filter: drop-shadow(0 2px 1.
 .pl { grid-template-columns: 34px 1fr auto; border-left: 4px solid transparent; }
 .pl.on { border-left-color: var(--pc); box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
 .turn img.tok.pawn { margin: -6px 0 -4px; }
+/* Handover sheet: pair the incoming traveler's piece (painted or fallback) beside their name in one centered wrapping slot. */
+.pass-who { display: inline-grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px; max-width: 100%; margin: 10px auto 8px; padding: 8px 14px; border-radius: var(--radius-md); background: var(--color-bg); border: 2px solid var(--color-border); border-left: 6px solid var(--pc); text-align: left; }
+.pass-tok { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; flex: none; }
+.pass-tok img.tok.pawn { width: 49px; height: 56px; margin: 0; }
+.pass-tok canvas.tok { display: block; width: 52px !important; height: 52px !important; }
+.pass-who .pass-name { margin: 0; min-width: 0; line-height: 1.2; overflow-wrap: anywhere; }
+.pass-who .pass-shape { display: block; font-size: 0.85rem; font-weight: 600; color: var(--color-muted); margin-top: 2px; }
 
 /* Reward chip on the card (replaces the rules strip). */
 .chip-pay { display: inline-block; font-weight: 800; padding: 1px 9px; border-radius: var(--radius-pill); background: var(--cat); color: var(--catink); margin-right: 6px; }
@@ -263,6 +270,11 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
   .results-card .score { margin: 4px 0 8px; font-size: 0.9rem; line-height: 1.25; }
   .results-card .results-actions { margin: 8px 0; gap: 6px; }
   .results-card .row, .record-actions { display: grid; grid-template-columns: minmax(0,1fr); }
+  .pass-who { grid-template-columns: 48px minmax(0, 1fr); gap: 8px; padding: 8px 10px; }
+  .pass-tok { width: 48px; height: 48px; }
+  .pass-tok img.tok.pawn { width: 42px; height: 48px; }
+  .pass-tok canvas.tok { width: 44px !important; height: 44px !important; }
+  .pass-who .pass-name { font-size: 1.08rem; }
 }
 @media (max-width: 430px), (orientation: landscape) and (max-height: 520px) {
   #panel .action > .btn { flex-shrink: 0; }
