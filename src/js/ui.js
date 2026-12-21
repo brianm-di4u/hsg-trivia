@@ -1089,15 +1089,20 @@ function eraHTML() {
   return `<div class="page-card era-page"><h2>Era Express</h2><p>Ten questions from one chapter of Hot Springs history.</p><div class="eras">${cards}</div><div class="row">${btn('goto', 'Back', { arg: 'title', cls: 'ghost' })}</div></div>`;
 }
 
+export function winOrder(t) {
+  const w = t?.players?.[t.winner]; if (!w) return [];
+  return t.players.slice().sort((a, b) => (b === w) - (a === w) || stampCount(b) - stampCount(a) || b.tickets - a.tickets);
+}
+
 function winHTML() {
   const t = Game.T(); if (!t || t.winner === null) return '';
-  const w = t.players[t.winner];
+  const order = winOrder(t); const w = order[0]; if (!w) return '';
   const wShape = tokenShape(w);
-  const order = t.players.slice().sort((a, b) => (b.id === t.winner) - (a.id === t.winner) || stampCount(b) - stampCount(a) || b.tickets - a.tickets);
+  const line = winLine(t, order);
   const tw = readyArtSrc('land-tower');
   const podium = order.slice(0, 3).map((p, i) => `<li class="pod p${i + 1}"><span class="place">${['1st', '2nd', '3rd'][i]}</span>${tokenIco(p, 30)}<strong>${esc(p.name)}<span class="sr-only"> (${esc(shapeLabel(p))})</span></strong>${stampPips(p)}<small>${plural(stampCount(p), 'stamp')} · ${plural(p.tickets, 'ticket')}</small></li>`).join('');
   return `<div class="page-card win-card"${waitArtAttr('land-tower', 'win-art')}>${saveWarn()}${tw ? `<div class="win-art"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}<p class="eyebrow">Summit reached · round ${t.round}</p><div class="plinth" data-shape="${wShape}" aria-hidden="true"><span class="plinth-top"></span><span class="plinth-shadow"></span><span class="plinth-slot">${tokenIco(w, 96)}</span></div><div class="win-stamps" aria-hidden="true">${DISTRICTS.filter((d) => w.stamps.includes(d.cat)).map((d, i) => `<span style="--i:${i}">${stampImg(d, true, 46)}</span>`).join('')}</div><h2>${esc(w.name)} ${w.kind === 'ai' && t.players.some((x) => x.kind === 'human') ? 'reached the Mountain Tower first!' : 'conquered the Mountain Tower!'}</h2>
-    ${winLine(t) ? `<p class="win-line">${esc(winLine(t))}</p>` : ''}
+    ${line ? `<p class="win-line">${esc(line)}</p>` : ''}
     <p>Three towers have stood on Hot Springs Mountain since 1877; today’s rises 216 feet.</p>
     <ol class="podium">${podium}</ol>
     <table class="standings"><thead><tr><th>Traveler</th><th>Stamps</th><th>Tickets</th><th>Right</th></tr></thead><tbody>
@@ -1109,12 +1114,12 @@ function winHTML() {
 
 // The line under the winner's name: who won, and by how much (S4-07). When a computer traveler wins, the people are told they were beaten to the summit.
 const joinNames = (l) => (l.length < 3 ? l.join(' and ') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
-export function winLine(t) {
-  const w = t.players[t.winner]; if (!w) return '';
-  const humans = t.players.filter((p) => p.kind === 'human'); const others = t.players.filter((p) => p.id !== w.id);
+export function winLine(t, order = winOrder(t)) {
+  const w = order[0]; if (!w) return '';
+  const humans = t.players.filter((p) => p.kind === 'human');
   if (w.kind === 'ai') return !humans.length ? '' : humans.length === 1 ? 'You were beaten to the summit. The mountain will wait.' : `${joinNames(humans.map((p) => p.name))} were beaten to the summit. The mountain will wait.`;
-  if (!others.length) return 'A quiet climb, all to yourself.';
-  const run = others.slice().sort((a, b) => stampCount(b) - stampCount(a))[0];
+  const run = order[1];
+  if (!run) return 'A quiet climb, all to yourself.';
   return stampCount(run) >= t.target ? `A close race: ${run.name} held all ${t.target} stamps too.` : `The next traveler, ${run.name}, held ${stampCount(run)} of ${t.target} stamps.`;
 }
 
