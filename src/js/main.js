@@ -8,7 +8,7 @@ import * as Quiz from './quiz.js';
 import * as R from './render.js';
 import * as UI from './ui.js';
 import { ui } from './ui.js';
-import { sfx, cancelCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, setAudioHostHold, audioList, audioRender, audioInfo } from './audio.js';
+import { sfx, cancelCues, cancelAnswerCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, setAudioHostHold, audioList, audioRender, audioInfo } from './audio.js';
 import { ART } from './assets.js';
 import { createSaveStore, validTrail, restoreDecision, repairTrailCosmetics, SEEN_MAX } from './save.js';
 import { scores, randomId } from './scores.js';
@@ -330,12 +330,17 @@ G.hooks.dailyStart = (date) => {
 G.hooks.seen = () => noted(G.save.commitSeen(G.state.asked.slice(-SEEN_MAX)));
 // The Trail record: a human's play (see record.js for the intents). Achievements earned show a toast; the result goes back to the rules engine.
 G.hooks.record = (intent) => {
-  const r = noted(applyCommittedSettings(G.save.commitProgress({ ...intent, today: G.today() })));
+  const { toastDelayMs = 0, ...saveIntent } = intent || {};
+  const r = noted(applyCommittedSettings(G.save.commitProgress({ ...saveIntent, today: G.today() })));
   if (!r.ok) return null;
-  UI.toastAchievements(r.earned);
+  UI.toastAchievements(r.earned, { delayMs: toastDelayMs });
   if (r.earned.includes('journal-full')) ui.journalCeremony = true; // played when the journal is next opened
   if (G.state.scene === 'record' || G.state.scene === 'title') UI.update();
   return r;
+};
+G.hooks.cancelAnswer = () => {
+  stampPending = null;
+  cancelAnswerCues();
 };
 G.hooks.scene = (n) => scene(n);
 // The journal's full-passport ceremony (C4-04): a bell and a burst of confetti behind the card, drawn only when motion is allowed (the line and the page stamps are drawn in CSS).
@@ -377,7 +382,7 @@ document.addEventListener('animationstart', e => {
   stampPending = null;
   if (G.state.question === receipt && !G.paused) {
     haptic('stamp');
-    sfx('stamp', {}, () => G.state.question === receipt);
+    sfx('stamp', { group: 'answer' }, () => G.state.question === receipt);
   }
 });
 G.hooks.effect = (kind, p, purpose) => {
@@ -385,9 +390,10 @@ G.hooks.effect = (kind, p, purpose) => {
   if (kind === 'miss') return R.slump(p, purpose === 'summit' || purpose === 'jury');
   const tp = R.tokenPos(p);
   if (kind === 'stamp') {
-    if (R.view.reduced) sfx('stamp');
-    else stampPending = G.state.question;
-    const ink = CAT[G.state.question?.category]?.color || '#D9A23A';
+    const receipt = G.state.question;
+    if (R.view.reduced) sfx('stamp', { at: Game.STAMP_REDUCED_S, group: 'answer' }, () => G.state.question === receipt);
+    else stampPending = receipt;
+    const ink = CAT[receipt?.category]?.color || '#D9A23A';
     R.burst(tp.x, tp.y - 10, [ink, '#D9A23A', '#FFFFFF'], 30);
   }
   if (kind === 'steam') R.burst(tp.x, tp.y - 10, ['rgba(255,255,255,0.9)', 'rgba(200,230,230,0.8)'], 20);

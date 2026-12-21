@@ -2260,18 +2260,17 @@ let resuming = null, pending = null;
 let pageAway = false, held = typeof document !== 'undefined' && document.visibilityState === 'hidden', paused = false, hostHold = false;
 const liveCues = new Set();
 const liveGauge = new Set();
-let activeCue = null;
+const liveAnswer = new Set();
+let activeCue = null, activeGroup = null;
 function track(source, onEnd) {
   if (source.context !== ac || typeof ac.startRendering === 'function') return;
   liveCues.add(source);
   source.onended = () => { liveCues.delete(source); onEnd?.(); };
 }
-function cancelGauge() {
-  if (pending?.name === 'gauge') pending = null;
-  if (!liveGauge.size) return;
-  const tNow = ac ? ac.currentTime : 0;
+function retireGroup(set, tNow = ac ? ac.currentTime : 0) {
+  if (!set.size) return;
   const rel = 0.012;
-  for (const v of liveGauge) {
+  for (const v of set) {
     try {
       v.g.gain.cancelScheduledValues(tNow);
       if (v.startAt > tNow + 0.002) {
@@ -2289,11 +2288,22 @@ function cancelGauge() {
       }
     } catch (e) { /* already retired */ }
   }
-  liveGauge.clear();
+  set.clear();
+}
+function cancelGauge() {
+  if (pending?.name === 'gauge') pending = null;
+  retireGroup(liveGauge);
+}
+function cancelAnswerCues() {
+  if (pending?.options?.group === 'answer') pending = null;
+  retireGroup(liveAnswer);
+  if (kit?.music.cancelDuck) kit.music.cancelDuck('answer', { futureOnly: true });
 }
 function cancelCues() {
   pending = null;
   liveGauge.clear();
+  liveAnswer.clear();
+  if (kit?.music.cancelDuck) kit.music.cancelDuck('answer', { futureOnly: true });
   for (const source of liveCues) {
     try { source.stop(); source.disconnect(); } catch (e) { /* already retired */ }
   }
@@ -2378,12 +2388,14 @@ function tone({ type = 'sine', f = 440, f2 = null, t = 0, a = 0.005, d = 0.15, v
   let node = g;
   if (q) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = q; fl.connect(g); node = fl; }
   g.connect(panned(pan, sfxIn));
-  const trackGauge = activeCue === 'gauge' && ac && typeof ac.startRendering !== 'function';
+  const liveSet = ac && typeof ac.startRendering !== 'function'
+    ? (activeCue === 'gauge' ? liveGauge : activeGroup === 'answer' ? liveAnswer : null)
+    : null;
   const oscs = [];
-  const handle = trackGauge ? { g, oscs, startAt: now } : null;
-  if (handle) liveGauge.add(handle);
+  const handle = liveSet ? { g, oscs, startAt: now } : null;
+  if (handle) liveSet.add(handle);
   let remaining = pair ? 2 : 1;
-  const done = handle ? () => { if (--remaining <= 0) liveGauge.delete(handle); } : null;
+  const done = handle ? () => { if (--remaining <= 0) liveSet.delete(handle); } : null;
   for (const c of pair ? [pair, -pair] : [0]) {
     const o = ac.createOscillator(); o.type = type; o.detune.value = c; o.frequency.setValueAtTime(f, now);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, now + a + d);
@@ -2399,7 +2411,10 @@ function noise({ t = 0, d = 0.3, v = 0.25, type = 'bandpass', f = 1200, f2 = nul
   if (f2) fl.frequency.exponentialRampToValueAtTime(f2, now + d);
   const g = ac.createGain(); g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(v, now + d * 0.2); g.gain.exponentialRampToValueAtTime(0.0001, now + d);
   s.connect(fl); fl.connect(g); g.connect(panned(pan, sfxIn)); const at = rand(0, NOISE_SECONDS - 1); audioStats.noiseStarts.push(at); if (audioStats.noiseStarts.length > 40) audioStats.noiseStarts.shift();
-  track(s); s.start(now, at); s.stop(now + d + 0.05);
+  const liveSet = ac && typeof ac.startRendering !== 'function' && activeGroup === 'answer' ? liveAnswer : null;
+  const handle = liveSet ? { g, oscs: [s], startAt: now } : null;
+  if (handle) liveSet.add(handle);
+  track(s, handle ? () => liveSet.delete(handle) : null); s.start(now, at); s.stop(now + d + 0.05);
 }
 
 const PRESETS = {
@@ -2498,7 +2513,7 @@ const PRESETS = {
 };
 const STEAM_SOFT_TRIM = 1.3; // the softer steam's level against the classic one (the classic is 1, which was also the softer one's first try); measured so the two peak alike
 const TRIM = { hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
-const play = (name, o) => { trim = TRIM[name] || 1; const base = cueBase, prevCue = activeCue; activeCue = name; cueBase += ac.currentTime + (o.at || 0); try { PRESETS[name](o); } finally { trim = 1; cueBase = base; activeCue = prevCue; } };
+const play = (name, o, group = null) => { trim = TRIM[name] || 1; const base = cueBase, prevCue = activeCue, prevGroup = activeGroup; activeCue = name; activeGroup = group; cueBase += ac.currentTime + (o.at || 0); try { PRESETS[name](o); } finally { trim = 1; cueBase = base; activeCue = prevCue; activeGroup = prevGroup; } };
 const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, stamp: 5 };
 
 const MIN_GAP = { hop: 40 }, DEFAULT_GAP = 80, lastAt = {};
@@ -2508,14 +2523,14 @@ function sfx(name, o = {}, current) {
   const c = ensure(); if (!c) return;
   pending = null; // a newer valid request supersedes the delayed event, even if already running
   if (c.state !== 'running') { if (name === 'gauge') cancelGauge(); if (resuming) pending = { name, options: { ...o }, current }; return; }
-  const { gate, replace, ...rest } = o;
+  const { gate, replace, group, ...rest } = o;
   const key = gate ? `${name}:${gate}` : name;
   const at = performance.now();
   if (!replace && at - (lastAt[key] === undefined ? -1 : lastAt[key]) < (MIN_GAP[name] || DEFAULT_GAP)) return;
   lastAt[key] = at;
   if (name === 'gauge') cancelGauge();
   const out = name === 'steam' && opts.softSteam ? { ...rest, soft: true } : rest;
-  try { play(name, out); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : 700, out.at || 0); } catch (e) { /* audio must never break the game */ }
+  try { play(name, out, group || null); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : 700, out.at || 0, group || null); } catch (e) { /* audio must never break the game */ }
 }
 const SOUND_NAMES = Object.keys(PRESETS);
 
@@ -2535,18 +2550,29 @@ function audioRender(name, seconds = 30, wantWav = false, volume = DEFAULT_VOLUM
   const build = (oc, dest) => {
     const { master: m, sfxIn: s } = chain(oc, dest, volume, o && o._room ? o._room : {});
     const k = makeAudioKit(oc, m, { seed: 11, music: MUSIC_LEVEL, ambience: AMB_LEVEL });
-    const cue = (n, at, o = {}) => { const live = { ac, sfxIn, noiseBuf }; ac = oc; sfxIn = s; noiseBuf = makeNoise(oc); cueBase = at; try { play(n, o); } finally { ({ ac, sfxIn, noiseBuf } = live); cueBase = 0; } };
+    const cue = (n, at, co = {}) => { const live = { ac, sfxIn, noiseBuf }; ac = oc; sfxIn = s; noiseBuf = makeNoise(oc); cueBase = at; try { play(n, co); } finally { ({ ac, sfxIn, noiseBuf } = live); cueBase = 0; } };
     if (SCORES[name]) { k.music.play(SCORES[name], { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); return () => k.music.info(); }
     if (SCENES[name]) { k.amb.play(SCENES[name], { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); return () => ({ scene: name }); }
     if (name === 'mix') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); cue('win', 5, { tier: 2 }); return () => k.music.info(); }
     if (name === 'busy' || name === 'final-lap') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); for (const n of ['stamp', 'correct']) cue(n, 5, { streak: 3, i: 2 }); if (name === 'final-lap') cue('bell', 5); cue('coin', 5.34); return () => k.music.info(); }
+    if (name === 'live-stamp' || name === 'live-stamp-reduced') {
+      const red = name === 'live-stamp-reduced';
+      const stampAt = red ? 0.24 : 0.3025, coinAt = red ? 0.44 : 0.52, bellAt = red ? 0.62 : 0.72, streakAt = red ? 0.86 : 0.96;
+      k.music.play(SCORES.question, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds);
+      cue('correct', 5, { streak: 5, tier: 2 }); k.music.duck(DUCKS.correct, 700, 5);
+      cue('stamp', 5 + stampAt); k.music.duck(DUCKS.stamp, 700, 5 + stampAt);
+      cue('coin', 5 + coinAt, { k: 2 ** (2 / 12) });
+      cue('bell', 5 + bellAt);
+      cue('streak', 5 + streakAt, { n: 5 });
+      return () => ({ ...k.music.info(), timeline: { correct: 5, stamp: 5 + stampAt, coin: 5 + coinAt, bell: 5 + bellAt, streak: 5 + streakAt } });
+    }
     if (name.startsWith('cue:') && PRESETS[name.slice(4)]) { cue(name.slice(4), 0, o); return () => ({ cue: name.slice(4) }); }
     throw new Error('unknown audio piece: ' + name);
   };
   return measureAudio(build, seconds, { wav: wantWav });
 }
 
-return { audioStats, SOUND_NAMES, audioList, audioInfo, setSoundscape, setAudio, cancelCues, unlockAudio, setAudioPaused, setAudioHostHold, sfx, audioRender };
+return { audioStats, SOUND_NAMES, audioList, audioInfo, setSoundscape, setAudio, cancelAnswerCues, cancelCues, unlockAudio, setAudioPaused, setAudioHostHold, sfx, audioRender };
 })();
 
 // ── js/voices.js
@@ -2615,10 +2641,13 @@ const { TOKEN_SHAPES, TOKEN_COLORS } = __m3;
 const { sfx } = __m6;
 const { AI_LINES } = __m7;
 
+const STAMP_CONTACT_S = 0.3025; // matches .qcard.slammed thump delay (302.5 ms in art.css)
+const STAMP_REDUCED_S = 0.24;   // distinct short post-verdict stamp acknowledgment in Reduced motion
+
 const G = {
   state: null,
   rng: makeRng(1),
-  hooks: { update() {}, announce() {}, dailyStart() {}, moveToken() {}, effect() {}, save() {}, seen() {}, scene() {}, finish() {}, record() { return null; }, say() {}, journalDone() {}, onRoll() {} },
+  hooks: { update() {}, announce() {}, dailyStart() {}, moveToken() {}, effect() {}, save() {}, seen() {}, scene() {}, finish() {}, record() { return null; }, say() {}, journalDone() {}, onRoll() {}, cancelAnswer() {} },
   say: null, // the last thing a named opponent said: { pid, text, event }, for the question card
   voiceN: {}, // how many lines each character has spoken per event, so a character walks through their lines
   lastRecord: null, // what the Trail record made of the trip that just ended (earned achievements, personal bests), for the win card
@@ -2995,15 +3024,23 @@ function answer(choice) {
   q.chosen = i; q.correct = i === q.correctIndex;
   const run = (G.state.mode === 'trail' ? cur().streak : (G.state.quiz && G.state.quiz.streak) || 0) + 1;
   const person = G.state.mode !== 'trail' || cur().kind === 'human';
-  sfx(q.correct ? 'correct' : i === -1 ? 'timeout' : 'wrong', { streak: run, tier: ['easy', 'medium', 'hard'].indexOf(q.difficulty) });
-  if (q.correct && person && (run === 3 || run === 5)) sfx('streak', { n: run, at: 0.3 });
-  if (G.state.mode !== 'trail') return true; // quiz modes settle in quiz.js
+  sfx(q.correct ? 'correct' : i === -1 ? 'timeout' : 'wrong', { streak: run, tier: ['easy', 'medium', 'hard'].indexOf(q.difficulty), group: 'answer' });
+  if (G.state.mode !== 'trail') {
+    if (q.correct && person && (run === 3 || run === 5)) sfx('streak', { n: run, at: 0.34, group: 'answer' });
+    return true; // quiz modes settle in quiz.js
+  }
   const t = T(); const p = cur();
-  p.answered++; if (q.correct) { p.correct++; p.streak++; p.bestStreak = Math.max(p.bestStreak | 0, p.streak); if (q.purpose !== 'summit' && (p.streak === 5 || p.streak === 10)) record(p, { ev: 'streak', n: p.streak }); } else p.streak = 0;
+  const pendingRecords = [];
+  p.answered++;
+  if (q.correct) {
+    p.correct++; p.streak++; p.bestStreak = Math.max(p.bestStreak | 0, p.streak);
+    if (q.purpose !== 'summit' && (p.streak === 5 || p.streak === 10)) pendingRecords.push({ ev: 'streak', n: p.streak });
+  } else p.streak = 0;
   const cs = p.catStats[q.category] || (p.catStats[q.category] = [0, 0]); cs[1]++; if (q.correct) cs[0]++;
   p.skill = updateSkill(p.skill, q.difficulty, q.correct);
   const out = [], ticketsBefore = p.tickets;
   const pay = ECON.DISTRICT_PAY[q.difficulty];
+  let earnedNewStamp = false, earnedFinalLap = false;
   switch (q.purpose) {
     case 'district':
       if (q.correct) { p.tickets += pay; out.push(`+${pay} ticket${pay > 1 ? 's' : ''}`); }
@@ -3012,14 +3049,22 @@ function answer(choice) {
       const cat = q.landmarkCat || NODES[p.node].cat;
       if (q.correct) {
         p.tickets += ECON.LANDMARK_PAY;
-        if (isLandmarkCat(cat) && !p.stamps.includes(cat)) { p.stamps.push(cat); out.push(`Stamp earned: ${DISTRICTS.find((d) => d.cat === cat).stamp}!`); const bell = finalLap(p); if (bell) out.push(bell); G.hooks.effect('stamp', p); record(p, { ev: 'stamp', count: stampCount(p), d: DISTRICTS.find((d) => d.cat === cat).key }); }
+        if (isLandmarkCat(cat) && !p.stamps.includes(cat)) {
+          const dist = DISTRICTS.find((d) => d.cat === cat);
+          p.stamps.push(cat);
+          earnedNewStamp = true;
+          out.push(`Stamp earned: ${dist.stamp}!`);
+          const bell = finalLap(p);
+          if (bell) { earnedFinalLap = true; out.push(bell); }
+          pendingRecords.push({ ev: 'stamp', count: stampCount(p), d: dist.key });
+        }
         out.push(`+${ECON.LANDMARK_PAY} tickets`);
       } else if (!p.stamps.includes(cat)) out.push('No stamp this time. Land here again to retry.');
       break;
     }
     case 'wager': {
       const w = pledged(q);
-      if (q.correct) { const win = q.difficulty === 'hard' ? w * 2 : w; p.tickets += win; out.push(w ? `Won ${win} ticket${win === 1 ? '' : 's'}` : 'No wager, no loss'); if (w) record(p, { ev: 'wager', won: win }); }
+      if (q.correct) { const win = q.difficulty === 'hard' ? w * 2 : w; p.tickets += win; out.push(w ? `Won ${win} ticket${win === 1 ? '' : 's'}` : 'No wager, no loss'); if (w) pendingRecords.push({ ev: 'wager', won: win }); }
       else {
         const lost = Math.min(w, p.tickets); // a legacy card may already have spent part of the stake
         p.tickets -= lost;
@@ -3041,7 +3086,22 @@ function answer(choice) {
     default:
   }
   if (q.correct && out.length === 0) out.push('Well done');
-  if (q.correct && person && p.tickets > ticketsBefore) sfx('coin', { at: 0.34, k: 2 ** ((Math.min(4, p.tickets - ticketsBefore) - 1) * 2 / 12) }); // tickets earned: a coin after the answer, higher for more
+  const reduced = !!G.view?.reduced;
+  const earnedTickets = q.correct && person && p.tickets > ticketsBefore;
+  const hasStreak = q.correct && person && (run === 3 || run === 5);
+  const stampAt = earnedNewStamp ? (reduced ? STAMP_REDUCED_S : STAMP_CONTACT_S) : 0;
+  const coinAt = earnedNewStamp ? (reduced ? 0.44 : 0.52) : 0.34;
+  const bellAt = earnedNewStamp ? (person ? (reduced ? 0.62 : 0.72) : (reduced ? 0.44 : 0.52)) : 0.34;
+  const streakAt = earnedNewStamp
+    ? (earnedFinalLap ? (reduced ? 0.86 : 0.96) : (reduced ? 0.64 : 0.74))
+    : (earnedTickets ? 0.56 : 0.34);
+  if (earnedNewStamp) G.hooks.effect('stamp', p);
+  if (earnedTickets) sfx('coin', { at: coinAt, k: 2 ** ((Math.min(4, p.tickets - ticketsBefore) - 1) * 2 / 12), group: 'answer' });
+  if (earnedFinalLap) sfx('bell', { at: bellAt, group: 'answer' });
+  if (hasStreak) sfx('streak', { n: run, at: streakAt, group: 'answer' });
+  const lastCueAt = Math.max(0, stampAt, earnedTickets ? coinAt : 0, earnedFinalLap ? bellAt : 0, hasStreak ? streakAt : 0);
+  const toastDelayMs = lastCueAt > 0 ? Math.round((lastCueAt + 0.22) * 1000) : 0;
+  for (const intent of pendingRecords) record(p, { ...intent, toastDelayMs });
   q.outcome = out;
   const ev = p.kind !== 'ai' ? null : out.some((o) => o.startsWith('Stamp earned')) ? 'stamp' : q.purpose === 'summit' ? (q.correct ? null : 'summitMiss') : q.correct ? (q.difficulty === 'hard' ? 'hard' : null) : 'miss';
   if (!q.correct) G.hooks.effect('miss', p, q.purpose);
@@ -3056,6 +3116,7 @@ function answer(choice) {
 function proceed() {
   const t = T(); const p = cur(); const q = G.state.question;
   if (t.phase === 'feedback') {
+    G.hooks.cancelAnswer?.();
     if (q && q.purpose === 'summit') {
       if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t); G.hooks.effect('win', p); sfx('win', { tier: 2 }, () => T() === t && t.phase === 'over'); G.hooks.scene('win'); G.hooks.update(); return; }
       G.state.question = null; t.phase = 'moving'; G.hooks.update();
@@ -3176,7 +3237,7 @@ const expressCost = (p = cur()) => (p.lap > 0 ? 0 : ECON.EXPRESS_COST); // a tra
 function canExpress(p = cur()) { return T().phase === 'roll' && !eligible(p) && p.tickets >= expressCost(p) && expressTarget(p) !== null; }
 function finalLap(p) {
   const t = T(); if (!(ECON.FINAL_LAP_EXPRESS > 0) || t.lapBell || !eligible(p)) return '';
-  t.lapBell = true; sfx('bell');
+  t.lapBell = true;
   const others = t.players.filter((o) => o !== p && !eligible(o));
   if (!others.length) return 'The Final Lap bell rings: the Mountain Trail is open — climb from Grand Promenade to the Tower!';
   others.forEach((o) => { o.lap = ECON.FINAL_LAP_EXPRESS; });
@@ -3317,7 +3378,7 @@ function aiAccuracySample(level, n = 400, persona = null) {
 }
 
 
-return { G, AI_NAMES, AI_ACC, ECON, QDIFF, qdiffOf, questionSkill, AI_PERSONAS, personaShift, personaTrait, AI_PACE, DEFAULT_AI_SPEED, TRIP_ROUNDS, TARGETS, T, cur, voiceKey, isAI, hopScale, VALID_TIMERS, timerDim, nextRollSeq, rerollCost, canRedraw, usualWagerCap, wagerCap, lifelineCost, freeTickets, expressCost, defaultNames, tripMinutes, waits, skipBeat, trailTimer, noteTrailTimer, trailTable, newTrail, beginTurn, pass, rollOptions, roll, reroll, choose, selectDest, startPendingQuestion, summitRedraw, setWager, lifeline, answer, proceed, vent, orderPick, order, warpOptions, warp, trolleyOptions, canTrolley, trolley, expressTarget, nearestStamp, rollOpportunities, canExpress, express, endTurn, scoreDest, aiMaybe, stopAI, setPaused, resume, aiAccuracySample, AI_LINES, eligible, CAT, ERA, getQ, NODES };
+return { STAMP_CONTACT_S, STAMP_REDUCED_S, G, AI_NAMES, AI_ACC, ECON, QDIFF, qdiffOf, questionSkill, AI_PERSONAS, personaShift, personaTrait, AI_PACE, DEFAULT_AI_SPEED, TRIP_ROUNDS, TARGETS, T, cur, voiceKey, isAI, hopScale, VALID_TIMERS, timerDim, nextRollSeq, rerollCost, canRedraw, usualWagerCap, wagerCap, lifelineCost, freeTickets, expressCost, defaultNames, tripMinutes, waits, skipBeat, trailTimer, noteTrailTimer, trailTable, newTrail, beginTurn, pass, rollOptions, roll, reroll, choose, selectDest, startPendingQuestion, summitRedraw, setWager, lifeline, answer, proceed, vent, orderPick, order, warpOptions, warp, trolleyOptions, canTrolley, trolley, expressTarget, nearestStamp, rollOpportunities, canExpress, express, endTurn, scoreDest, aiMaybe, stopAI, setPaused, resume, aiAccuracySample, AI_LINES, eligible, CAT, ERA, getQ, NODES };
 })();
 
 // ── js/quiz.js
@@ -3325,7 +3386,7 @@ const __m9 = (() => {
 const { makeRng, hash32, todayISO } = __m0;
 const { BANK, CATS, ERA_MODES, isDated, pickQuestion, makeQuestion, updateSkill } = __m1;
 const { G } = __m8;
-const { sfx } = __m6;
+const { sfx, cancelAnswerCues } = __m6;
 
 const MULT = { easy: 1, medium: 1.5, hard: 2 };
 const DAILY_LEN = 7;
@@ -3359,6 +3420,7 @@ function dailyIds(date) {
 function next() {
   const q = G.state.quiz;
   if (!q || q.done) return;
+  cancelAnswerCues();
   q.idx++;
   if (q.idx >= q.total) { finish(); return; }
   let src;
@@ -7063,7 +7125,7 @@ function recordHTML() {
     <div class="row">${btn('goto', 'Back', { arg: backTo, cls: 'primary', auto: true })}</div></div>`;
 }
 
-let toastQueue = [], toastBusy = false, toastTimer = 0, toastNow = null, toastShownAt = 0;
+let toastQueue = [], toastBusy = false, toastTimer = 0, toastDelayTimer = 0, toastNow = null, toastShownAt = 0;
 
 function toastProtected() {
   const st = G.state, sc = st.scene, ph = st.trail?.phase;
@@ -7092,21 +7154,28 @@ function clearToastEl() {
   if (el) { el.classList.remove('on'); el.removeAttribute('data-kind'); el.replaceChildren(); }
   setToastSpace(0);
 }
-function toastAchievements(ids) {
+function toastAchievements(ids, { delayMs = 0 } = {}) {
+  const readyAt = delayMs > 0 ? performance.now() + delayMs : 0;
   const list = ids
     .map((id) => (ACH[id] ? { id, ...ACH[id] } : null))
     .filter((a) => a && toastNow?.id !== a.id && !toastQueue.some((q) => q.id === a.id))
-    .map((a) => ({ kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: a.text, ms: 4200, announced: false }));
+    .map((a) => ({ kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: a.text, ms: 4200, announced: false, readyAt }));
   if (!list.length) return;
   toastQueue.push(...list);
   nextToast();
 }
 function nextToast() {
   const el = $('#toast'); if (!el || toastBusy || !toastQueue.length) return;
+  clearTimeout(toastDelayTimer); toastDelayTimer = 0;
   let idx = toastQueue.findIndex((item) => item.kind === 'notice');
   if (idx < 0) {
     if (toastProtected()) return;
     idx = 0;
+    const wait = (toastQueue[idx].readyAt || 0) - performance.now();
+    if (wait > 10) {
+      toastDelayTimer = setTimeout(() => { toastDelayTimer = 0; nextToast(); }, wait);
+      return;
+    }
   }
   const [a] = toastQueue.splice(idx, 1);
   if (a.kind === 'departure' && !departureAllowed()) { nextToast(); return; }
@@ -7132,10 +7201,11 @@ function nextToast() {
 }
 function notice(text, ms = 3200) {
   clearTimeout(toastTimer); toastTimer = 0;
+  clearTimeout(toastDelayTimer); toastDelayTimer = 0;
   if (toastNow && toastNow.kind === 'achievement') {
     const elapsed = performance.now() - toastShownAt;
     const rem = Math.max(1200, (toastNow.ms || 4200) - elapsed);
-    toastQueue.unshift({ ...toastNow, ms: rem });
+    toastQueue.unshift({ ...toastNow, ms: rem, readyAt: 0 });
   } else if (toastNow && toastNow.kind === 'departure' && departureAllowed()) {
     toastQueue.unshift(toastNow);
   }
@@ -7321,7 +7391,7 @@ const Quiz = __m9;
 const R = __m11;
 const UI = __m15;
 const { ui } = __m15;
-const { sfx, cancelCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, setAudioHostHold, audioList, audioRender, audioInfo } = __m6;
+const { sfx, cancelCues, cancelAnswerCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, setAudioHostHold, audioList, audioRender, audioInfo } = __m6;
 const { ART } = __m10;
 const { createSaveStore, validTrail, restoreDecision, repairTrailCosmetics, SEEN_MAX } = __m13;
 const { scores, randomId } = __m14;
@@ -7623,12 +7693,17 @@ G.hooks.dailyStart = (date) => {
 };
 G.hooks.seen = () => noted(G.save.commitSeen(G.state.asked.slice(-SEEN_MAX)));
 G.hooks.record = (intent) => {
-  const r = noted(applyCommittedSettings(G.save.commitProgress({ ...intent, today: G.today() })));
+  const { toastDelayMs = 0, ...saveIntent } = intent || {};
+  const r = noted(applyCommittedSettings(G.save.commitProgress({ ...saveIntent, today: G.today() })));
   if (!r.ok) return null;
-  UI.toastAchievements(r.earned);
+  UI.toastAchievements(r.earned, { delayMs: toastDelayMs });
   if (r.earned.includes('journal-full')) ui.journalCeremony = true; // played when the journal is next opened
   if (G.state.scene === 'record' || G.state.scene === 'title') UI.update();
   return r;
+};
+G.hooks.cancelAnswer = () => {
+  stampPending = null;
+  cancelAnswerCues();
 };
 G.hooks.scene = (n) => scene(n);
 G.hooks.journalDone = () => { sfx('bell'); const n = R.towerTop(); R.burst(n.x, n.y, ['#D7263D', '#1D5BD6', '#F2A90C', '#14904A', '#FFFFFF'], 60, 'confetti'); };
@@ -7664,7 +7739,7 @@ document.addEventListener('animationstart', e => {
   stampPending = null;
   if (G.state.question === receipt && !G.paused) {
     haptic('stamp');
-    sfx('stamp', {}, () => G.state.question === receipt);
+    sfx('stamp', { group: 'answer' }, () => G.state.question === receipt);
   }
 });
 G.hooks.effect = (kind, p, purpose) => {
@@ -7672,9 +7747,10 @@ G.hooks.effect = (kind, p, purpose) => {
   if (kind === 'miss') return R.slump(p, purpose === 'summit' || purpose === 'jury');
   const tp = R.tokenPos(p);
   if (kind === 'stamp') {
-    if (R.view.reduced) sfx('stamp');
-    else stampPending = G.state.question;
-    const ink = CAT[G.state.question?.category]?.color || '#D9A23A';
+    const receipt = G.state.question;
+    if (R.view.reduced) sfx('stamp', { at: Game.STAMP_REDUCED_S, group: 'answer' }, () => G.state.question === receipt);
+    else stampPending = receipt;
+    const ink = CAT[receipt?.category]?.color || '#D9A23A';
     R.burst(tp.x, tp.y - 10, [ink, '#D9A23A', '#FFFFFF'], 30);
   }
   if (kind === 'steam') R.burst(tp.x, tp.y - 10, ['rgba(255,255,255,0.9)', 'rgba(200,230,230,0.8)'], 20);

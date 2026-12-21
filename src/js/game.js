@@ -7,10 +7,13 @@ import { TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import { sfx } from './audio.js';
 import { AI_LINES } from './voices.js';
 
+export const STAMP_CONTACT_S = 0.3025; // matches .qcard.slammed thump delay (302.5 ms in art.css)
+export const STAMP_REDUCED_S = 0.24;   // distinct short post-verdict stamp acknowledgment in Reduced motion
+
 export const G = {
   state: null,
   rng: makeRng(1),
-  hooks: { update() {}, announce() {}, dailyStart() {}, moveToken() {}, effect() {}, save() {}, seen() {}, scene() {}, finish() {}, record() { return null; }, say() {}, journalDone() {}, onRoll() {} },
+  hooks: { update() {}, announce() {}, dailyStart() {}, moveToken() {}, effect() {}, save() {}, seen() {}, scene() {}, finish() {}, record() { return null; }, say() {}, journalDone() {}, onRoll() {}, cancelAnswer() {} },
   say: null, // the last thing a named opponent said: { pid, text, event }, for the question card
   voiceN: {}, // how many lines each character has spoken per event, so a character walks through their lines
   lastRecord: null, // what the Trail record made of the trip that just ended (earned achievements, personal bests), for the win card
@@ -429,15 +432,23 @@ export function answer(choice) {
   const run = (G.state.mode === 'trail' ? cur().streak : (G.state.quiz && G.state.quiz.streak) || 0) + 1;
   // A right answer rings higher for a harder question; a run reaching 3 or 5 adds a chime to it (for a person, not a computer traveler).
   const person = G.state.mode !== 'trail' || cur().kind === 'human';
-  sfx(q.correct ? 'correct' : i === -1 ? 'timeout' : 'wrong', { streak: run, tier: ['easy', 'medium', 'hard'].indexOf(q.difficulty) });
-  if (q.correct && person && (run === 3 || run === 5)) sfx('streak', { n: run, at: 0.3 });
-  if (G.state.mode !== 'trail') return true; // quiz modes settle in quiz.js
+  sfx(q.correct ? 'correct' : i === -1 ? 'timeout' : 'wrong', { streak: run, tier: ['easy', 'medium', 'hard'].indexOf(q.difficulty), group: 'answer' });
+  if (G.state.mode !== 'trail') {
+    if (q.correct && person && (run === 3 || run === 5)) sfx('streak', { n: run, at: 0.34, group: 'answer' });
+    return true; // quiz modes settle in quiz.js
+  }
   const t = T(); const p = cur();
-  p.answered++; if (q.correct) { p.correct++; p.streak++; p.bestStreak = Math.max(p.bestStreak | 0, p.streak); if (q.purpose !== 'summit' && (p.streak === 5 || p.streak === 10)) record(p, { ev: 'streak', n: p.streak }); } else p.streak = 0;
+  const pendingRecords = [];
+  p.answered++;
+  if (q.correct) {
+    p.correct++; p.streak++; p.bestStreak = Math.max(p.bestStreak | 0, p.streak);
+    if (q.purpose !== 'summit' && (p.streak === 5 || p.streak === 10)) pendingRecords.push({ ev: 'streak', n: p.streak });
+  } else p.streak = 0;
   const cs = p.catStats[q.category] || (p.catStats[q.category] = [0, 0]); cs[1]++; if (q.correct) cs[0]++;
   p.skill = updateSkill(p.skill, q.difficulty, q.correct);
   const out = [], ticketsBefore = p.tickets;
   const pay = ECON.DISTRICT_PAY[q.difficulty];
+  let earnedNewStamp = false, earnedFinalLap = false;
   switch (q.purpose) {
     case 'district':
       if (q.correct) { p.tickets += pay; out.push(`+${pay} ticket${pay > 1 ? 's' : ''}`); }
@@ -446,14 +457,22 @@ export function answer(choice) {
       const cat = q.landmarkCat || NODES[p.node].cat;
       if (q.correct) {
         p.tickets += ECON.LANDMARK_PAY;
-        if (isLandmarkCat(cat) && !p.stamps.includes(cat)) { p.stamps.push(cat); out.push(`Stamp earned: ${DISTRICTS.find((d) => d.cat === cat).stamp}!`); const bell = finalLap(p); if (bell) out.push(bell); G.hooks.effect('stamp', p); record(p, { ev: 'stamp', count: stampCount(p), d: DISTRICTS.find((d) => d.cat === cat).key }); }
+        if (isLandmarkCat(cat) && !p.stamps.includes(cat)) {
+          const dist = DISTRICTS.find((d) => d.cat === cat);
+          p.stamps.push(cat);
+          earnedNewStamp = true;
+          out.push(`Stamp earned: ${dist.stamp}!`);
+          const bell = finalLap(p);
+          if (bell) { earnedFinalLap = true; out.push(bell); }
+          pendingRecords.push({ ev: 'stamp', count: stampCount(p), d: dist.key });
+        }
         out.push(`+${ECON.LANDMARK_PAY} tickets`);
       } else if (!p.stamps.includes(cat)) out.push('No stamp this time. Land here again to retry.');
       break;
     }
     case 'wager': {
       const w = pledged(q);
-      if (q.correct) { const win = q.difficulty === 'hard' ? w * 2 : w; p.tickets += win; out.push(w ? `Won ${win} ticket${win === 1 ? '' : 's'}` : 'No wager, no loss'); if (w) record(p, { ev: 'wager', won: win }); }
+      if (q.correct) { const win = q.difficulty === 'hard' ? w * 2 : w; p.tickets += win; out.push(w ? `Won ${win} ticket${win === 1 ? '' : 's'}` : 'No wager, no loss'); if (w) pendingRecords.push({ ev: 'wager', won: win }); }
       else {
         const lost = Math.min(w, p.tickets); // a legacy card may already have spent part of the stake
         p.tickets -= lost;
@@ -475,7 +494,23 @@ export function answer(choice) {
     default:
   }
   if (q.correct && out.length === 0) out.push('Well done');
-  if (q.correct && person && p.tickets > ticketsBefore) sfx('coin', { at: 0.34, k: 2 ** ((Math.min(4, p.tickets - ticketsBefore) - 1) * 2 / 12) }); // tickets earned: a coin after the answer, higher for more
+  // Stage post-verdict audio beats so stamp, earnings, Final Lap bell, streak chime, and achievement banners never collide.
+  const reduced = !!G.view?.reduced;
+  const earnedTickets = q.correct && person && p.tickets > ticketsBefore;
+  const hasStreak = q.correct && person && (run === 3 || run === 5);
+  const stampAt = earnedNewStamp ? (reduced ? STAMP_REDUCED_S : STAMP_CONTACT_S) : 0;
+  const coinAt = earnedNewStamp ? (reduced ? 0.44 : 0.52) : 0.34;
+  const bellAt = earnedNewStamp ? (person ? (reduced ? 0.62 : 0.72) : (reduced ? 0.44 : 0.52)) : 0.34;
+  const streakAt = earnedNewStamp
+    ? (earnedFinalLap ? (reduced ? 0.86 : 0.96) : (reduced ? 0.64 : 0.74))
+    : (earnedTickets ? 0.56 : 0.34);
+  if (earnedNewStamp) G.hooks.effect('stamp', p);
+  if (earnedTickets) sfx('coin', { at: coinAt, k: 2 ** ((Math.min(4, p.tickets - ticketsBefore) - 1) * 2 / 12), group: 'answer' });
+  if (earnedFinalLap) sfx('bell', { at: bellAt, group: 'answer' });
+  if (hasStreak) sfx('streak', { n: run, at: streakAt, group: 'answer' });
+  const lastCueAt = Math.max(0, stampAt, earnedTickets ? coinAt : 0, earnedFinalLap ? bellAt : 0, hasStreak ? streakAt : 0);
+  const toastDelayMs = lastCueAt > 0 ? Math.round((lastCueAt + 0.22) * 1000) : 0;
+  for (const intent of pendingRecords) record(p, { ...intent, toastDelayMs });
   q.outcome = out;
   const ev = p.kind !== 'ai' ? null : out.some((o) => o.startsWith('Stamp earned')) ? 'stamp' : q.purpose === 'summit' ? (q.correct ? null : 'summitMiss') : q.correct ? (q.difficulty === 'hard' ? 'hard' : null) : 'miss';
   if (!q.correct) G.hooks.effect('miss', p, q.purpose);
@@ -491,6 +526,7 @@ export function answer(choice) {
 export function proceed() {
   const t = T(); const p = cur(); const q = G.state.question;
   if (t.phase === 'feedback') {
+    G.hooks.cancelAnswer?.();
     if (q && q.purpose === 'summit') {
       if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t); G.hooks.effect('win', p); sfx('win', { tier: 2 }, () => T() === t && t.phase === 'over'); G.hooks.scene('win'); G.hooks.update(); return; }
       G.state.question = null; t.phase = 'moving'; G.hooks.update();
@@ -616,7 +652,7 @@ export function canExpress(p = cur()) { return T().phase === 'roll' && !eligible
 // S3-03 / W1-S5-07: the first traveler to hold every stamp rings the Final Lap bell: when trailing rivals exist, each may ride free Expresses; in solo (or when no trailing rivals exist), announce the open mountain climb without offering rival rides.
 function finalLap(p) {
   const t = T(); if (!(ECON.FINAL_LAP_EXPRESS > 0) || t.lapBell || !eligible(p)) return '';
-  t.lapBell = true; sfx('bell');
+  t.lapBell = true;
   const others = t.players.filter((o) => o !== p && !eligible(o));
   if (!others.length) return 'The Final Lap bell rings: the Mountain Trail is open — climb from Grand Promenade to the Tower!';
   others.forEach((o) => { o.lap = ECON.FINAL_LAP_EXPRESS; });

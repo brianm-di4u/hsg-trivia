@@ -2,7 +2,7 @@
 import { makeRng, hash32, todayISO } from './util.js';
 import { BANK, CATS, ERA_MODES, isDated, pickQuestion, makeQuestion, updateSkill } from './data.js';
 import { G } from './game.js';
-import { sfx } from './audio.js';
+import { sfx, cancelAnswerCues } from './audio.js';
 
 const MULT = { easy: 1, medium: 1.5, hard: 2 };
 export const DAILY_LEN = 7;
@@ -40,6 +40,7 @@ export function dailyIds(date) {
 export function next() {
   const q = G.state.quiz;
   if (!q || q.done) return;
+  cancelAnswerCues();
   q.idx++;
   if (q.idx >= q.total) { finish(); return; }
   let src;

@@ -1219,7 +1219,7 @@ function recordHTML() {
 // departure retires on Roll or any sheet/scene change; achievements defer on
 // protected surfaces (Passport, Warp, Choose, Summit, Record/Journal, Quiz, menus)
 // and play one synchronized sound + live announcement on first display.
-let toastQueue = [], toastBusy = false, toastTimer = 0, toastNow = null, toastShownAt = 0;
+let toastQueue = [], toastBusy = false, toastTimer = 0, toastDelayTimer = 0, toastNow = null, toastShownAt = 0;
 
 function toastProtected() {
   const st = G.state, sc = st.scene, ph = st.trail?.phase;
@@ -1248,21 +1248,28 @@ function clearToastEl() {
   if (el) { el.classList.remove('on'); el.removeAttribute('data-kind'); el.replaceChildren(); }
   setToastSpace(0);
 }
-export function toastAchievements(ids) {
+export function toastAchievements(ids, { delayMs = 0 } = {}) {
+  const readyAt = delayMs > 0 ? performance.now() + delayMs : 0;
   const list = ids
     .map((id) => (ACH[id] ? { id, ...ACH[id] } : null))
     .filter((a) => a && toastNow?.id !== a.id && !toastQueue.some((q) => q.id === a.id))
-    .map((a) => ({ kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: a.text, ms: 4200, announced: false }));
+    .map((a) => ({ kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: a.text, ms: 4200, announced: false, readyAt }));
   if (!list.length) return;
   toastQueue.push(...list);
   nextToast();
 }
 function nextToast() {
   const el = $('#toast'); if (!el || toastBusy || !toastQueue.length) return;
+  clearTimeout(toastDelayTimer); toastDelayTimer = 0;
   let idx = toastQueue.findIndex((item) => item.kind === 'notice');
   if (idx < 0) {
     if (toastProtected()) return;
     idx = 0;
+    const wait = (toastQueue[idx].readyAt || 0) - performance.now();
+    if (wait > 10) {
+      toastDelayTimer = setTimeout(() => { toastDelayTimer = 0; nextToast(); }, wait);
+      return;
+    }
   }
   const [a] = toastQueue.splice(idx, 1);
   if (a.kind === 'departure' && !departureAllowed()) { nextToast(); return; }
@@ -1290,10 +1297,11 @@ function nextToast() {
 // an interrupted achievement resumes when space is clear without repeating its sound or announcement.
 export function notice(text, ms = 3200) {
   clearTimeout(toastTimer); toastTimer = 0;
+  clearTimeout(toastDelayTimer); toastDelayTimer = 0;
   if (toastNow && toastNow.kind === 'achievement') {
     const elapsed = performance.now() - toastShownAt;
     const rem = Math.max(1200, (toastNow.ms || 4200) - elapsed);
-    toastQueue.unshift({ ...toastNow, ms: rem });
+    toastQueue.unshift({ ...toastNow, ms: rem, readyAt: 0 });
   } else if (toastNow && toastNow.kind === 'departure' && departureAllowed()) {
     toastQueue.unshift(toastNow);
   }

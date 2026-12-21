@@ -135,18 +135,17 @@ let resuming = null, pending = null;
 let pageAway = false, held = typeof document !== 'undefined' && document.visibilityState === 'hidden', paused = false, hostHold = false;
 const liveCues = new Set();
 const liveGauge = new Set();
-let activeCue = null;
+const liveAnswer = new Set();
+let activeCue = null, activeGroup = null;
 function track(source, onEnd) {
   if (source.context !== ac || typeof ac.startRendering === 'function') return;
   liveCues.add(source);
   source.onended = () => { liveCues.delete(source); onEnd?.(); };
 }
-function cancelGauge() {
-  if (pending?.name === 'gauge') pending = null;
-  if (!liveGauge.size) return;
-  const tNow = ac ? ac.currentTime : 0;
+function retireGroup(set, tNow = ac ? ac.currentTime : 0) {
+  if (!set.size) return;
   const rel = 0.012;
-  for (const v of liveGauge) {
+  for (const v of set) {
     try {
       v.g.gain.cancelScheduledValues(tNow);
       if (v.startAt > tNow + 0.002) {
@@ -164,11 +163,22 @@ function cancelGauge() {
       }
     } catch (e) { /* already retired */ }
   }
-  liveGauge.clear();
+  set.clear();
+}
+function cancelGauge() {
+  if (pending?.name === 'gauge') pending = null;
+  retireGroup(liveGauge);
+}
+export function cancelAnswerCues() {
+  if (pending?.options?.group === 'answer') pending = null;
+  retireGroup(liveAnswer);
+  if (kit?.music.cancelDuck) kit.music.cancelDuck('answer', { futureOnly: true });
 }
 export function cancelCues() {
   pending = null;
   liveGauge.clear();
+  liveAnswer.clear();
+  if (kit?.music.cancelDuck) kit.music.cancelDuck('answer', { futureOnly: true });
   for (const source of liveCues) {
     try { source.stop(); source.disconnect(); } catch (e) { /* already retired */ }
   }
@@ -260,12 +270,14 @@ function tone({ type = 'sine', f = 440, f2 = null, t = 0, a = 0.005, d = 0.15, v
   let node = g;
   if (q) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = q; fl.connect(g); node = fl; }
   g.connect(panned(pan, sfxIn));
-  const trackGauge = activeCue === 'gauge' && ac && typeof ac.startRendering !== 'function';
+  const liveSet = ac && typeof ac.startRendering !== 'function'
+    ? (activeCue === 'gauge' ? liveGauge : activeGroup === 'answer' ? liveAnswer : null)
+    : null;
   const oscs = [];
-  const handle = trackGauge ? { g, oscs, startAt: now } : null;
-  if (handle) liveGauge.add(handle);
+  const handle = liveSet ? { g, oscs, startAt: now } : null;
+  if (handle) liveSet.add(handle);
   let remaining = pair ? 2 : 1;
-  const done = handle ? () => { if (--remaining <= 0) liveGauge.delete(handle); } : null;
+  const done = handle ? () => { if (--remaining <= 0) liveSet.delete(handle); } : null;
   for (const c of pair ? [pair, -pair] : [0]) {
     const o = ac.createOscillator(); o.type = type; o.detune.value = c; o.frequency.setValueAtTime(f, now);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, now + a + d);
@@ -281,7 +293,10 @@ function noise({ t = 0, d = 0.3, v = 0.25, type = 'bandpass', f = 1200, f2 = nul
   if (f2) fl.frequency.exponentialRampToValueAtTime(f2, now + d);
   const g = ac.createGain(); g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(v, now + d * 0.2); g.gain.exponentialRampToValueAtTime(0.0001, now + d);
   s.connect(fl); fl.connect(g); g.connect(panned(pan, sfxIn)); const at = rand(0, NOISE_SECONDS - 1); audioStats.noiseStarts.push(at); if (audioStats.noiseStarts.length > 40) audioStats.noiseStarts.shift();
-  track(s); s.start(now, at); s.stop(now + d + 0.05);
+  const liveSet = ac && typeof ac.startRendering !== 'function' && activeGroup === 'answer' ? liveAnswer : null;
+  const handle = liveSet ? { g, oscs: [s], startAt: now } : null;
+  if (handle) liveSet.add(handle);
+  track(s, handle ? () => liveSet.delete(handle) : null); s.start(now, at); s.stop(now + d + 0.05);
 }
 
 // o: { i: step along a walk, pan: screen position -1..1, streak: right answers in a row, tier: 0 easy, 1 medium, 2 hard, n: the roll or the run,
@@ -404,7 +419,7 @@ const PRESETS = {
 const STEAM_SOFT_TRIM = 1.3; // the softer steam's level against the classic one (the classic is 1, which was also the softer one's first try); measured so the two peak alike
 const TRIM = { hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
 // Sample the clock once so a render quantum cannot stretch a delayed roll.
-const play = (name, o) => { trim = TRIM[name] || 1; const base = cueBase, prevCue = activeCue; activeCue = name; cueBase += ac.currentTime + (o.at || 0); try { PRESETS[name](o); } finally { trim = 1; cueBase = base; activeCue = prevCue; } };
+const play = (name, o, group = null) => { trim = TRIM[name] || 1; const base = cueBase, prevCue = activeCue, prevGroup = activeGroup; activeCue = name; activeGroup = group; cueBase += ac.currentTime + (o.at || 0); try { PRESETS[name](o); } finally { trim = 1; cueBase = base; activeCue = prevCue; activeGroup = prevGroup; } };
 // The big cues the music steps back for.
 const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, stamp: 5 };
 
@@ -418,14 +433,14 @@ export function sfx(name, o = {}, current) {
   const c = ensure(); if (!c) return;
   pending = null; // a newer valid request supersedes the delayed event, even if already running
   if (c.state !== 'running') { if (name === 'gauge') cancelGauge(); if (resuming) pending = { name, options: { ...o }, current }; return; }
-  const { gate, replace, ...rest } = o;
+  const { gate, replace, group, ...rest } = o;
   const key = gate ? `${name}:${gate}` : name;
   const at = performance.now();
   if (!replace && at - (lastAt[key] === undefined ? -1 : lastAt[key]) < (MIN_GAP[name] || DEFAULT_GAP)) return;
   lastAt[key] = at;
   if (name === 'gauge') cancelGauge();
   const out = name === 'steam' && opts.softSteam ? { ...rest, soft: true } : rest;
-  try { play(name, out); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : 700, out.at || 0); } catch (e) { /* audio must never break the game */ }
+  try { play(name, out, group || null); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : 700, out.at || 0, group || null); } catch (e) { /* audio must never break the game */ }
 }
 export const SOUND_NAMES = Object.keys(PRESETS);
 
@@ -446,17 +461,29 @@ export const audioInfo = () => ({
 // offline context at the shipped level (default volume), and measures it. Never touches the live audio or settings.
 // volume: the Volume slider to render at (0..1; the default is the shipped one, 1 is the slider at its maximum). 'busy' is the
 // loudest moment a landmark answer makes: the board piece, the Row bed, and a stamp struck with a right answer, a coin just after (the winning stamp's own win cue comes later, in 'mix').
+// 'live-stamp' / 'live-stamp-reduced' render the real live question arrangement, Row bed, onset-aligned ducks, and staged verdict -> stamp -> coin -> Final Lap bell -> streak timeline.
 // o: the options the cue is played with ('cue:' pieces only; the default is a first right answer in the middle).
 export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAULT_VOLUME, o = { streak: 1, i: 2, pan: 0 }) {
   const build = (oc, dest) => {
     const { master: m, sfxIn: s } = chain(oc, dest, volume, o && o._room ? o._room : {});
     const k = makeAudioKit(oc, m, { seed: 11, music: MUSIC_LEVEL, ambience: AMB_LEVEL });
     // A cue is built by the same preset code as in play: point it at the offline context for the call, then put the live one back.
-    const cue = (n, at, o = {}) => { const live = { ac, sfxIn, noiseBuf }; ac = oc; sfxIn = s; noiseBuf = makeNoise(oc); cueBase = at; try { play(n, o); } finally { ({ ac, sfxIn, noiseBuf } = live); cueBase = 0; } };
+    const cue = (n, at, co = {}) => { const live = { ac, sfxIn, noiseBuf }; ac = oc; sfxIn = s; noiseBuf = makeNoise(oc); cueBase = at; try { play(n, co); } finally { ({ ac, sfxIn, noiseBuf } = live); cueBase = 0; } };
     if (SCORES[name]) { k.music.play(SCORES[name], { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); return () => k.music.info(); }
     if (SCENES[name]) { k.amb.play(SCENES[name], { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); return () => ({ scene: name }); }
     if (name === 'mix') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); cue('win', 5, { tier: 2 }); return () => k.music.info(); }
     if (name === 'busy' || name === 'final-lap') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); for (const n of ['stamp', 'correct']) cue(n, 5, { streak: 3, i: 2 }); if (name === 'final-lap') cue('bell', 5); cue('coin', 5.34); return () => k.music.info(); }
+    if (name === 'live-stamp' || name === 'live-stamp-reduced') {
+      const red = name === 'live-stamp-reduced';
+      const stampAt = red ? 0.24 : 0.3025, coinAt = red ? 0.44 : 0.52, bellAt = red ? 0.62 : 0.72, streakAt = red ? 0.86 : 0.96;
+      k.music.play(SCORES.question, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds);
+      cue('correct', 5, { streak: 5, tier: 2 }); k.music.duck(DUCKS.correct, 700, 5);
+      cue('stamp', 5 + stampAt); k.music.duck(DUCKS.stamp, 700, 5 + stampAt);
+      cue('coin', 5 + coinAt, { k: 2 ** (2 / 12) });
+      cue('bell', 5 + bellAt);
+      cue('streak', 5 + streakAt, { n: 5 });
+      return () => ({ ...k.music.info(), timeline: { correct: 5, stamp: 5 + stampAt, coin: 5 + coinAt, bell: 5 + bellAt, streak: 5 + streakAt } });
+    }
     if (name.startsWith('cue:') && PRESETS[name.slice(4)]) { cue(name.slice(4), 0, o); return () => ({ cue: name.slice(4) }); }
     throw new Error('unknown audio piece: ' + name);
   };
