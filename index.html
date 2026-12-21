@@ -1178,6 +1178,8 @@ const __m2 = (() => {
 const GEO_META = typeof BOARD_GEO !== 'undefined' ? BOARD_GEO : null;
 const BOARD_W = 1000;
 const BOARD_H = (GEO_META && GEO_META.h) || 900;
+const DEFAULT_SQUASH = 0.7071; // cos(45°), matching tools/map/terrain.py and data/board-geo.json
+const BOARD_SQUASH = (GEO_META && Number.isFinite(GEO_META.squash) && GEO_META.squash > 0) ? GEO_META.squash : DEFAULT_SQUASH;
 
 const DISTRICTS = [
   { key: 'row', name: 'Bathhouse Row', cat: 'Places & Landmarks', stamp: 'Quapaw Baths', blurb: '1922 · the widest front on the Row, under a tile dome',
@@ -1373,7 +1375,7 @@ function climbInfo(from, dest) {
   return { rem, fromRem, dir, cost: NODES[dest].cost, steep: !!NODES[dest].steep, canAdvanceOn1, onlyRetreatOn1, retreatTarget };
 }
 
-return { GEO_META, BOARD_W, BOARD_H, DISTRICTS, DISTRICT, NODES, START, TRAILHEAD, TOWER, SPUR_ENTRY, ADJ, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, isColdSpring, ventKind, ventPartner, TROLLEYS, LANDMARK, isLandmarkCat, distinctStamps, stampCount, districtOf, TRAIL_FORK, reachable, hops, climbInfo };
+return { GEO_META, BOARD_W, BOARD_H, DEFAULT_SQUASH, BOARD_SQUASH, DISTRICTS, DISTRICT, NODES, START, TRAILHEAD, TOWER, SPUR_ENTRY, ADJ, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, isColdSpring, ventKind, ventPartner, TROLLEYS, LANDMARK, isLandmarkCat, distinctStamps, stampCount, districtOf, TRAIL_FORK, reachable, hops, climbInfo };
 })();
 
 // ── js/art.js
@@ -3749,14 +3751,14 @@ return { ART, loading, listed, status, has, img, fail, observe, load, onLoad, ma
 // ── js/render.js
 const __m11 = (() => {
 const { THEMES, TOKEN_SHAPES, TOKEN_COLORS, drawIcon, drawLandmarkRim, roundRect, SPECIAL_ICON, drawToken: drawVectorToken } = __m3;
-const { NODES, ADJ, TOWER, TRAILHEAD, SPUR_ENTRY, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, isColdSpring, START, LANDMARK, BOARD_W, BOARD_H, GEO_META, DISTRICT, distinctStamps, stampCount } = __m2;
+const { NODES, ADJ, TOWER, TRAILHEAD, SPUR_ENTRY, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, isColdSpring, START, LANDMARK, BOARD_W, BOARD_H, BOARD_SQUASH, GEO_META, DISTRICT, distinctStamps, stampCount } = __m2;
 const { CAT } = __m1;
 const { easeInOut, lerp, makeRng } = __m0;
 const Assets = __m10;
 
 const BW = BOARD_W, BH = BOARD_H;
 const GEO = GEO_META || { nodes: [], edges: [], labels: [], steam: [] };
-const SQ = GEO.squash || Math.SQRT1_2;   // 45° camera tilt (tools/map/terrain.py, data/board-geo.json)
+const SQ = BOARD_SQUASH;
 const TOK = { w: 208, h: 240, fx: 104, fy: 169.5, unit: 66.67, r: 20 };
 
 const view = {
@@ -3869,7 +3871,7 @@ function requestArt() {
   if (view.backdrop) return;
   if (wantRes() > 1700) Assets.load(a.hi);
   if (view.duskOn) { Assets.load('board-night-lo'); if (wantRes() > 1700) Assets.load('board-night'); }
-  for (const s of ['circle', 'square', 'triangle', 'diamond', 'star', 'hexagon']) Assets.load('token-' + s);
+  for (const s of TOKEN_SHAPES) Assets.load('token-' + s);
   for (const d of Object.keys(DISTRICT)) { Assets.load('land-' + d); Assets.load('stamp-' + d); }
   Assets.load('land-tower');
   for (const f of ['horse', 'sailboat', 'fishing-boat', 'streetcar']) if (Assets.listed('doodle-' + f)) Assets.load('doodle-' + f);
@@ -5414,7 +5416,7 @@ function watchContext() {
   });
 }
 
-return { view, DUSK_AT_STAMPS, DUSK_AT_SUMMIT, DUSK_SPEED, isZoomed, artBusy, towerTopY, spaceR, camSettled, MAX_PARTICLES, isAnimating, IDLE_REDRAW_S, PRINT_INSET, DEST_DELAY_S, DEST_FADE_S, destAlpha, pathStats, STEAM_SRC, nearestDest, spaceAt, towerTop, markDirty, initView, measureZoom, resize, setEdgeGuard, setTheme, setDusk, duskGoal, requestArt, platePalette, rowPlate, setCameraMode, setTravelOffer, snapCamera, worldToScreen, screenToWorld, panBy, tokenPos, resetTokens, setReduced, animate, finishAnims, moveAlong, slump, rippleBurst, burst, frame, say, tokenLayout, pathTable, samplePath, railPoint, streetcarPose, horsePose, cloudSprite, ambientInfo, hitDest, clearNudge, onRoll, nudgeDest, setTip, watchContext, START, ADJ };
+return { TOK, view, DUSK_AT_STAMPS, DUSK_AT_SUMMIT, DUSK_SPEED, isZoomed, artBusy, towerTopY, spaceR, camSettled, MAX_PARTICLES, isAnimating, IDLE_REDRAW_S, PRINT_INSET, DEST_DELAY_S, DEST_FADE_S, destAlpha, pathStats, STEAM_SRC, nearestDest, spaceAt, towerTop, markDirty, initView, measureZoom, resize, setEdgeGuard, setTheme, setDusk, duskGoal, requestArt, platePalette, rowPlate, setCameraMode, setTravelOffer, snapCamera, worldToScreen, screenToWorld, panBy, tokenPos, resetTokens, setReduced, animate, finishAnims, moveAlong, slump, rippleBurst, burst, frame, say, tokenLayout, pathTable, samplePath, railPoint, streetcarPose, horsePose, cloudSprite, ambientInfo, hitDest, clearNudge, onRoll, nudgeDest, setTip, watchContext, START, ADJ };
 })();
 
 // ── js/record.js
@@ -6358,7 +6360,7 @@ function replaceImgWithFallback(im) {
     cv.className = 'tok';
     cv.width = size * 2; cv.height = size * 2;
     cv.style.width = size + 'px'; cv.style.height = size + 'px';
-    cv.dataset.shape = im.dataset.shape || 'circle';
+    cv.dataset.shape = im.dataset.shape || TOKEN_SHAPES[0];
     cv.dataset.tcolor = im.dataset.tcolor || TOKEN_COLORS[0];
     cv.setAttribute('aria-hidden', 'true');
     im.replaceWith(cv);
@@ -7659,7 +7661,7 @@ return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, repaintIcons, spaceLabel
 const __m16 = (() => {
 const { makeRng, deepMerge, todayISO } = __m0;
 const { BANK, CAT, getQ } = __m1;
-const { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, SPUR_ENTRY, BOARD_W, BOARD_H, GEO_META, stampCount, hops } = __m2;
+const { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, SPUR_ENTRY, BOARD_W, BOARD_H, BOARD_SQUASH, GEO_META, stampCount, hops } = __m2;
 const Game = __m8;
 const { G } = __m8;
 const Quiz = __m9;
@@ -9007,7 +9009,7 @@ window.__game = {
       case 'hostHold': G.hooks.hostHold(args[0]); return true;
       case 'adj': return ADJ[args[0]].slice();
       case 'aiSample': return Game.aiAccuracySample(args[0], args[1], args[2]);
-      case 'geo': return { w: BOARD_W, h: BOARD_H, squash: GEO_META ? GEO_META.squash : Math.SQRT1_2, horizon: GEO_META && GEO_META.horizon || 0, tracks: GEO_META ? GEO_META.tracks || [] : [],
+      case 'geo': return { w: BOARD_W, h: BOARD_H, squash: BOARD_SQUASH, horizon: GEO_META && GEO_META.horizon || 0, tracks: GEO_META ? GEO_META.tracks || [] : [],
         edges: GEO_META ? GEO_META.edges : [], nodes: NODES.map((n) => ({ x: n.x, y: n.y, r: R.spaceR(n), type: n.type })),
         plates: (R.view.plateBoxes || []).map((b) => ({ ...b })),
         steamSources: R.STEAM_SRC(), thermalVents: THERMAL_VENTS.slice(), coldSpringPair: COLD_SPRING_PAIR.slice(), hasTrack: !!R.view.hasTrack, trailGate: R.view.trailGate ? { ...R.view.trailGate } : null };

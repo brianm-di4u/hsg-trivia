@@ -1,7 +1,7 @@
 // Boot, main loop, save/load, input wiring and the window.__game test hooks.
 import { makeRng, deepMerge, todayISO } from './util.js';
 import { BANK, CAT, getQ } from './data.js';
-import { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, SPUR_ENTRY, BOARD_W, BOARD_H, GEO_META, stampCount, hops } from './board.js';
+import { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, SPUR_ENTRY, BOARD_W, BOARD_H, BOARD_SQUASH, GEO_META, stampCount, hops } from './board.js';
 import * as Game from './game.js';
 import { G } from './game.js';
 import * as Quiz from './quiz.js';
@@ -1429,7 +1429,7 @@ window.__game = {
       case 'adj': return ADJ[args[0]].slice();
       case 'aiSample': return Game.aiAccuracySample(args[0], args[1], args[2]);
       // board geometry for tests: node positions and radii (board units), and a node's position on screen (CSS px)
-      case 'geo': return { w: BOARD_W, h: BOARD_H, squash: GEO_META ? GEO_META.squash : Math.SQRT1_2, horizon: GEO_META && GEO_META.horizon || 0, tracks: GEO_META ? GEO_META.tracks || [] : [],
+      case 'geo': return { w: BOARD_W, h: BOARD_H, squash: BOARD_SQUASH, horizon: GEO_META && GEO_META.horizon || 0, tracks: GEO_META ? GEO_META.tracks || [] : [],
         edges: GEO_META ? GEO_META.edges : [], nodes: NODES.map((n) => ({ x: n.x, y: n.y, r: R.spaceR(n), type: n.type })),
         plates: (R.view.plateBoxes || []).map((b) => ({ ...b })),
         steamSources: R.STEAM_SRC(), thermalVents: THERMAL_VENTS.slice(), coldSpringPair: COLD_SPRING_PAIR.slice(), hasTrack: !!R.view.hasTrack, trailGate: R.view.trailGate ? { ...R.view.trailGate } : null };

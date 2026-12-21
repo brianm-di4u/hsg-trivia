@@ -4,16 +4,16 @@
 // highlights, steam, tokens and effects. A camera fits the board or follows the active token. Without the art
 // (?art=0, or a failed load) the same layers sit on a plain parchment board, so the game is never blank.
 import { THEMES, TOKEN_SHAPES, TOKEN_COLORS, drawIcon, drawLandmarkRim, roundRect, SPECIAL_ICON, drawToken as drawVectorToken } from './art.js';
-import { NODES, ADJ, TOWER, TRAILHEAD, SPUR_ENTRY, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, isColdSpring, START, LANDMARK, BOARD_W, BOARD_H, GEO_META, DISTRICT, distinctStamps, stampCount } from './board.js';
+import { NODES, ADJ, TOWER, TRAILHEAD, SPUR_ENTRY, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, isColdSpring, START, LANDMARK, BOARD_W, BOARD_H, BOARD_SQUASH, GEO_META, DISTRICT, distinctStamps, stampCount } from './board.js';
 import { CAT } from './data.js';
 import { easeInOut, lerp, makeRng } from './util.js';
 import * as Assets from './assets.js';
 
 const BW = BOARD_W, BH = BOARD_H;
 const GEO = GEO_META || { nodes: [], edges: [], labels: [], steam: [] };
-const SQ = GEO.squash || Math.SQRT1_2;   // 45° camera tilt (tools/map/terrain.py, data/board-geo.json)
+const SQ = BOARD_SQUASH;
 // Token sprites (tools/map/tokens.py, art-src/tokens/tokens.json): 208×240, foot at (104, 169.5), 66.67 px per token-base radius.
-const TOK = { w: 208, h: 240, fx: 104, fy: 169.5, unit: 66.67, r: 20 };
+export const TOK = { w: 208, h: 240, fx: 104, fy: 169.5, unit: 66.67, r: 20 };
 
 export const view = {
   canvas: null, ctx: null, w: 0, h: 0, dpr: 1, theme: 'light', T: THEMES.light, fontsReady: false,
@@ -142,7 +142,7 @@ export function requestArt() {
   if (view.backdrop) return;
   if (wantRes() > 1700) Assets.load(a.hi);
   if (view.duskOn) { Assets.load('board-night-lo'); if (wantRes() > 1700) Assets.load('board-night'); }
-  for (const s of ['circle', 'square', 'triangle', 'diamond', 'star', 'hexagon']) Assets.load('token-' + s);
+  for (const s of TOKEN_SHAPES) Assets.load('token-' + s);
   for (const d of Object.keys(DISTRICT)) { Assets.load('land-' + d); Assets.load('stamp-' + d); }
   Assets.load('land-tower');
   for (const f of ['horse', 'sailboat', 'fishing-boat', 'streetcar']) if (Assets.listed('doodle-' + f)) Assets.load('doodle-' + f);

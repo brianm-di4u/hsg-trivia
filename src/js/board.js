@@ -8,6 +8,8 @@
 export const GEO_META = typeof BOARD_GEO !== 'undefined' ? BOARD_GEO : null;
 export const BOARD_W = 1000;
 export const BOARD_H = (GEO_META && GEO_META.h) || 900;
+export const DEFAULT_SQUASH = 0.7071; // cos(45°), matching tools/map/terrain.py and data/board-geo.json
+export const BOARD_SQUASH = (GEO_META && Number.isFinite(GEO_META.squash) && GEO_META.squash > 0) ? GEO_META.squash : DEFAULT_SQUASH;
 
 export const DISTRICTS = [
   { key: 'row', name: 'Bathhouse Row', cat: 'Places & Landmarks', stamp: 'Quapaw Baths', blurb: '1922 · the widest front on the Row, under a tile dome',

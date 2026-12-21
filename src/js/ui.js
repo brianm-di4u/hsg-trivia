@@ -132,7 +132,7 @@ function replaceImgWithFallback(im) {
     cv.className = 'tok';
     cv.width = size * 2; cv.height = size * 2;
     cv.style.width = size + 'px'; cv.style.height = size + 'px';
-    cv.dataset.shape = im.dataset.shape || 'circle';
+    cv.dataset.shape = im.dataset.shape || TOKEN_SHAPES[0];
     cv.dataset.tcolor = im.dataset.tcolor || TOKEN_COLORS[0];
     cv.setAttribute('aria-hidden', 'true');
     im.replaceWith(cv);
