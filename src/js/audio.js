@@ -363,7 +363,7 @@ function noise({ t = 0, d = 0.3, v = 0.25, type = 'bandpass', f = 1200, f2 = nul
 // o: { i: step along a walk, pan: screen position -1..1, streak: right answers in a row, tier: 0 easy, 1 medium, 2 hard, n: the roll or the run,
 //      k: pitch multiplier, at: seconds to wait before it sounds }
 const PRESETS = {
-  click: () => { tone({ type: 'sine', f: 760, f2: 560, d: 0.03, v: 0.12 }); noise({ d: 0.025, v: 0.1, f: 2200, qv: 1.5 }); },
+  click: () => { tone({ type: 'sine', f: 760, f2: 560, a: 0.005, d: 0.03, v: 0.12 }); noise({ d: 0.028, v: 0.1, f: rand(2050, 2350), qv: 1.5 }); },
   // The steam gauge counts the roll: n + 2 ticks climb, then a held note settles at a pitch set by n (a 1 lands low, a 6 high) with a bell partial.
   gauge: (o) => {
     const n = Math.min(6, Math.max(1, o.n | 0 || 4)), w = rand(-0.3, 0.3), end = (n + 2) * 0.08, f = 440 * 2 ** ((n - 1) / 6);
@@ -478,7 +478,7 @@ const PRESETS = {
 // How loud each cue sits at the default volume: the preset's own shape is kept, this trims the whole cue so that the ones
 // the player must notice peak near 0.3 (measured by audioRender). click and tick are quiet interface sounds.
 const STEAM_SOFT_TRIM = 1.3; // the softer steam's level against the classic one (the classic is 1, which was also the softer one's first try); measured so the two peak alike
-const TRIM = { hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
+const TRIM = { click: 3.4, hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
 // Sample the clock once so a render quantum cannot stretch a delayed roll.
 const play = (name, o, group = null, gaugeSet = liveGauge) => {
   trim = TRIM[name] || 1;

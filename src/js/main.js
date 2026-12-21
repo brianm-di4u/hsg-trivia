@@ -198,7 +198,7 @@ function changeSettings(changes) {
 }
 
 // ---------- scenes ----------
-function scene(name) {
+function scene(name, opts = {}) {
   cancelBoardPress();
   if ((name === 'title' || name === 'win') && turnSnap?.finish) retryUnsavedTrail();
   if (name === 'results' && G.state.quiz) {
@@ -211,7 +211,7 @@ function scene(name) {
   if (activeResultCadence()?.scene !== name) cancelResultCadence();
   if (name !== 'game' && !detour) {
     Game.stopAI();
-    if (name !== 'win' && name !== 'results') cancelCues();
+    if (name !== 'win' && name !== 'results' && !opts.keepCues) cancelCues();
     if (R.view.journey || R.view.anims.length) R.resetTokens();
   }
   if (!detour && name !== 'game' && name !== 'quiz') { hostHeld = false; lastActKey = -1e9; }
@@ -264,6 +264,7 @@ function leaveQuiz() {
   const q = G.state.quiz;
   if (countedDaily(q) || q?.idx > 0) askConfirm({ kind: 'quit-quiz', daily: countedDaily(q) });
   else scene('title');
+  sfx('click');
 }
 function goto(name) {
   const from = underlyingScene();
@@ -424,10 +425,11 @@ function requestTrail(opts, kind, changed = false) {
   if (trip || current || changed) {
     const player = trip?.players[trip.turn];
     askConfirm({ kind, round: trip?.round ?? current?.round, traveler: player?.name, opts, offer, changed });
+    sfx('click');
     UI.revealControl(document.querySelector('#modal [data-act=confirm-no]'));
-  } else startTrail(opts, offer, kind);
+  } else startTrail(opts, offer, kind, { click: true });
 }
-function startTrail(opts = {}, offer, kind) {
+function startTrail(opts = {}, offer, kind, { click = false } = {}) {
   if (!offer && turnSnap?.finish) retryUnsavedTrail();
   const reserved = G.save.reserveTrail(offer);
   if (reserved.reason === 'changed-trip') return requestTrail(opts, kind, true);
@@ -442,18 +444,23 @@ function startTrail(opts = {}, offer, kind) {
   Game.newTrail(opts);
   scores.beginTrip(G.state.trail, G.state.settings.timer);
   scene('game');
+  if (click) sfx('click');
   UI.departure(G.state.trail);
 }
 function askConfirm(c) {
   ui.confirm = { ...c, caller: c.caller || document.activeElement?.dataset.key };
   UI.update();
 }
-function startQuiz(kind, opts) { cancelResultCadence(); cancelCues(); Quiz.newQuiz(kind, opts); scene('quiz'); }
+function startQuiz(kind, opts) { cancelResultCadence(); cancelCues(); Quiz.newQuiz(kind, opts); scene('quiz', { keepCues: true }); }
 
 const ACTIONS = {
-  goto: (a) => { if (G.state.scene !== a) sfx('click'); goto(a); },
+  goto: (a) => {
+    if (a === 'title' && underlyingScene() === 'quiz') { goto(a); return; }
+    const changed = G.state.scene !== a;
+    goto(a);
+    if (changed) sfx('click');
+  },
   back: () => {
-    sfx('click');
     const fromSettings = G.state.scene === 'settings' && prevScene === 'game';
     const t = G.state.trail;
     if (fromSettings && t && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed && !ui.saveConflict) saveOnLeave();
@@ -461,6 +468,7 @@ const ACTIONS = {
     const ret = detourReturn && detourReturn.scene === target ? detourReturn : null;
     detourReturn = null;
     scene(target);
+    sfx('click');
     if (ret && target !== 'game' && target !== 'quiz') restoreReturn(ret);
   },
   'continue-trail': () => {
@@ -499,6 +507,7 @@ const ACTIONS = {
         expected,
       };
       scene('game');
+      sfx('click');
       if (repairedCosmetics) UI.notice('Traveler pieces were restored from the saved seat order.');
     } else {
       const recover = saved.trail.phase !== 'roll';
@@ -509,7 +518,7 @@ const ACTIONS = {
         rng: saved.rng,
         expected,
       };
-      scene('game'); Game.beginTurn();
+      scene('game'); sfx('click'); Game.beginTurn();
       if (recover) UI.notice('That saved choice is no longer available. Start this turn again.');
       else if (repairedCosmetics) UI.notice('Traveler pieces were restored from the saved seat order.');
     }
@@ -527,16 +536,18 @@ const ACTIONS = {
   'quiz-quit': leaveQuiz,
   'confirm-yes': () => {
     const c = ui.confirm; ui.confirm = null;
-    if (c && c.kind === 'quit-quiz') scene('title');
+    if (c && c.kind === 'quit-quiz') { scene('title'); sfx('click'); }
     else if (c) {
-      startTrail(c.opts, c.offer, c.kind);
+      startTrail(c.opts, c.offer, c.kind, { click: true });
       if (ui.confirm) ui.confirm.caller = c.caller;
     }
     UI.update();
   },
   'confirm-no': () => {
     const key = ui.confirm?.caller;
+    if (!ui.confirm) return;
     ui.confirm = null; UI.update();
+    sfx('click');
     const opener = key && document.querySelector(`[data-key="${CSS.escape(key)}"]:enabled`);
     if (opener && opener.getClientRects().length) UI.revealControl(opener);
   },
@@ -563,10 +574,10 @@ const ACTIONS = {
     ui.crash = false; scene('title');
     if (failed) reportRecoveryFailure(saved.reason);
   },
-  'seat-add': () => { if (ui.setup.seats.length < 6) ui.setup.seats.push({ name: '', kind: 'ai', level: 'medium' }); UI.update(); },
-  'seat-remove': (a) => { ui.setup.seats.splice(+a, 1); UI.update(); },
-  target: (a) => { ui.setup.target = +a; sfx('click'); UI.update(); },
-  qdiff: (a) => { if (Game.QDIFF[a]) ui.setup.qdiff = a; sfx('click'); UI.update(); },
+  'seat-add': () => { if (ui.setup.seats.length < 6) { ui.setup.seats.push({ name: '', kind: 'ai', level: 'medium' }); sfx('click'); } UI.update(); },
+  'seat-remove': (a) => { const i = +a; if (ui.setup.seats.length > 1 && i >= 0 && i < ui.setup.seats.length) { ui.setup.seats.splice(i, 1); sfx('click'); } UI.update(); },
+  target: (a) => { const next = +a; if (ui.setup.target !== next) { ui.setup.target = next; sfx('click'); } UI.update(); },
+  qdiff: (a) => { if (Game.QDIFF[a] && ui.setup.qdiff !== a) { ui.setup.qdiff = a; sfx('click'); } UI.update(); },
   roll: () => { if (Game.cur().kind === 'human') Game.roll(); },
   reroll: () => Game.reroll(),
   'ai-speed': () => {
@@ -581,9 +592,22 @@ const ACTIONS = {
     else { Game.answer(+a); Quiz.settle(); }
   },
   lifeline: () => { ui.revealGuardAt = -1e9; Game.lifeline(); },
-  proceed: () => Game.proceed(),
-  pass: () => Game.pass(),
-  vent: (a) => Game.vent(a === '1' || a === true),
+  proceed: () => {
+    const t = G.state.trail, q = G.state.question, ph = t?.phase;
+    const silentReturn = !!t && (
+      (ph === 'feedback' && q?.purpose !== 'summit' && t.players.length === 1)
+      || (ph === 'orderResult' && t.pending?.ok)
+      || (['postcard', 'stuck', 'skipped', 'orderResult'].includes(ph) && t.players.length === 1)
+    );
+    const res = Game.proceed();
+    if (res !== false && silentReturn) sfx('click');
+  },
+  pass: () => { if (Game.pass()) sfx('click'); },
+  vent: (a) => {
+    const ride = a === '1' || a === true;
+    const solo = G.state.trail?.players.length === 1;
+    if (Game.vent(ride) && !ride && solo) sfx('click');
+  },
   wager: (a) => Game.setWager(+a),
   'order-pick': (a) => Game.orderPick(+a),
   warp: (a) => Game.warp(+a),
@@ -597,11 +621,16 @@ const ACTIONS = {
     if (warp) Game.warp(id); else Game.choose(id);
   },
   'preview-stop': (a) => { if (UI.previewTravelStop(Number(a), { say: true })) sfx('click'); },
-  'trolley-open': () => { if (Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
+  'trolley-open': () => { if (ui.modal !== 'trolley' && Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
   trolley: (a) => { ui.modal = null; syncPause(); Game.trolley(+a); },
-  passport: () => { ui.modal = 'passport'; UI.update(); sfx('page'); },
-  'close-modal': () => { if (ui.modal === 'trolley' || ui.modal === 'passport') sfx('page', { gate: 'close' }); else if (ui.modal || ui.menuOpen) sfx('click', { gate: 'close' }); ui.modal = null; ui.menuOpen = false; UI.update(); },
-  menu: () => { ui.menuOpen = true; UI.update(); sfx('page'); },
+  passport: () => { if (ui.modal === 'passport') return; ui.modal = 'passport'; UI.update(); sfx('page'); },
+  'close-modal': () => {
+    if (!ui.modal && !ui.menuOpen) return;
+    const wasPage = ui.modal === 'trolley' || ui.modal === 'passport';
+    ui.modal = null; ui.menuOpen = false; UI.update();
+    sfx(wasPage ? 'page' : 'click', { gate: 'close' });
+  },
+  menu: () => { if (ui.menuOpen) return; ui.menuOpen = true; UI.update(); sfx('page'); },
   zoom: () => { sfx('click'); R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); R.measureZoom(); },
   wear: (a) => {
     const [kind, id] = a.split(':'); const r = G.save.commitProgress({ kind: 'profile', title: kind === 'title' ? id || null : G.save.data.profile.title, cover: kind === 'cover' ? id || null : G.save.data.profile.cover });
@@ -618,8 +647,8 @@ const ACTIONS = {
   'badge-note': (a) => { ui.badgeNotes[a] = !ui.badgeNotes[a]; sfx('click'); UI.update(); },
   'review-row': (a) => { ui.reviewOpen[a] = !ui.reviewOpen[a]; sfx('page'); UI.update(); },
   'summit-redraw': () => { if (Game.cur().kind === 'human') Game.summitRedraw(); },
-  'coach-next': () => UI.coachAction('next'),
-  'coach-skip': () => { changeSettings({ seenCoach: true }); UI.coachAction('skip'); UI.announce('Tips off. Turn them back on in Settings.'); },
+  'coach-next': () => { UI.coachAction('next'); sfx('click'); },
+  'coach-skip': () => { changeSettings({ seenCoach: true }); UI.coachAction('skip'); sfx('click'); UI.announce('Tips off. Turn them back on in Settings.'); },
   'coach-replay': () => { changeSettings({ seenCoach: false }); UI.coachAction('replay'); sfx('click'); UI.update(); },
   quick: () => startQuiz('quick'),
   'era-start': (a) => startQuiz('era', { era: a || 'gilded-spa' }),
@@ -646,13 +675,17 @@ const ACTIONS = {
   set: (a) => {
     const [k, v] = a.split('='); const s = G.state.settings;
     const value = v === 'true' ? true : v === 'false' ? false : isNaN(+v) ? v : +v;
-    changeSettings({ [k]: value }); sfx(k === 'softSteam' ? 'steam' : 'click'); UI.update(); // the Steam sound switch plays the steam it has just chosen
+    const changed = s[k] !== value;
+    changeSettings({ [k]: value });
+    if (k === 'softSteam' || changed) sfx(k === 'softSteam' ? 'steam' : 'click');
+    UI.update(); // the Steam sound switch plays the steam it has just chosen
   },
-  'save-conflict-dismiss': () => { ui.saveConflict = false; UI.update(); },
-  'save-conflict-title': () => { ui.saveConflict = false; turnSnap = null; G.state.trail = null; G.state.question = null; G.state.mode = null; scene('title'); },
+  'save-conflict-dismiss': () => { if (!ui.saveConflict) return; ui.saveConflict = false; UI.update(); sfx('click'); },
+  'save-conflict-title': () => { ui.saveConflict = false; turnSnap = null; G.state.trail = null; G.state.question = null; G.state.mode = null; scene('title'); sfx('click'); },
   // The text is selected either way. It is only said to be copied once the clipboard has taken it; without a clipboard (plain http) or if it refuses, the player is told to copy it themselves (P-N07).
   'copy-share': () => {
     const ta = document.querySelector('#share'); if (!ta) return; ta.select();
+    sfx('click');
     const say = (msg) => { UI.announce(msg); const note = document.querySelector('#share-note'); if (note) note.textContent = msg; };
     const refused = () => say('Press Ctrl+C to copy.');
     try { navigator.clipboard.writeText(ta.value).then(() => say('Result copied.'), refused); } catch (e) { refused(); }
@@ -736,16 +769,16 @@ function wireInput() {
   });
   document.addEventListener('change', (e) => {
     const el = e.target;
-    if (el.dataset.seatkind !== undefined) { const [k, l] = el.value.split(':'); const s = ui.setup.seats[+el.dataset.seatkind]; s.kind = k; s.level = l || 'medium'; UI.update(); }
+    if (el.dataset.seatkind !== undefined) { const [k, l] = el.value.split(':'); const s = ui.setup.seats[+el.dataset.seatkind]; s.kind = k; s.level = l || 'medium'; sfx('click'); UI.update(); }
     if (el.dataset.setting === 'volume') { changeSettings({ volume: el.value / 100 }); sfx('click'); }
   });
   document.querySelector('#btn-home').addEventListener('click', e => {
     e.currentTarget.focus({ preventScroll: true });
     if (G.state.scene === 'game') act('menu');
-    else { if (G.state.scene !== 'title') sfx('click'); goto('title'); }
+    else act('goto', 'title');
   });
-  document.querySelector('#btn-help').addEventListener('click', (e) => { e.currentTarget.focus({ preventScroll: true }); if (G.state.scene !== 'help') sfx('click'); goto('help'); });
-  document.querySelector('#btn-settings').addEventListener('click', (e) => { e.currentTarget.focus({ preventScroll: true }); if (G.state.scene !== 'settings') sfx('click'); goto('settings'); });
+  document.querySelector('#btn-help').addEventListener('click', (e) => { e.currentTarget.focus({ preventScroll: true }); act('goto', 'help'); });
+  document.querySelector('#btn-settings').addEventListener('click', (e) => { e.currentTarget.focus({ preventScroll: true }); act('goto', 'settings'); });
   document.querySelector('#btn-sound').addEventListener('click', () => { changeSettings({ sound: !G.state.settings.sound }); UI.update(); sfx('click'); });
   document.querySelector('#btn-zoom').addEventListener('click', () => act('zoom'));
 
@@ -912,7 +945,7 @@ function onKey(e) {
   }
   if (UI.blockingSheet() && !['Enter', ' ', 'Tab'].includes(k)) return done();
   if (lower === 'm') { document.querySelector('#btn-sound').click(); return done(); }
-  if (k === '?') { goto('help'); return done(); }
+  if (k === '?') { act('goto', 'help'); return done(); }
   if (k === 'Tab') return trapFocus(e);
   if (sc === 'quiz') {
     const q = st.question; if (!q) return;
