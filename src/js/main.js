@@ -240,6 +240,7 @@ function scene(name, opts = {}) {
     scores.finish(G.state.trail, { lastRecord: G.lastRecord, allowRetry: !!(turnSnap?.finish && G.save.pending.trail) });
   }
   const detour = name === 'settings' || name === 'help';
+  if (detour && G.state && !['help', 'settings'].includes(G.state.scene)) prevScene = G.state.scene;
   if (activeResultCadence()?.scene !== name) cancelResultCadence();
   if (name !== 'game' && !detour) {
     Game.stopAI();
@@ -256,7 +257,7 @@ function scene(name, opts = {}) {
   UI.showScene(name);
   syncSoundscape();
   R.resize(); R.snapCamera(); R.requestArt();
-  if (name === 'game') Game.resume();
+  if (name === 'game' && !opts.noResume) Game.resume();
   if (BG.armed && !backGuardLive()) disarmBackGuard(); // the title, the results and the winner's page leave the history as it was
 }
 let prevScene = 'title', detourReturn = null;
@@ -551,7 +552,7 @@ const ACTIONS = {
         rng: saved.rng,
         expected,
       };
-      scene('game'); sfx('click'); Game.beginTurn();
+      scene('game', { noResume: true }); sfx('click'); Game.beginTurn();
       if (recover) UI.notice('That saved choice is no longer available. Start this turn again.');
       else if (repairedCosmetics) UI.notice('Traveler pieces were restored from the saved seat order.');
     }
@@ -1357,7 +1358,7 @@ function publicState() {
     coach: { step: ui.coachStep, tip: ui.coachSaid, input: ui.input },
     say: G.say,
     ui: {
-      held: G.paused, framePending: frameId !== null, waits: Game.waits(), rng: G.rng.state,
+      held: G.paused, framePending: frameId !== null, waits: Game.waits(), aiPlan: Game.pendingPlan(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
       ceremony: !!ui.journalCeremony, dailyOffer: ui.dailyOffer ? { ...ui.dailyOffer } : null, gaugeKey: ui.gaugeKey || null, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (performance.now() - ui.revealGuardAt))), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },

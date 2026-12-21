@@ -149,28 +149,51 @@ let trailEventSeq = 0;
 const trailEvent = (t, p, intent) => ({ kind: 'event', ...intent, actionId: `r${t.round}-t${t.turn}-p${p.id}-${++trailEventSeq}-${intent.ev}` });
 
 // Keep the already chosen action and only its unspent delay across interruptions.
-let beats = [];
-function clearTimers() {
-  for (const b of beats) clearTimeout(b.id);
-  beats = []; G.timers = [];
+let beats = [], aiPlan = null;
+function clearTimers() { for (const b of beats) clearTimeout(b.id); beats = []; G.timers = []; aiPlan = null; }
+function ctxOk(c) {
+  const t = G.state?.trail;
+  return !!c && !!t && G.state.mode === 'trail' && t === c.trip && t.round === c.round && t.turn === c.turn && t.phase === c.phase
+    && cur() === c.actor && (c.rollSeq == null || (t.rollSeq || 0) === c.rollSeq)
+    && (c.phase !== 'question' || (G.state.question === c.question && G.state.question?.chosen === null));
+}
+function pruneBeats() {
+  if (aiPlan && !ctxOk(aiPlan)) aiPlan = null;
+  if (!beats.length) return;
+  beats = beats.filter((b) => {
+    if (!b.ctx || ctxOk(b.ctx)) return true;
+    if (b.id != null) { clearTimeout(b.id); G.timers = G.timers.filter((x) => x !== b.id); b.id = null; }
+    if (b.ctx === aiPlan) aiPlan = null;
+    return false;
+  });
+}
+function fireBeat(b) {
+  b.id = null;
+  if (G.state.mode !== 'trail' || G.state.scene !== 'game') return false;
+  if (b.ctx && !ctxOk(b.ctx)) { if (aiPlan === b.ctx) aiPlan = null; return false; }
+  if (aiPlan === b.ctx) aiPlan = null;
+  b.fn();
+  return true;
 }
 function arm(b) {
   b.at = performance.now() + b.left;
   const id = b.id = setTimeout(() => {
     if (G.paused || b.id !== id || !beats.includes(b)) return;
-    G.timers = G.timers.filter(x => x !== id);
-    beats = beats.filter(x => x !== b);
-    b.fn();
+    G.timers = G.timers.filter((x) => x !== id); beats = beats.filter((x) => x !== b);
+    fireBeat(b);
   }, b.left);
   G.timers.push(id);
 }
-function later(ms, fn) {
-  const b = { left: ms * (globalThis.__TEST_BEAT_STRETCH || 1), fn };
-  beats.push(b);
-  if (!G.paused) arm(b);
+function later(ms, fn, ctx = null) {
+  const b = { left: ms * (globalThis.__TEST_BEAT_STRETCH || 1), fn, ctx, id: null, at: null };
+  beats.push(b); if (!G.paused) arm(b); return b;
 }
-export function waits() {
-  return beats.map(b => G.paused ? b.left : Math.max(0, b.at - performance.now()));
+export function waits() { pruneBeats(); return beats.map((b) => (G.paused || b.at == null ? b.left : Math.max(0, b.at - performance.now()))); }
+export function pendingPlan() {
+  pruneBeats();
+  if (!aiPlan || !ctxOk(aiPlan)) return null;
+  const p = aiPlan;
+  return { round: p.round, turn: p.turn, actor: p.actor.id, phase: p.phase, kind: p.kind, stage: p.stage || null, target: p.target ?? null, picks: p.picks ? p.picks.slice() : null, ok: p.ok ?? null };
 }
 const pace = () => AI_PACE[G.state.settings.aiSpeed] || AI_PACE[DEFAULT_AI_SPEED];
 const aiDelay = (base) => Math.min(pace().cap, Math.round(base * pace().factor));
@@ -180,16 +203,20 @@ export function skipBeat() {
   const t = G.state && G.state.trail;
   if (G.paused || !t || G.state.mode !== 'trail' || G.state.scene !== 'game' || !isAI()) return false;
   if (t.phase === 'moving') { G.hooks.finish(); return true; }
-  const b = beats.slice().sort((x, y) => x.at - y.at)[0];
+  pruneBeats();
+  const b = beats.slice().sort((x, y) => (x.at ?? Infinity) - (y.at ?? Infinity))[0];
   if (!b) return false;
   clearTimeout(b.id); G.timers = G.timers.filter((x) => x !== b.id); beats = beats.filter((x) => x !== b);
-  b.fn();
-  return true;
+  return fireBeat(b);
 }
 // Phases that end the turn by themselves after a short pause, with that pause in ms.
 const HUMAN_WAIT = 700; // how long a human sees a stuck roll or a sit-out turn before it ends by itself (was 1200); Continue ends it at once
 const AUTO_END = { landed: () => (isAI() ? aiDelay(500) : 450), stuck: () => (isAI() ? 1200 : HUMAN_WAIT), skipped: () => (isAI() ? aiDelay(900) : HUMAN_WAIT) };
-function armAutoEnd(t) { const ph = t.phase; later(AUTO_END[ph](), () => { if (T() === t && t.phase === ph) endTurn(); }); }
+function armAutoEnd(t) {
+  if (G.state.scene !== 'game') return;
+  const ctx = { trip: t, phase: t.phase, round: t.round, turn: t.turn, actor: cur() };
+  later(AUTO_END[ctx.phase](), () => { if (ctxOk(ctx)) endTurn(); }, ctx);
+}
 
 export const VALID_TIMERS = [0, 10, 20, 30];
 export const timerDim = (v) => (v === 0 ? 'off' : VALID_TIMERS.includes(v) ? String(v) : 'mixed');
@@ -250,6 +277,7 @@ export function newTrail({ players, target = 6, qdiff = 'adaptive' }) {
 function humans() { return T().players.filter((p) => p.kind === 'human').length; }
 
 export function beginTurn() {
+  clearTimers();
   const t = T(); const p = cur();
   t.roll = null; t.rollSeq = 0; t.rerolled = false; t.dests = []; t.sel = 0; t.pending = null; G.state.question = null;
   if (p.skip) {
@@ -263,7 +291,7 @@ export function beginTurn() {
   aiMaybe();
 }
 
-export function pass() { if (T().phase === 'pass') { T().phase = 'roll'; G.hooks.update(); } }
+export function pass() { if (T().phase === 'pass') { clearTimers(); T().phase = 'roll'; G.hooks.update(); } }
 
 // ---------- roll and move ----------
 export function rollOptions(p, face) {
@@ -274,6 +302,7 @@ export function rollOptions(p, face) {
 }
 export function roll(force) {
   const t = T(); if (t.phase !== 'roll') return false;
+  clearTimers();
   const p = cur();
   t.roll = force ? clamp(force | 0, 1, 6) : 1 + G.rng.int(6);
   const seq = (t.rollSeq = ++rollSeq);
@@ -301,6 +330,7 @@ export const rerollCost = (p = cur()) => ECON.REROLL_COSTS[Math.min(p.rerolls | 
 export function reroll() {
   const t = T(); const p = cur(); const cost = rerollCost(p);
   if (t.phase !== 'choose' || t.rerolled || p.tickets < cost) return false;
+  clearTimers();
   p.tickets -= cost; p.rerolls = (p.rerolls | 0) + 1; t.rerolled = true; t.phase = 'roll'; sfx('debit', { cost });
   log(`${p.name} spends ${cost === 1 ? 'a ticket' : cost + ' tickets'} to re-roll.`);
   return roll();
@@ -311,6 +341,7 @@ export function choose(arg) {
   // arg: a destination node id, or undefined for the currently selected destination.
   const d = arg === undefined ? t.dests[t.sel] : t.dests.find((x) => x.node === arg);
   if (!d) return false;
+  clearTimers();
   const p = cur();
   t.phase = 'moving';
   G.hooks.update();
@@ -322,6 +353,7 @@ export function selectDest(delta) { const t = T(); if (t.phase !== 'choose' || !
 
 // ---------- resolve the landed space ----------
 function resolve() {
+  clearTimers();
   const t = T(); const p = cur(); const n = NODES[p.node];
   let events = null;
   switch (n.type) {
@@ -359,6 +391,7 @@ function resolve() {
 }
 
 function ask(category, purpose, extra = {}, events = null) {
+  clearTimers();
   const t = T(); const p = cur();
   const forceDiff = purpose === 'summit' || (purpose === 'expressLandmark' && ECON.EXPRESS_HARD) ? 'hard' : undefined;
   const landmark = ['landmark', 'warpLandmark', 'expressLandmark'].includes(purpose) ? DISTRICTS.find((x) => x.cat === category) : null;
@@ -440,6 +473,7 @@ export function answer(choice) {
     if (q.correct && person && (run === 3 || run === 5)) sfx('streak', { n: run, at: 0.34, group: 'answer' });
     return true; // quiz modes settle in quiz.js
   }
+  clearTimers();
   const t = T(); const p = cur();
   const pendingRecords = [];
   p.answered++;
@@ -529,6 +563,7 @@ export function answer(choice) {
 export function proceed() {
   const t = T(); const p = cur(); const q = G.state.question;
   if (t.phase === 'feedback') {
+    clearTimers();
     G.hooks.cancelAnswer?.();
     if (q && q.purpose === 'summit') {
       if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t); G.hooks.effect('win', p); sfx('win', { tier: 2, group: 'result' }, () => T() === t && t.phase === 'over'); G.hooks.resultCadence?.({ scene: 'win', kind: 'win', tier: 2 }); G.hooks.scene('win'); G.hooks.update(); return; }
@@ -544,21 +579,23 @@ export function proceed() {
     }
     G.state.question = null; return endTurn();
   }
-  if (t.phase === 'postcard') return endTurn();
+  if (t.phase === 'postcard') { clearTimers(); return endTurn(); }
   if (t.phase === 'stuck' || t.phase === 'skipped') { clearTimers(); return endTurn(); } // Continue: the wait for the next turn is cut short
   if (t.phase === 'orderResult') {
+    clearTimers();
     if (t.pending.ok) {
       t.pending = { kind: 'warp', options: warpOptions(p) }; t.phase = 'warp'; G.hooks.update(); aiMaybe(); return;
     }
     return endTurn();
   }
-  if (t.phase === 'jury' || t.phase === 'summit') return startPendingQuestion();
+  if (t.phase === 'jury' || t.phase === 'summit') { clearTimers(); return startPendingQuestion(); }
   return false;
 }
 
 // ---------- special spaces ----------
 export function vent(ride) {
   const t = T(); const p = cur(); if (t.phase !== 'vent') return false;
+  clearTimers();
   const cold = isColdSpring(p.node);
   if (!ride) { log(cold ? `${p.name} stays put by the cold spring.` : `${p.name} stays put by the vent.`); return endTurn(); }
   const to = t.pending.to;
@@ -582,6 +619,7 @@ export function order(arr) {
   t.pending.picks = arr.slice(0, 3); finishOrder(t.pending.picks); return true;
 }
 function finishOrder(picks) {
+  clearTimers();
   const t = T(); const p = cur(); const evs = t.pending.events;
   const ok = picks.every((ix, k) => k === 0 || evs[picks[k - 1]].y < evs[ix].y);
   t.pending.ok = ok; t.phase = 'orderResult';
@@ -596,6 +634,7 @@ export function warpOptions(p = cur()) {
 }
 export function warp(nodeId) {
   const t = T(); const p = cur(); if (t.phase !== 'warp') return false;
+  clearTimers();
   const opts = t.pending.options; const to = opts.includes(nodeId) ? nodeId : opts[0];
   t.phase = 'moving'; G.hooks.update();
   log(`${p.name} warps to ${NODES[to].name}.`);
@@ -611,6 +650,7 @@ export function trolleyOptions(p = cur()) { return TROLLEYS.filter((id) => id !=
 export function canTrolley(p = cur()) { return T().phase === 'roll' && TROLLEYS.includes(p.node) && p.tickets >= ECON.TROLLEY_COST; }
 export function trolley(nodeId) {
   const t = T(); const p = cur(); if (!canTrolley(p)) return false;
+  clearTimers();
   const opts = trolleyOptions(p); const to = opts.includes(nodeId) ? nodeId : opts[0];
   p.tickets -= ECON.TROLLEY_COST; sfx('debit', { cost: ECON.TROLLEY_COST });
   log(`${p.name} rides the trolley to ${NODES[to].name} (${ECON.TROLLEY_COST} tickets).`);
@@ -663,6 +703,7 @@ function finalLap(p) {
 }
 export function express() {
   const t = T(); const p = cur(); if (!canExpress(p)) return false;
+  clearTimers();
   const to = expressTarget(p);
   const cost = expressCost(p); const free = p.lap > 0; if (free) p.lap--;
   p.tickets -= cost; sfx(free ? 'pass' : 'debit', free ? { left: p.lap } : { cost });
@@ -691,6 +732,7 @@ function finishRecord(t) {
 // ---------- turn end ----------
 export function endTurn() {
   const t = T(); if (t.phase === 'over') return;
+  clearTimers();
   G.state.question = null; t.pending = null;
   t.turn = (t.turn + 1) % t.players.length;
   if (t.turn === 0) t.round++;
@@ -732,20 +774,32 @@ function aiChooseIndex(p) {
 
 function aiAnswerCorrect(p, diff, mult = 1) { return G.rng.next() < AI_ACC[p.level][diff] * mult; }
 
-export function aiMaybe() {
-  const t = T(); if (!t || G.state.mode !== 'trail' || G.state.scene !== 'game') return;
-  const p = cur(); if (p.kind !== 'ai') return;
-  const ph = t.phase;
-  const go = (ms, fn) => later(aiDelay(ms), () => { if (T() === t && t.phase === ph && cur() === p) fn(); });
-  switch (ph) {
-    case 'roll':
-      if (p.lap > 0 && canExpress(p)) return go(800, () => express());
-      if (canExpress(p) && p.tickets >= ECON.EXPRESS_COST && G.rng.next() < ECON.AI_EXPRESS_CHANCE[p.level]) return go(800, () => express());
-      if (canTrolley(p) && !eligible(p) && p.tickets >= 5 && G.rng.next() < 0.3) return go(800, () => trolley(trolleyOptions(p)[G.rng.int(trolleyOptions(p).length)]));
-      return go(800, () => roll());
-    case 'choose':
-      if (!t.rerolled && p.level === 'hard' && p.tickets >= rerollCost(p) + ECON.AI_REROLL_KEEP && scoreDest(p, t.dests[0].node) < 15) return go(700, () => reroll());
-      return go(900, () => { t.sel = aiChooseIndex(p); G.hooks.update(); later(aiDelay(350), () => { if (t.phase === 'choose') choose(); }); });
+function schedulePlan(plan) {
+  if (!plan) return;
+  aiPlan = plan;
+  later(aiDelay(plan.delay), () => { if (ctxOk(plan)) plan.run(); }, plan);
+}
+function decideAI(t, p) {
+  const base = { trip: t, round: t.round, turn: t.turn, actor: p, phase: t.phase, rollSeq: t.rollSeq || 0, question: t.phase === 'question' ? G.state.question : null };
+  const mk = (kind, delay, run, ex) => ({ ...base, kind, delay, run, ...ex });
+  switch (t.phase) {
+    case 'roll': {
+      if (p.lap > 0 && canExpress(p)) return mk('express', 800, () => express());
+      if (canExpress(p) && p.tickets >= ECON.EXPRESS_COST && G.rng.next() < ECON.AI_EXPRESS_CHANCE[p.level]) return mk('express', 800, () => express());
+      if (canTrolley(p) && !eligible(p) && p.tickets >= 5 && G.rng.next() < 0.3) {
+        const opts = trolleyOptions(p), target = opts[G.rng.int(opts.length)];
+        return mk('trolley', 800, () => trolley(target), { target });
+      }
+      return mk('roll', 800, () => roll());
+    }
+    case 'choose': {
+      if (!t.rerolled && p.level === 'hard' && p.tickets >= rerollCost(p) + ECON.AI_REROLL_KEEP && scoreDest(p, t.dests[0].node) < 15) return mk('reroll', 700, () => reroll());
+      const idx = aiChooseIndex(p), target = t.dests[idx]?.node;
+      return mk('choose', 900, () => {
+        t.sel = idx; G.hooks.update();
+        schedulePlan(mk('choose', 350, () => { t.sel = idx; choose(target); }, { stage: 'commit', idx, target }));
+      }, { stage: 'highlight', idx, target });
+    }
     case 'question': {
       const q = G.state.question;
       const pickWrong = () => { const w = [0, 1, 2, 3].filter((k) => k !== q.correctIndex && !q.removed.includes(k)); return w[G.rng.int(w.length)]; };
@@ -755,27 +809,34 @@ export function aiMaybe() {
       const lm = ['landmark', 'warpLandmark', 'expressLandmark'].includes(q.purpose); const hard = q.difficulty === 'hard';
       const wantsHint = !q.removed.length && freeTickets(p, q) >= lifelineCost(q) + ECON.AI_HINT_KEEP[p.level]
         && (q.purpose === 'summit' || ECON.AI_HINT_SCOPE[p.level] === 'any' || (lm && hard));
-      if (wantsHint) return go(700, () => { lifeline(); later(aiDelay(800), () => { if (G.state.question === q && q.chosen === null) reply(); }); });
-      return go(1400, reply);
+      if (wantsHint) return mk('question-hint', 700, () => { lifeline(); schedulePlan(mk('question-reply', 800, reply, { stage: 'reply' })); }, { stage: 'hint' });
+      return mk('question-reply', 1400, reply, { stage: 'reply' });
     }
-    case 'feedback': return go(2600, () => proceed());
-    case 'vent': return go(900, () => vent(scoreDest(p, t.pending.to) >= scoreDest(p, p.node)));
+    case 'feedback': return mk('proceed', 2600, () => proceed());
+    case 'vent': { const ride = scoreDest(p, t.pending.to) >= scoreDest(p, p.node); return mk('vent', 900, () => vent(ride), { ride }); }
     case 'wager': {
-      const cap = { easy: 1, medium: 2, hard: 4 }[p.level];
-      const behind = T().players.some((o) => o !== p && stampCount(o) > stampCount(p));
-      return go(900, () => setWager(Math.min(p.tickets, cap + (p.level === 'hard' && behind ? 1 : 0))));
+      const cap = { easy: 1, medium: 2, hard: 4 }[p.level], behind = t.players.some((o) => o !== p && stampCount(o) > stampCount(p));
+      const amount = Math.min(p.tickets, cap + (p.level === 'hard' && behind ? 1 : 0));
+      return mk('wager', 900, () => setWager(amount), { amount });
     }
     case 'order': {
-      const evs = t.pending.events; const right = [0, 1, 2].sort((a, b) => evs[a].y - evs[b].y);
-      const ok = aiAnswerCorrect(p, 'medium');
-      return go(1500, () => order(ok ? right : [right[1], right[0], right[2]]));
+      const evs = t.pending.events, right = [0, 1, 2].sort((a, b) => evs[a].y - evs[b].y), ok = aiAnswerCorrect(p, 'medium');
+      const picks = ok ? right : [right[1], right[0], right[2]];
+      return mk('order', 1500, () => order(picks), { ok, picks });
     }
-    case 'orderResult': case 'postcard': return go(1800, () => proceed());
-    case 'warp': return go(900, () => warp(t.pending.options[G.rng.int(t.pending.options.length)]));
-    case 'jury': case 'summit': return go(1300, () => proceed());
-    case 'pass': return go(300, () => pass());
-    default:
+    case 'orderResult': case 'postcard': return mk('proceed', 1800, () => proceed());
+    case 'warp': { const target = t.pending.options[G.rng.int(t.pending.options.length)]; return mk('warp', 900, () => warp(target), { target }); }
+    case 'jury': case 'summit': return mk('proceed', 1300, () => proceed());
+    case 'pass': return mk('pass', 300, () => pass());
+    default: return null;
   }
+}
+export function aiMaybe() {
+  const t = T(); if (!t || G.state.mode !== 'trail' || G.state.scene !== 'game') return;
+  const p = cur(); if (p.kind !== 'ai') return;
+  pruneBeats();
+  if (aiPlan && ctxOk(aiPlan) && beats.some((b) => b.ctx === aiPlan)) return;
+  schedulePlan(decideAI(t, p));
 }
 
 export function stopAI() { clearTimers(); }
@@ -784,16 +845,14 @@ export function setPaused(on) {
   G.paused = on;
   if (on) {
     const now = performance.now();
-    for (const b of beats) {
-      clearTimeout(b.id); b.id = null;
-      b.left = Math.max(0, b.at - now);
-    }
+    for (const b of beats) { clearTimeout(b.id); b.id = null; if (b.at != null) b.left = Math.max(0, b.at - now); b.at = null; }
     G.timers = [];
-  } else for (const b of beats) arm(b);
+  } else { pruneBeats(); for (const b of beats) arm(b); }
 }
 // Only a fresh board may need to select its first action.
 export function resume() {
-  const t = T(); if (beats.length || !t || G.state.mode !== 'trail' || G.state.scene !== 'game') return;
+  const t = T(); if (!t || G.state.mode !== 'trail' || G.state.scene !== 'game') return;
+  pruneBeats(); if (beats.length) return;
   if (AUTO_END[t.phase]) armAutoEnd(t);
   aiMaybe();
 }
