@@ -32,15 +32,28 @@ const SOFT_CLIP = (() => {
   for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, v = Math.abs(x); curve[i] = Math.sign(x) * (v <= CLIP_FROM ? v : CLIP_FROM + span * Math.tanh((v - CLIP_FROM) / span)); }
   return curve;
 })();
-// master gain, a limiter, the soft clip, the destination; cues enter at sfxIn, which also feeds two quiet echo taps for a little room.
-function chain(c, dest, volume) {
+// master gain, a limiter, the soft clip, the destination; cues enter at sfxIn, which also feeds two quiet echo taps
+// through a 200 Hz high-pass so dry low impacts (stamp, gavel, steam) keep their weight without muddy low reflections.
+const ROOM_HP_HZ = 200;
+function chain(c, dest, volume, room = {}) {
   const m = c.createGain(); m.gain.value = volume * MASTER_K;
   const lim = c.createDynamicsCompressor();
   lim.threshold.value = -3; lim.knee.value = 2; lim.ratio.value = 20; lim.attack.value = 0.003; lim.release.value = 0.12;
   const clip = c.createWaveShaper(); clip.curve = SOFT_CLIP; clip.oversample = '4x';
   m.connect(lim); lim.connect(clip); clip.connect(dest);
-  const s = c.createGain(); s.gain.value = SFX_LEVEL; s.connect(m);
-  for (const ms of [90, 140]) { const d = c.createDelay(0.5); d.delayTime.value = ms / 1000; const g = c.createGain(); g.gain.value = 0.16; s.connect(d); d.connect(g); g.connect(m); }
+  const s = c.createGain(); s.gain.value = SFX_LEVEL;
+  if (room.dry !== false) s.connect(m);
+  if (room.wet !== false) {
+    const hpHz = room.hp === undefined ? ROOM_HP_HZ : room.hp;
+    let wetSrc = s;
+    if (hpHz > 0) {
+      const hp1 = c.createBiquadFilter(), hp2 = c.createBiquadFilter();
+      for (const hp of [hp1, hp2]) { hp.type = 'highpass'; hp.frequency.value = hpHz; hp.Q.value = 0; }
+      s.connect(hp1); hp1.connect(hp2);
+      wetSrc = hp2;
+    }
+    for (const ms of [90, 140]) { const d = c.createDelay(0.5); d.delayTime.value = ms / 1000; const g = c.createGain(); g.gain.value = 0.16; wetSrc.connect(d); d.connect(g); g.connect(m); }
+  }
   return { master: m, sfxIn: s };
 }
 
@@ -412,7 +425,7 @@ export function sfx(name, o = {}, current) {
   lastAt[key] = at;
   if (name === 'gauge') cancelGauge();
   const out = name === 'steam' && opts.softSteam ? { ...rest, soft: true } : rest;
-  try { play(name, out); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : 700); } catch (e) { /* audio must never break the game */ }
+  try { play(name, out); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : 700, out.at || 0); } catch (e) { /* audio must never break the game */ }
 }
 export const SOUND_NAMES = Object.keys(PRESETS);
 
@@ -425,6 +438,7 @@ export const audioInfo = () => ({
   music: kit && kit.music.score ? Object.keys(SCORES).find((k) => SCORES[k] === kit.music.score) : null,
   ambience: kit && kit.amb.scene ? Object.keys(SCENES).find((k) => SCENES[k] === kit.amb.scene) : null,
   gains: { master: master ? master.gain.value : null, sfx: sfxIn ? sfxIn.gain.value : null },
+  musicBus: kit?.music.levels ? kit.music.levels() : null,
   levels: { on: opts.on, effects: opts.effects, music: opts.on && opts.music ? MUSIC_LEVEL : 0, ambience: opts.on && opts.ambience ? AMB_LEVEL : 0 },
   bars: kit && kit.music.info() ? kit.music.info().bars : 0, want: { ...want },
 });
@@ -435,7 +449,7 @@ export const audioInfo = () => ({
 // o: the options the cue is played with ('cue:' pieces only; the default is a first right answer in the middle).
 export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAULT_VOLUME, o = { streak: 1, i: 2, pan: 0 }) {
   const build = (oc, dest) => {
-    const { master: m, sfxIn: s } = chain(oc, dest, volume);
+    const { master: m, sfxIn: s } = chain(oc, dest, volume, o && o._room ? o._room : {});
     const k = makeAudioKit(oc, m, { seed: 11, music: MUSIC_LEVEL, ambience: AMB_LEVEL });
     // A cue is built by the same preset code as in play: point it at the offline context for the call, then put the live one back.
     const cue = (n, at, o = {}) => { const live = { ac, sfxIn, noiseBuf }; ac = oc; sfxIn = s; noiseBuf = makeNoise(oc); cueBase = at; try { play(n, o); } finally { ({ ac, sfxIn, noiseBuf } = live); cueBase = 0; } };
