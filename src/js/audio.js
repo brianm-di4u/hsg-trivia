@@ -95,7 +95,7 @@ function applyGains(now) {
 // Tier 2 win has a long pad running from 0.6 s + 0.45 s attack + 2.1 s decay = 3.15 s.
 export const RESULT_CADENCE_MS = { consolation: 950, win0: 2050, win1: 2050, win2: 3250 };
 export const RESULT_OUTGOING_FADE = 0.35;
-let want = { music: null, ambience: null, wind: 0, tension: 0 };
+let want = { music: null, ambience: null, wind: 0, tension: 0, clock: 0, clockRem: 0 };
 let resultCadence = null, resultCadenceSeq = 0, resultCadenceCb = null;
 export function onResultCadenceEnd(fn) { resultCadenceCb = typeof fn === 'function' ? fn : null; }
 export function activeResultCadence() {
@@ -142,9 +142,10 @@ function applyLayers(stopFade = 0.6) {
   if (!kit || kit.held || !ac || ac.state !== 'running') return;
   const m = opts.on && opts.music, a = opts.on && opts.ambience;
   kit.music.level(m ? MUSIC_LEVEL : 0); kit.amb.level(a ? AMB_LEVEL : 0);
+  kit.music.setClock(!!want.clock, want.clock ? want.clockRem : 0);
+  kit.music.intensity(want.tension); kit.amb.set('wind', want.wind);
   if (m && want.music && SCORES[want.music]) kit.music.play(SCORES[want.music], { fade: 1.8 }); else kit.music.stop(stopFade);
   if (a && want.ambience && SCENES[want.ambience]) kit.amb.play(SCENES[want.ambience], { fade: 3 }); else kit.amb.stop(1);
-  kit.music.intensity(want.tension); kit.amb.set('wind', want.wind);
   if ((m && want.music && SCORES[want.music]) || (a && want.ambience && SCENES[want.ambience]) || kit.retiring > 0) kit.start();
   else kit.stop();
 }
@@ -154,7 +155,7 @@ export function setSoundscape(next) {
   const changed = ['music', 'ambience'].some((k) => rest[k] !== undefined && rest[k] !== want[k]);
   want = { ...want, ...rest };
   if (changed) applyLayers(typeof musicFade === 'number' ? musicFade : 0.6);
-  else if (kit) { kit.music.intensity(want.tension); kit.amb.set('wind', want.wind); }
+  else if (kit) { kit.music.setClock(!!want.clock, want.clock ? want.clockRem : 0); kit.music.intensity(want.tension); kit.amb.set('wind', want.wind); }
 }
 
 export function setAudio({ on, volume, effects, music, ambience, softSteam }) {
@@ -529,6 +530,7 @@ export const audioInfo = () => ({
   gains: { master: master ? master.gain.value : null, sfx: sfxIn ? sfxIn.gain.value : null },
   musicBus: kit?.music.levels ? kit.music.levels() : null,
   cadence: activeResultCadence(),
+  deadline: kit?.music.deadlineInfo ? kit.music.deadlineInfo() : null,
   levels: { on: opts.on, effects: opts.effects, music: opts.on && opts.music ? MUSIC_LEVEL : 0, ambience: opts.on && opts.ambience ? AMB_LEVEL : 0 },
   bars: kit && kit.music.info() ? kit.music.info().bars : 0, want: { ...want },
 });
@@ -547,7 +549,13 @@ export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAUL
     const offlineGauge = new Set();
     // A cue is built by the same preset code as in play: point it at the offline context for the call, then put the live one back.
     const cue = (n, at, co = {}) => { const live = { ac, sfxIn, noiseBuf }; ac = oc; sfxIn = s; noiseBuf = makeNoise(oc); cueBase = at; try { play(n, co, null, offlineGauge); } finally { ({ ac, sfxIn, noiseBuf } = live); cueBase = 0; } };
-    if (SCORES[name]) { k.music.play(SCORES[name], { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); return () => k.music.info(); }
+    if (SCORES[name]) {
+      if (o && typeof o.clock === 'boolean') k.music.setClock(o.clock, typeof o.clockRem === 'number' ? o.clockRem : null);
+      if (o && typeof o.tension === 'number') k.music.intensity(o.tension);
+      k.music.play(SCORES[name], { fade: 0.02, at: 0 });
+      k.scheduleUntil(seconds);
+      return () => ({ ...k.music.info(), deadline: k.music.deadlineInfo() });
+    }
     if (SCENES[name]) { k.amb.play(SCENES[name], { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); return () => ({ scene: name }); }
     if (name === 'mix') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); cue('win', 5, { tier: 2 }); return () => k.music.info(); }
     if (name === 'busy' || name === 'final-lap') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); for (const n of ['stamp', 'correct']) cue(n, 5, { streak: 3, i: 2 }); if (name === 'final-lap') cue('bell', 5); cue('coin', 5.34); return () => k.music.info(); }

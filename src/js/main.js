@@ -1,7 +1,7 @@
 // Boot, main loop, save/load, input wiring and the window.__game test hooks.
 import { makeRng, deepMerge, todayISO } from './util.js';
 import { BANK, CAT, getQ } from './data.js';
-import { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, SPUR_ENTRY, BOARD_W, BOARD_H, GEO_META, stampCount } from './board.js';
+import { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, SPUR_ENTRY, BOARD_W, BOARD_H, GEO_META, stampCount, hops } from './board.js';
 import * as Game from './game.js';
 import { G } from './game.js';
 import * as Quiz from './quiz.js';
@@ -316,6 +316,7 @@ G.hooks.update = () => {
   const st = G.state;
   if (st.mode !== 'trail' && st.quiz && st.question) scores.quizQuestion(st.quiz, st.question);
   UI.update();
+  syncSoundscape();
 };
 G.hooks.markDirty = () => R.markDirty();
 G.hooks.onRoll = () => R.onRoll();
@@ -1153,31 +1154,47 @@ function syncPause() {
   Game.setPaused(on);
   setAudioPaused(localBlocked);
   setAudioHostHold(hostHeld);
+  syncSoundscape();
 }
 
 // Which music and which place the sound should be in: the title's rag in menus, the board's swing in play, the ticking piece
 // under a question, the climbing piece on the spur and at the Summit question; the valley's ambience, and the district of the
 // active token on the board. Cheap enough for every frame: it only speaks to the audio when the answer changes.
+const SPUR_MAX_HOPS = Math.max(1, hops(SPUR_ENTRY, TOWER, true));
 let soundKey = '';
 function syncSoundscape() {
-  const st = G.state, t = st.trail; let music = 'title', ambience = 'valley', wind = 0, tension = 0, musicFade;
+  const st = G.state; if (!st) return;
+  const t = st.trail;
+  let music = 'title', ambience = 'valley', wind = 0, tension = 0, clock = 0, clockRem = 0, musicFade;
   const cad = activeResultCadence();
   if (cad && st.scene === cad.scene) {
     music = null;
     ambience = cad.ambience || 'valley';
     wind = cad.wind || 0;
     musicFade = RESULT_OUTGOING_FADE;
-  } else if (st.scene === 'quiz') { music = 'question'; const q = st.question; tension = q && q.chosen === null && q.timeMax > 0 && q.timeLeft <= 5 ? 1 : 0; }
-  else if (st.scene === 'game' && t) {
+  } else if (st.scene === 'quiz') {
+    music = 'question';
+  } else if (st.scene === 'game' && t) {
     const p = Game.cur(), n = NODES[p.node], q = st.question, asking = (t.phase === 'question' || t.phase === 'feedback') && q;
     const climbing = n.district === 'mountain' || (asking && q.purpose === 'summit');
     music = climbing ? 'summit' : asking ? 'question' : 'board';
     ambience = n.district && n.district !== 'mountain' ? n.district : n.district === 'mountain' ? 'mountain' : 'valley';
-    if (ambience === 'mountain') { const spur = NODES.filter((x) => x.spur); wind = Math.max(0, spur.indexOf(n)) / (spur.length - 1); }
-    tension = asking && t.phase === 'question' && q.chosen === null && q.timeMax > 0 && q.timeLeft <= 5 ? 1 : 0;
+    if (ambience === 'mountain') {
+      const rem = hops(n.id, TOWER, true);
+      wind = Math.max(0, Math.min(1, 1 - rem / SPUR_MAX_HOPS));
+    }
   }
-  const key = [music || 'none', ambience, wind.toFixed(2), tension].join('|');
-  if (key !== soundKey) { soundKey = key; setSoundscape(musicFade !== undefined ? { music, ambience, wind, tension, musicFade } : { music, ambience, wind, tension }); }
+  if (timerRunning()) {
+    const q = st.question;
+    clock = 1;
+    clockRem = q ? Math.max(0, q.timeLeft) : 0;
+    tension = q && q.timeLeft <= 5 ? 1 : 0;
+  }
+  const key = [music || 'none', ambience, wind.toFixed(2), tension, clock, clock ? Math.ceil(clockRem) : 0].join('|');
+  if (key !== soundKey) {
+    soundKey = key;
+    setSoundscape(musicFade !== undefined ? { music, ambience, wind, tension, clock, clockRem, musicFade } : { music, ambience, wind, tension, clock, clockRem });
+  }
 }
 onResultCadenceEnd(syncSoundscape);
 let lastT = null, fpsFrames = 0;
@@ -1340,7 +1357,7 @@ window.__game = {
     }
     if (s.question !== undefined) st.question = s.question === null ? null : Object.assign(st.question || {}, s.question);
     if (s.asked) st.asked = s.asked.slice();
-    UI.update(); return true;
+    UI.update(); syncSoundscape(); return true;
   },
   // Idle = no pending paint revision, no tween, camera settled, board art decoded, and the modal's 0.22 s rise transition has finished.
   isIdle() { const now = performance.now(); return !R.view.dirty && (R.view.paintedRev | 0) >= (R.view.rev | 0) && !R.view.lost && !R.isAnimating() && R.camSettled() && !R.artBusy() && (R.view.reduced || (now - ui.modalAt > 300 && now - ui.revealAt > 760 && now - (ui.answerAt || 0) > 1000)); },

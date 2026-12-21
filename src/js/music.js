@@ -16,9 +16,9 @@ export const SCORES = {
     perc: { b: [1, 3], h: [1.5, 3.5], gain: 0.5 },
     lp: 3800, delay: 0.2, delayBeats: 0.75,
   },
-  // A question on the table: A minor, dry, a wood-block tick on every beat. Tension doubles the tick. About 77 s.
+  // A question on the table: A minor, dry, a wood-block tick on every beat while a timer runs. Tension doubles the tick. About 77 s.
   question: {
-    bpm: 100, key: 57, scale: MINOR, sevenths: [4], form: 'AABA',
+    bpm: 100, key: 57, scale: MINOR, sevenths: [4], form: 'AABA', clockPerc: true,
     sections: { A: [0, 5, 3, 6, 0, 5, 3, 4], B: [3, 3, 6, 6, 5, 5, 4, 4] },
     pad: { inst: 'organ', gain: 0.026 },
     bass: { inst: 'pluck', pattern: 'two', gain: 0.07 },

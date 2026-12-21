@@ -19,7 +19,7 @@ export function makeAudioKit(ctx, out, opt = {}) {
   { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1; }
   const noise = (t, dur) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(t, rr(0, 1.9)); if (dur) s.stop(t + dur); return s; };
 
-  let mLevel = opt.music ?? 0.5, aLevel = opt.ambience ?? 0.5, inten = 0, held = false, timer = 0;
+  let mLevel = opt.music ?? 0.5, aLevel = opt.ambience ?? 0.5, inten = 0, clockOn = true, clockEndsAt = null, held = false, timer = 0;
   // Keep user preference level separate from transient cue ducking so saves or settings sync never cancel an active duck,
   // and toggling music off during a duck tail stays muted once the duck releases.
   const musicLevelBus = gain(mLevel, out), musicBus = gain(1, musicLevelBus), ambBus = gain(aLevel, out);
@@ -62,11 +62,11 @@ export function makeAudioKit(ctx, out, opt = {}) {
     for (const [mult, pg] of ins.parts || []) { const o = ctx.createOscillator(); o.frequency.value = f * mult; o.connect(gain(pg, env)); o.start(t); o.stop(end + 0.05); }
   }
   const DRUM = {
-    k: (m, t, v) => { const o = ctx.createOscillator(), e = gain(0.0001, m.lp); o.frequency.setValueAtTime(115, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.11); e.gain.setValueAtTime(v, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.16); o.connect(e); o.start(t); o.stop(t + 0.2); },
-    s: (m, t, v) => { const e = gain(0.0001, lowpass(1900, m.inp, 'bandpass', 0.8)); e.gain.setValueAtTime(v * 0.9, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.13); noise(t, 0.15).connect(e); },
-    h: (m, t, v) => { const e = gain(0.0001, lowpass(6500, m.lp, 'highpass')); e.gain.setValueAtTime(v * 0.35, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.04); noise(t, 0.06).connect(e); },
-    t: (m, t, v) => { const o = ctx.createOscillator(), e = gain(0.0001, m.lp); o.frequency.value = 1750; e.gain.setValueAtTime(v * 0.7, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.035); o.connect(e); o.start(t); o.stop(t + 0.05); },   // wood-block tick
-    b: (m, t, v) => { const e = gain(0.0001, lowpass(3200, m.inp, 'bandpass', 0.5)); e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(v * 0.4, t + 0.03); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); noise(t, 0.22).connect(e); },   // brush
+    k: (m, t, v, lp = m.lp, inp = m.inp, track = null) => { const o = ctx.createOscillator(), e = gain(0.0001, lp); o.frequency.setValueAtTime(115, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.11); e.gain.setValueAtTime(v, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.16); o.connect(e); o.start(t); o.stop(t + 0.2); if (track) track.push({ src: o, env: e, startAt: t, endAt: t + 0.2 }); },
+    s: (m, t, v, lp = m.lp, inp = m.inp, track = null) => { const e = gain(0.0001, lowpass(1900, inp, 'bandpass', 0.8)); e.gain.setValueAtTime(v * 0.9, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.13); const s = noise(t, 0.15); s.connect(e); if (track) track.push({ src: s, env: e, startAt: t, endAt: t + 0.15 }); },
+    h: (m, t, v, lp = m.lp, inp = m.inp, track = null) => { const e = gain(0.0001, lowpass(6500, lp, 'highpass')); e.gain.setValueAtTime(v * 0.35, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.04); const s = noise(t, 0.06); s.connect(e); if (track) track.push({ src: s, env: e, startAt: t, endAt: t + 0.06 }); },
+    t: (m, t, v, lp = m.lp, inp = m.inp, track = null) => { const o = ctx.createOscillator(), e = gain(0.0001, lp); o.frequency.value = 1750; e.gain.setValueAtTime(v * 0.7, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.035); o.connect(e); o.start(t); o.stop(t + 0.05); if (track) track.push({ src: o, env: e, startAt: t, endAt: t + 0.05 }); },   // wood-block tick
+    b: (m, t, v, lp = m.lp, inp = m.inp, track = null) => { const e = gain(0.0001, lowpass(3200, inp, 'bandpass', 0.5)); e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(v * 0.4, t + 0.03); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); const s = noise(t, 0.22); s.connect(e); if (track) track.push({ src: s, env: e, startAt: t, endAt: t + 0.22 }); },   // brush
   };
 
   // ------------------------------------------------------------------------------------------------- music
@@ -81,6 +81,7 @@ export function makeAudioKit(ctx, out, opt = {}) {
   //     lead: { inst: 'mallet', gain: 0.09, oct: 1, lo: -2, hi: 9, classes: [0,1,2,4,5], vary: 0.3, rest: 0.15,
   //             rhythms: [[0,3,4,6], ...] (steps in the bar) },
   //     perc: { k: [0, 2], s: [1, 3], h: [0.5, 1.5, 2.5, 3.5], gain: 0.5 }, perc2: {...} (added at high intensity),
+  //     clockPerc: true (gates perc on a running answer timer and cancels future hits on answer/hold),
   //     lp: 4200, delay: 0.18 (echo level, 0 for none), delayBeats: 0.75 }
   // The lead is composed once per section bar and remembered, so A sounds like A each time it returns; on
   // every return a bar has a `vary` chance of a small variation that is not remembered.
@@ -100,14 +101,41 @@ export function makeAudioKit(ctx, out, opt = {}) {
     return bars;
   }
   function mStart(score, at, fade) {
-    const bus = gain(0.0001, musicBus), lp = lowpass(score.lp || 4200, bus), inp = gain(1, lp), nodes = [bus, lp, inp];
+    const bus = gain(0.0001, musicBus), lp = lowpass(score.lp || 4200, bus), inp = gain(1, lp);
+    const clockBus = gain(clockOn ? 1 : 0.0001, lp), tensionBus = gain(inten > 0.5 ? 1 : 0.0001, lp);
+    const nodes = [bus, lp, inp, clockBus, tensionBus];
     if (score.delay !== 0) {
       const d = ctx.createDelay(1.5); d.delayTime.value = Math.min(1.4, (60 / score.bpm) * (score.delayBeats || 0.75));
       const fb = gain(0.3, d), wet = gain(score.delay ?? 0.18, lp); inp.connect(d); d.connect(fb); d.connect(wet); nodes.push(d, fb, wet);
     }
     bus.gain.setValueAtTime(0.0001, at); bus.gain.linearRampToValueAtTime(1, at + Math.max(fade, 0.02));
     const old = memo.get(score) || {};
-    return { score, bus, lp, inp, nodes, bars: buildBars(score), t: at, bar: old.bar || 0, mem: old.mem || {}, rh: old.rh || {}, prev: old.prev ?? 4, dir: old.dir || 1, sigs: old.sigs || new Set(), pitches: old.pitches || new Set(), notes: old.notes || 0 };
+    return { score, bus, lp, inp, clockBus, tensionBus, clockVoices: [], tensionVoices: [], clockScheduled: 0, tensionScheduled: 0, clockCanceled: 0, tensionCanceled: 0, nodes, bars: buildBars(score), t: at, bar: old.bar || 0, mem: old.mem || {}, rh: old.rh || {}, prev: old.prev ?? 4, dir: old.dir || 1, sigs: old.sigs || new Set(), pitches: old.pitches || new Set(), notes: old.notes || 0 };
+  }
+  function retireLayerVoices(m, bus, list, kind, now = ctx.currentTime) {
+    try {
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), now);
+      bus.gain.linearRampToValueAtTime(0.0001, now + 0.015);
+    } catch (e) { /* bus already retired */ }
+    for (const v of list) {
+      try {
+        if (v.startAt > now + 0.002) {
+          v.env.gain.cancelScheduledValues(now);
+          v.env.gain.setValueAtTime(0, now);
+          try { v.src.stop(now); } catch (e) { /* already stopped */ }
+          try { v.src.disconnect(); } catch (e) { /* already disconnected */ }
+          if (kind === 'clock') m.clockCanceled++;
+          else m.tensionCanceled++;
+        } else if (v.endAt > now) {
+          v.env.gain.cancelScheduledValues(now);
+          v.env.gain.setValueAtTime(Math.max(0.0001, v.env.gain.value), now);
+          v.env.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
+          try { v.src.stop(now + 0.02); } catch (e) { /* already stopped */ }
+        }
+      } catch (e) { /* already retired */ }
+    }
+    list.length = 0;
   }
   function genMotif(m, B, spbar, spb) {
     const s = m.score, L = s.lead, classes = L.classes || [0, 1, 2, 4, 5], lo = L.lo ?? -2, hi = L.hi ?? 9;
@@ -155,6 +183,9 @@ export function makeAudioKit(ctx, out, opt = {}) {
     const deg = (d) => s.key + sc[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
     const fold = (n, lo) => lo + (((n - lo) % 12) + 12) % 12;
     const chord = [B.d, B.d + 2, B.d + 4].concat((s.sevenths || []).includes(((B.d % 7) + 7) % 7) ? [B.d + 6] : []);
+    const now = ctx.currentTime;
+    if (m.clockVoices.length) m.clockVoices = m.clockVoices.filter((v) => v.endAt > now);
+    if (m.tensionVoices.length) m.tensionVoices = m.tensionVoices.filter((v) => v.endAt > now);
     if (s.pad && B.first) for (const d of chord) voice(m, t0, fold(deg(d), s.key - 5), barDur * B.len, INST[s.pad.inst || 'pad'], (s.pad.gain ?? 0.05), rr(-0.4, 0.4), false);
     if (s.bass) {
       const ins = INST[s.bass.inst || 'bass'], lo = s.key - 24 + 12 * (s.bass.oct || 0), g = s.bass.gain ?? 0.12, root = fold(deg(B.d), lo);
@@ -168,7 +199,33 @@ export function makeAudioKit(ctx, out, opt = {}) {
       }
     }
     if (s.comp) for (const b of s.comp.at || [1, 3]) { const st = Math.round(b * spb); for (const d of chord) voice(m, at(st), fold(deg(d), s.key + 12 * (s.comp.oct || 0)), beat * (s.comp.len || 0.4), INST[s.comp.inst || 'piano'], (s.comp.gain ?? 0.04), s.comp.pan || 0, false); }
-    for (const P of [s.perc, inten > 0.5 ? s.perc2 : null]) if (P) for (const key of Object.keys(DRUM)) for (const b of P[key] || []) DRUM[key](m, at(Math.round(b * spb)), (P.gain ?? 0.5) * 0.3);
+    if (s.perc) {
+      if (s.clockPerc) {
+        if (clockOn) {
+          for (const key of Object.keys(DRUM)) for (const b of s.perc[key] || []) {
+            const ht = at(Math.round(b * spb));
+            if (clockEndsAt !== null && ht > clockEndsAt + 0.02) continue;
+            DRUM[key](m, ht, (s.perc.gain ?? 0.5) * 0.3, m.clockBus, m.clockBus, m.clockVoices);
+            m.clockScheduled++;
+          }
+        }
+      } else {
+        for (const key of Object.keys(DRUM)) for (const b of s.perc[key] || []) DRUM[key](m, at(Math.round(b * spb)), (s.perc.gain ?? 0.5) * 0.3);
+      }
+    }
+    if (s.perc2 && (!s.clockPerc || clockOn)) {
+      const wantTension = inten > 0.5 || (s.clockPerc && clockEndsAt !== null && (clockEndsAt - (t0 + barDur)) <= 5.05);
+      if (wantTension) {
+        for (const key of Object.keys(DRUM)) for (const b of s.perc2[key] || []) {
+          const ht = at(Math.round(b * spb));
+          if (s.clockPerc && clockEndsAt !== null && (ht > clockEndsAt + 0.02 || (clockEndsAt - ht) > 5.05)) continue;
+          if (!s.clockPerc && inten <= 0.5) continue;
+          if (inten <= 0.5 && ht > now + 0.02) m.tensionBus.gain.setValueAtTime(1, ht - 0.002);
+          DRUM[key](m, ht, (s.perc2.gain ?? 0.5) * 0.3, m.tensionBus, m.tensionBus, m.tensionVoices);
+          m.tensionScheduled++;
+        }
+      }
+    }
     if (s.lead) {
       const L = s.lead, key = B.label + ':' + B.i; let mot = m.mem[key];
       if (!mot) mot = m.mem[key] = genMotif(m, B, spbar, spb); else if (rnd() < (L.vary ?? 0.3)) mot = varyMotif(m, mot, B, spbar);
@@ -215,7 +272,12 @@ export function makeAudioKit(ctx, out, opt = {}) {
     play(score, o = {}) {
       const at = o.at ?? ctx.currentTime + 0.03, fade = o.fade ?? 1.2;
       if (cur && cur.score === score) return;
-      if (cur) { memo.set(cur.score, { bar: cur.bar, mem: cur.mem, rh: cur.rh, prev: cur.prev, dir: cur.dir, sigs: cur.sigs, pitches: cur.pitches, notes: cur.notes }); retire(cur.bus, cur.nodes, at, fade); }
+      if (cur) {
+        retireLayerVoices(cur, cur.clockBus, cur.clockVoices, 'clock', at);
+        retireLayerVoices(cur, cur.tensionBus, cur.tensionVoices, 'tension', at);
+        memo.set(cur.score, { bar: cur.bar, mem: cur.mem, rh: cur.rh, prev: cur.prev, dir: cur.dir, sigs: cur.sigs, pitches: cur.pitches, notes: cur.notes });
+        retire(cur.bus, cur.nodes, at, fade);
+      }
       cur = score ? mStart(score, at, fade) : null;
     },
     stop(fade = 1) { music.play(null, { fade }); },
@@ -243,7 +305,49 @@ export function makeAudioKit(ctx, out, opt = {}) {
       const active = ducks.filter((d) => d.end > now + 0.001).map((d) => ({ db: d.db, start: d.start, end: d.end, tag: d.tag }));
       return { level: musicLevelBus.gain.value, duck: musicBus.gain.value, targetLevel: mLevel, activeDucks: active };
     },
-    intensity(x) { inten = Math.max(0, Math.min(1, x)); },
+    setClock(on, remSec = null) {
+      const next = !!on, now = ctx.currentTime;
+      clockEndsAt = next && typeof remSec === 'number' && remSec > 0 ? now + remSec : null;
+      const was = clockOn;
+      clockOn = next;
+      if (!cur) return;
+      if (!next) {
+        if (was || cur.clockVoices.length) retireLayerVoices(cur, cur.clockBus, cur.clockVoices, 'clock', now);
+        if (cur.score.clockPerc && cur.tensionVoices.length) retireLayerVoices(cur, cur.tensionBus, cur.tensionVoices, 'tension', now);
+      } else if (!was) {
+        cur.clockBus.gain.cancelScheduledValues(now);
+        cur.clockBus.gain.setValueAtTime(1, now);
+        if (inten > 0.5) {
+          cur.tensionBus.gain.cancelScheduledValues(now);
+          cur.tensionBus.gain.setValueAtTime(1, now);
+        }
+      }
+    },
+    intensity(x) {
+      const prev = inten;
+      inten = Math.max(0, Math.min(1, x));
+      if (!cur) return;
+      const now = ctx.currentTime;
+      if (inten <= 0.5) {
+        if (prev > 0.5 || cur.tensionVoices.length) retireLayerVoices(cur, cur.tensionBus, cur.tensionVoices, 'tension', now);
+      } else if (prev <= 0.5) {
+        cur.tensionBus.gain.cancelScheduledValues(now);
+        cur.tensionBus.gain.setValueAtTime(1, now);
+      }
+    },
+    deadlineInfo() {
+      const now = ctx.currentTime;
+      return {
+        clockOn,
+        tension: inten,
+        clockActiveVoices: cur ? cur.clockVoices.filter((v) => v.endAt > now).length : 0,
+        tensionActiveVoices: cur ? cur.tensionVoices.filter((v) => v.endAt > now).length : 0,
+        clockScheduled: cur?.clockScheduled || 0,
+        tensionScheduled: cur?.tensionScheduled || 0,
+        clockCanceled: cur?.clockCanceled || 0,
+        tensionCanceled: cur?.tensionCanceled || 0,
+      };
+    },
     get score() { return cur && cur.score; },
     // For tests: how much the lead has really varied so far.
     info() { return cur ? { bars: cur.bar, formBars: cur.bars.length, distinctBars: cur.sigs.size, notes: cur.notes, pitches: cur.pitches.size } : null; },
