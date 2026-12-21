@@ -2261,7 +2261,7 @@ let pageAway = false, held = typeof document !== 'undefined' && document.visibil
 const liveCues = new Set();
 const liveGauge = new Set();
 const liveAnswer = new Set();
-let activeCue = null, activeGroup = null;
+let activeCue = null, activeGroup = null, activeGaugeSeq = null;
 function track(source, onEnd) {
   if (source.context !== ac || typeof ac.startRendering === 'function') return;
   liveCues.add(source);
@@ -2290,9 +2290,19 @@ function retireGroup(set, tNow = ac ? ac.currentTime : 0) {
   }
   set.clear();
 }
-function cancelGauge() {
-  if (pending?.name === 'gauge') pending = null;
-  retireGroup(liveGauge);
+function cancelGauge(tNow = ac ? ac.currentTime : 0, set = liveGauge) {
+  if (set === liveGauge && pending?.name === 'gauge') pending = null;
+  if (!set.size) return;
+  const rel = 0.012;
+  for (const seq of set) {
+    try {
+      seq.out.gain.cancelScheduledValues(tNow);
+      seq.out.gain.setValueAtTime(Math.max(0.0001, seq.out.gain.value), tNow);
+      seq.out.gain.exponentialRampToValueAtTime(0.0001, tNow + rel);
+    } catch (e) { /* already retired */ }
+    retireGroup(seq.voices, tNow);
+  }
+  set.clear();
 }
 function cancelAnswerCues() {
   if (pending?.options?.group === 'answer') pending = null;
@@ -2387,10 +2397,11 @@ function tone({ type = 'sine', f = 440, f2 = null, t = 0, a = 0.005, d = 0.15, v
   g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(v, now + a); g.gain.exponentialRampToValueAtTime(0.0001, now + a + d);
   let node = g;
   if (q) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = q; fl.connect(g); node = fl; }
-  g.connect(panned(pan, sfxIn));
-  const liveSet = ac && typeof ac.startRendering !== 'function'
-    ? (activeCue === 'gauge' ? liveGauge : activeGroup === 'answer' ? liveAnswer : null)
-    : null;
+  const dest = activeGaugeSeq ? activeGaugeSeq.out : sfxIn;
+  g.connect(panned(pan, dest));
+  const liveSet = activeGaugeSeq
+    ? activeGaugeSeq.voices
+    : (ac && typeof ac.startRendering !== 'function' && activeGroup === 'answer' ? liveAnswer : null);
   const oscs = [];
   const handle = liveSet ? { g, oscs, startAt: now } : null;
   if (handle) liveSet.add(handle);
@@ -2513,7 +2524,20 @@ const PRESETS = {
 };
 const STEAM_SOFT_TRIM = 1.3; // the softer steam's level against the classic one (the classic is 1, which was also the softer one's first try); measured so the two peak alike
 const TRIM = { hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
-const play = (name, o, group = null) => { trim = TRIM[name] || 1; const base = cueBase, prevCue = activeCue, prevGroup = activeGroup; activeCue = name; activeGroup = group; cueBase += ac.currentTime + (o.at || 0); try { PRESETS[name](o); } finally { trim = 1; cueBase = base; activeCue = prevCue; activeGroup = prevGroup; } };
+const play = (name, o, group = null, gaugeSet = liveGauge) => {
+  trim = TRIM[name] || 1;
+  const base = cueBase, prevCue = activeCue, prevGroup = activeGroup, prevGauge = activeGaugeSeq;
+  activeCue = name; activeGroup = group;
+  if (name === 'gauge') {
+    const out = ac.createGain(); out.gain.value = 1; out.connect(sfxIn);
+    activeGaugeSeq = { out, voices: new Set() };
+    gaugeSet.add(activeGaugeSeq);
+  } else {
+    activeGaugeSeq = null;
+  }
+  cueBase += ac.currentTime + (o.at || 0);
+  try { PRESETS[name](o); } finally { trim = 1; cueBase = base; activeCue = prevCue; activeGroup = prevGroup; activeGaugeSeq = prevGauge; }
+};
 const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, stamp: 5 };
 
 const MIN_GAP = { hop: 40 }, DEFAULT_GAP = 80, lastAt = {};
@@ -2550,7 +2574,8 @@ function audioRender(name, seconds = 30, wantWav = false, volume = DEFAULT_VOLUM
   const build = (oc, dest) => {
     const { master: m, sfxIn: s } = chain(oc, dest, volume, o && o._room ? o._room : {});
     const k = makeAudioKit(oc, m, { seed: 11, music: MUSIC_LEVEL, ambience: AMB_LEVEL });
-    const cue = (n, at, co = {}) => { const live = { ac, sfxIn, noiseBuf }; ac = oc; sfxIn = s; noiseBuf = makeNoise(oc); cueBase = at; try { play(n, co); } finally { ({ ac, sfxIn, noiseBuf } = live); cueBase = 0; } };
+    const offlineGauge = new Set();
+    const cue = (n, at, co = {}) => { const live = { ac, sfxIn, noiseBuf }; ac = oc; sfxIn = s; noiseBuf = makeNoise(oc); cueBase = at; try { play(n, co, null, offlineGauge); } finally { ({ ac, sfxIn, noiseBuf } = live); cueBase = 0; } };
     if (SCORES[name]) { k.music.play(SCORES[name], { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); return () => k.music.info(); }
     if (SCENES[name]) { k.amb.play(SCENES[name], { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); return () => ({ scene: name }); }
     if (name === 'mix') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); cue('win', 5, { tier: 2 }); return () => k.music.info(); }
@@ -2565,6 +2590,14 @@ function audioRender(name, seconds = 30, wantWav = false, volume = DEFAULT_VOLUM
       cue('bell', 5 + bellAt);
       cue('streak', 5 + streakAt, { n: 5 });
       return () => ({ ...k.music.info(), timeline: { correct: 5, stamp: 5 + stampAt, coin: 5 + coinAt, bell: 5 + bellAt, streak: 5 + streakAt } });
+    }
+    if (name === 'reroll-6-1' || name === 'reroll-1-1') {
+      const first = name === 'reroll-6-1' ? 6 : 1, cut = typeof o?.rerollAt === 'number' ? o.rerollAt : 0.3;
+      cue('gauge', 0, { n: first });
+      cancelGauge(cut, offlineGauge);
+      cue('debit', cut, { cost: 1 });
+      cue('gauge', cut, { n: 1 });
+      return () => ({ first, replacement: 1, cut, settleAt: +(cut + 0.24).toFixed(3) });
     }
     if (name.startsWith('cue:') && PRESETS[name.slice(4)]) { cue(name.slice(4), 0, o); return () => ({ cue: name.slice(4) }); }
     throw new Error('unknown audio piece: ' + name);
