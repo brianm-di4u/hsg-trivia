@@ -2971,7 +2971,8 @@ function closing(t) {
 }
 const eligible = (p) => stampCount(p) >= T().target;
 const isAI = (p = cur()) => p.kind === 'ai';
-const record = (p, intent) => (p.kind === 'human' ? G.hooks.record({ kind: 'event', ...intent }) : null);
+let trailEventSeq = 0;
+const trailEvent = (t, p, intent) => ({ kind: 'event', ...intent, actionId: `r${t.round}-t${t.turn}-p${p.id}-${++trailEventSeq}-${intent.ev}` });
 
 let beats = [];
 function clearTimers() {
@@ -3135,6 +3136,7 @@ function selectDest(delta) { const t = T(); if (t.phase !== 'choose' || !t.dests
 
 function resolve() {
   const t = T(); const p = cur(); const n = NODES[p.node];
+  let events = null;
   switch (n.type) {
     case 'cat': return ask(n.cat, 'district');
     case 'landmark': return ask(n.cat, 'landmark');
@@ -3146,7 +3148,7 @@ function resolve() {
       t.pending = { kind: 'postcard', ev }; t.phase = 'postcard'; log(`${p.name} found a postcard: ${ev.y} — ${ev.e}. +1 ticket.`); break;
     }
     case 'jury': t.pending = { kind: 'jury' }; t.phase = 'jury'; sfx('gavel'); break;
-    case 'tower': t.pending = { kind: 'summit', cat: CATS[G.rng.int(CATS.length)].id }; t.phase = 'summit'; sfx('bell'); log(`${p.name} reached the Mountain Tower! Summit question time.`); record(p, { ev: 'summit' }); break;
+    case 'tower': t.pending = { kind: 'summit', cat: CATS[G.rng.int(CATS.length)].id }; t.phase = 'summit'; sfx('bell'); log(`${p.name} reached the Mountain Tower! Summit question time.`); if (p.kind === 'human') events = [trailEvent(t, p, { ev: 'summit' })]; break;
     default: {
       if (eligible(p) && (n.spur || p.node === TRAILHEAD)) {
         const ci = climbInfo(p.node, p.node);
@@ -3165,11 +3167,11 @@ function resolve() {
       return;
     }
   }
-  if (p.kind === 'human' && ['summit', 'wager', 'jury'].includes(t.phase)) G.hooks.save({ decision: true });
+  if (p.kind === 'human' && ['summit', 'wager', 'jury'].includes(t.phase)) G.hooks.save({ decision: true, ...(events ? { events } : {}) });
   G.hooks.update(); aiMaybe();
 }
 
-function ask(category, purpose, extra = {}) {
+function ask(category, purpose, extra = {}, events = null) {
   const t = T(); const p = cur();
   const forceDiff = purpose === 'summit' || (purpose === 'expressLandmark' && ECON.EXPRESS_HARD) ? 'hard' : undefined;
   const landmark = ['landmark', 'warpLandmark', 'expressLandmark'].includes(purpose) ? DISTRICTS.find((x) => x.cat === category) : null;
@@ -3182,7 +3184,7 @@ function ask(category, purpose, extra = {}) {
   G.state.question.timeMax = tm; G.state.question.timeLeft = tm;
   t.phase = 'question';
   if (p.kind === 'human') sfx('ask', { at: purpose === 'wager' ? 0.12 : 0 }); // the question opens with a rising pair of notes, just after the wager chip
-  if (p.kind === 'human') G.hooks.save({ inQuestion: true }); // a reload brings back this very question
+  if (p.kind === 'human') G.hooks.save({ inQuestion: true, ...(events?.length ? { events } : {}) }); // a reload brings back this very question
   G.hooks.update(); aiMaybe();
 }
 
@@ -3315,14 +3317,14 @@ function answer(choice) {
   if (hasStreak) sfx('streak', { n: run, at: streakAt, group: 'answer' });
   const lastCueAt = Math.max(0, stampAt, earnedTickets ? coinAt : 0, earnedFinalLap ? bellAt : 0, hasStreak ? streakAt : 0);
   const toastDelayMs = lastCueAt > 0 ? Math.round((lastCueAt + 0.22) * 1000) : 0;
-  for (const intent of pendingRecords) record(p, { ...intent, toastDelayMs });
+  const events = p.kind === 'human' && pendingRecords.length ? pendingRecords.map((intent) => trailEvent(t, p, intent)) : null;
   q.outcome = out;
   const ev = p.kind !== 'ai' ? null : out.some((o) => o.startsWith('Stamp earned')) ? 'stamp' : q.purpose === 'summit' ? (q.correct ? null : 'summitMiss') : q.correct ? (q.difficulty === 'hard' ? 'hard' : null) : 'miss';
   if (!q.correct) G.hooks.effect('miss', p, q.purpose);
   log(`${p.name} ${q.correct ? 'answered correctly' : i === -1 ? 'ran out of time' : 'missed'} (${q.category}). ${out.join(' · ')}`, ev && speak(p, ev));
   t.phase = 'feedback';
-  if (q.purpose === 'summit' && q.correct) G.hooks.save({ terminal: true, finish: finishRecord(t) });
-  else G.hooks.save({ afterAnswer: true }); // a reload cannot undo this answer
+  if (q.purpose === 'summit' && q.correct) G.hooks.save({ terminal: true, finish: finishRecord(t), ...(events ? { events, toastDelayMs } : {}) });
+  else G.hooks.save({ afterAnswer: true, ...(events ? { events, toastDelayMs } : {}) }); // a reload cannot undo this answer
   G.hooks.update(); aiMaybe();
   return true;
 }
@@ -3386,8 +3388,8 @@ function finishOrder(picks) {
   const ok = picks.every((ix, k) => k === 0 || evs[picks[k - 1]].y < evs[ix].y);
   t.pending.ok = ok; t.phase = 'orderResult';
   sfx(ok ? 'correct' : 'wrong', { streak: 1 });
-  if (ok) record(p, { ev: 'warp' });
   log(ok ? `${p.name} put history in order — time warp!` : `${p.name} scrambled the timeline.`);
+  if (ok && p.kind === 'human') G.hooks.save({ events: [trailEvent(t, p, { ev: 'warp' })] });
   G.hooks.update(); aiMaybe();
 }
 function warpOptions(p = cur()) {
@@ -3461,10 +3463,11 @@ function express() {
   const t = T(); const p = cur(); if (!canExpress(p)) return false;
   const to = expressTarget(p);
   const cost = expressCost(p); const free = p.lap > 0; if (free) p.lap--;
-  p.tickets -= cost; sfx(free ? 'pass' : 'debit', free ? { left: p.lap } : { cost }); record(p, { ev: 'express' });
+  p.tickets -= cost; sfx(free ? 'pass' : 'debit', free ? { left: p.lap } : { cost });
+  const events = p.kind === 'human' ? [trailEvent(t, p, { ev: 'express' })] : null;
   log(free ? `${p.name} rides the free Final Lap Express to ${NODES[to].name} (${p.lap} free ${p.lap === 1 ? 'ride' : 'rides'} left).` : `${p.name} buys an Express ticket (${cost} tickets) to ${NODES[to].name}.`);
   t.phase = 'moving'; G.hooks.update();
-  G.hooks.moveToken(p, [p.node, to], () => { p.node = to; ask(NODES[to].cat, 'expressLandmark', { landmarkCat: NODES[to].cat }); }, 'express');
+  G.hooks.moveToken(p, [p.node, to], () => { p.node = to; ask(NODES[to].cat, 'expressLandmark', { landmarkCat: NODES[to].cat }, events); }, 'express');
   return true;
 }
 
@@ -5719,7 +5722,20 @@ const isNewerSave = (raw) => {
 
 function createSaveStore({ storage = () => window.localStorage, newGeneration = generation, onConflict = () => {}, onNewer = () => {} } = {}) {
   let trailBase = null, conflictNotified = false;
-  const store = { data: defaults(), ok: true, fresh: true, newer: false, trailDiscarded: false, pending: { reservation: null, trail: null, settings: {}, quiz: [], progress: [] } };
+  const store = { data: defaults(), ok: true, fresh: true, newer: false, trailDiscarded: false, pending: { reservation: null, trail: null, settings: {}, quiz: [], progress: [], profile: [] } };
+  const cleanEvents = (list) => (Array.isArray(list) ? list.filter((it) => object(it) && it.kind === 'event').map((it) => clone(it)) : []);
+  const eventKey = (it) => (typeof it.actionId === 'string' && it.actionId ? 'id:' + it.actionId : 'sig:' + signature(it));
+  const mergeEvents = (prev, next) => {
+    const out = cleanEvents(prev);
+    const seen = new Set(out.map(eventKey));
+    for (const it of cleanEvents(next)) {
+      const k = eventKey(it);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(it);
+    }
+    return out;
+  };
   let observed;
   function inspect() {
     const raw = storage().getItem(KEY);
@@ -5789,7 +5805,7 @@ function createSaveStore({ storage = () => window.localStorage, newGeneration = 
     store.fresh = observed == null;
     if (!current) return unavailable();
     store.data = clone(current); trailBase = group(current); conflictNotified = false;
-    store.pending = { reservation: null, trail: null, settings: {}, quiz: [], progress: [] };
+    store.pending = { reservation: null, trail: null, settings: {}, quiz: [], progress: [], profile: [] };
     store.trailDiscarded = !store.newer && !!current.trail && !validTrail(current.trail);
     if (store.trailDiscarded) quarantine();
     return { ok: true };
@@ -5827,6 +5843,7 @@ function createSaveStore({ storage = () => window.localStorage, newGeneration = 
     const expected = offer ? offer.expected : current ? group(current) : trailBase && clone(trailBase);
     store.pending.reservation = { expected, token: newGeneration() };
     store.pending.trail = null;
+    store.pending.progress = [];
     conflictNotified = false;
     if (!current) return unavailable();
     return store.retryTrailReservation();
@@ -5835,7 +5852,7 @@ function createSaveStore({ storage = () => window.localStorage, newGeneration = 
   store.expectedTrailGroup = () => (store.pending.reservation ? clone(store.pending.reservation.expected)
     : store.pending.trail ? clone(store.pending.trail.expected)
     : trailBase ? clone(trailBase) : null);
-  store.commitTrail = ({ trail, asked, rng, finish, expected, recovery = false }) => {
+  store.commitTrail = ({ trail, asked, rng, finish, events, expected, recovery = false }) => {
     if (finish && !trailBase?.trail && !store.pending.reservation) return { ok: false, reason: 'no-active-trip' };
     const hasExpected = expected !== undefined;
     if (recovery && (!hasExpected || !expected)) return { ok: false, reason: 'uncertain-recovery' };
@@ -5844,15 +5861,25 @@ function createSaveStore({ storage = () => window.localStorage, newGeneration = 
       : trailBase && clone(trailBase);
     if (!wantExpected && !store.pending.reservation) return { ok: false, reason: recovery ? 'uncertain-recovery' : 'reservation-pending' };
     const terminalToken = trail === null ? (store.pending.trail?.terminalToken || newGeneration()) : null;
+    const priorEvents = store.pending.trail && wantExpected && store.pending.trail.expected
+      && signature(store.pending.trail.expected) === signature(wantExpected)
+      ? store.pending.trail.payload?.events
+      : null;
+    const mergedEvents = mergeEvents(priorEvents, events);
+    const nextPayload = clone({ trail, asked, rng, finish, ...(mergedEvents.length ? { events: mergedEvents } : {}) });
     if (store.pending.reservation) {
       if (hasExpected && (!store.pending.reservation.expected || signature(store.pending.reservation.expected) !== signature(expected))) {
         if (recovery) store.pending.trail = null;
         return { ok: false, reason: 'trail-conflict' };
       }
-      store.pending.trail = { payload: clone({ trail, asked, rng, finish }), expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
+      store.pending.trail = { payload: nextPayload, expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
       const reserved = store.retryTrailReservation();
       if (!reserved.ok) {
-        if (recovery && reserved.reason !== 'storage-unavailable') store.pending.trail = null;
+        if (reserved.reason !== 'storage-unavailable') {
+          if (recovery) store.pending.trail = null;
+          else if (store.pending.trail?.payload) delete store.pending.trail.payload.events;
+          store.pending.progress = [];
+        }
         return reserved;
       }
       store.pending.trail.expected = clone(trailBase);
@@ -5860,9 +5887,11 @@ function createSaveStore({ storage = () => window.localStorage, newGeneration = 
       if (trailBase === null) return { ok: false, reason: 'reservation-pending' };
       if (signature(wantExpected) !== signature(trailBase)) {
         if (finish || recovery) store.pending.trail = null;
+        else if (store.pending.trail?.payload) delete store.pending.trail.payload.events;
+        store.pending.progress = [];
         return { ok: false, reason: 'trail-conflict' };
       }
-      store.pending.trail = { payload: clone({ trail, asked, rng, finish }), expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
+      store.pending.trail = { payload: nextPayload, expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
     }
     const want = store.pending.trail.expected;
     const current = readOrNull(); if (!current) return unavailable();
@@ -5872,18 +5901,30 @@ function createSaveStore({ storage = () => window.localStorage, newGeneration = 
     }
     if (signature(group(current)) !== signature(want)) {
       if (finish || recovery) store.pending.trail = null;
+      else if (store.pending.trail?.payload) delete store.pending.trail.payload.events;
+      store.pending.progress = [];
       return conflict(current);
     }
     const next = { ...current, trail: clone(trail), asked: clone(asked), rng };
     if (terminalToken) next.trailGeneration = terminalToken;
-    const awards = terminalToken && finish ? applyIntent(next, finish) : null;
+    const earned = [], best = [];
+    for (const ev of mergedEvents) {
+      const r = applyIntent(next, ev);
+      earned.push(...r.earned);
+      best.push(...r.best);
+    }
+    if (terminalToken && finish) {
+      const r = applyIntent(next, finish);
+      earned.push(...r.earned);
+      best.push(...r.best);
+    }
     if (!write(next)) return unavailable();
     if (recovery && store.newer) {
       store.pending.trail = null;
       return { ok: false, reason: 'newer-save' };
     }
     trailBase = group(next); store.pending.trail = null; store.trailDiscarded = false;
-    return { ok: true, ...awards };
+    return { ok: true, earned, best };
   };
   store.discardTrail = () => {
     if (store.newer) return false;
@@ -5897,7 +5938,7 @@ function createSaveStore({ storage = () => window.localStorage, newGeneration = 
     if (store.newer && !wasNewer) { store.data.trail = null; return null; }
     store.data = clone(current);
     if (!current.trail) return null;
-    trailBase = group(current); conflictNotified = false; store.pending.reservation = null; store.pending.trail = null;
+    trailBase = group(current); conflictNotified = false; store.pending.reservation = null; store.pending.trail = null; store.pending.progress = [];
     return clone(group(current));
   };
   const claims = new Map();
@@ -5987,10 +6028,32 @@ function createSaveStore({ storage = () => window.localStorage, newGeneration = 
     return { ok: true };
   };
   store.commitProgress = (intent) => {
-    store.pending.progress.push(clone(intent));
+    if (intent?.kind === 'profile') {
+      store.pending.profile.push(clone(intent));
+      const current = readOrNull(); if (!current) return unavailable();
+      const next = clone(current); const earned = [], best = [];
+      for (const it of store.pending.profile) { const r = applyIntent(next, it); earned.push(...r.earned); best.push(...r.best); }
+      if (!write(next)) return unavailable();
+      store.pending.profile = [];
+      return { ok: true, earned, best };
+    }
+    const { expected, ...rest } = intent || {};
+    const wantExpected = expected !== undefined ? (expected ? clone(expected) : null) : store.expectedTrailGroup();
+    if (!wantExpected) return { ok: false, reason: 'reservation-pending' };
+    const wantSig = signature(wantExpected);
+    const entry = { intent: clone(rest), expected: wantExpected };
+    if (!entry.intent.actionId || !store.pending.progress.some((e) => e.intent?.actionId === entry.intent.actionId && signature(e.expected) === wantSig)) {
+      store.pending.progress.push(entry);
+    }
     const current = readOrNull(); if (!current) return unavailable();
+    const curSig = signature(group(current));
+    if (curSig !== wantSig) {
+      store.pending.progress = store.pending.progress.filter((e) => signature(e.expected) === curSig);
+      return conflict(current);
+    }
+    store.pending.progress = store.pending.progress.filter((e) => signature(e.expected) === curSig);
     const next = clone(current); const earned = [], best = [];
-    for (const it of store.pending.progress) { const r = applyIntent(next, it); earned.push(...r.earned); best.push(...r.best); }
+    for (const e of store.pending.progress) { const r = applyIntent(next, e.intent); earned.push(...r.earned); best.push(...r.best); }
     if (!write(next)) return unavailable();
     store.pending.progress = [];
     return { ok: true, earned, best };
@@ -7663,41 +7726,59 @@ function commitSnapshot(extra) {
   const payload = extra ? { ...turnSnap, ...extra } : turnSnap;
   const r = noted(applyCommittedSettings(G.save.commitTrail(payload)));
   if (r.ok) {
+    const delayMs = payload.finish ? 0 : (payload.toastDelayMs || 0);
     if (payload.recovery) {
       turnSnap = null;
       if (ui.recoveryNote) { ui.recoveryNote = null; UI.update(); }
     } else {
       turnSnap.expected = G.save.trailGroup();
+      delete turnSnap.events;
+      delete turnSnap.toastDelayMs;
     }
-  } else if (payload.recovery && !extra && r.reason !== 'storage-unavailable') {
-    turnSnap = null;
-    reportRecoveryFailure(r.reason);
-  }
-  if (payload.finish && r.ok) {
-    G.lastRecord = r;
-    if (payload.finish.won && payload.finish.rankable !== false && !G.save.newer) {
-      r.runId = randomId(globalThis.crypto);
-      r.snapshot = Object.freeze({
-        board: 'trail',
-        value: payload.finish.rounds,
-        dimensions: Object.freeze({
-          stamps: String(payload.finish.target),
-          difficulty: payload.finish.difficulty,
-          table: payload.finish.table,
-          timer: payload.finish.timer,
-        }),
-        runId: r.runId,
-      });
+    if (payload.finish) {
+      G.lastRecord = r;
+      if (payload.finish.won && payload.finish.rankable !== false && !G.save.newer) {
+        r.runId = randomId(globalThis.crypto);
+        r.snapshot = Object.freeze({
+          board: 'trail',
+          value: payload.finish.rounds,
+          dimensions: Object.freeze({
+            stamps: String(payload.finish.target),
+            difficulty: payload.finish.difficulty,
+            table: payload.finish.table,
+            timer: payload.finish.timer,
+          }),
+          runId: r.runId,
+        });
+      }
+      if (G.state.scene === 'win' && G.state.trail?.phase === 'over') {
+        scores.finish(G.state.trail, { lastRecord: G.lastRecord });
+        UI.update();
+      }
     }
-    if (G.state.scene === 'win' && G.state.trail?.phase === 'over') {
-      scores.finish(G.state.trail, { lastRecord: G.lastRecord });
-      UI.update();
+    if (r.earned?.length) {
+      UI.toastAchievements(r.earned, { delayMs });
+      if (r.earned.includes('journal-full')) ui.journalCeremony = true; // played when the journal is next opened
     }
-    UI.toastAchievements(r.earned);
+    if (G.state.scene === 'record' || G.state.scene === 'title') UI.update();
+  } else {
+    if (r.reason === 'storage-unavailable' && G.save.pending.trail && turnSnap) {
+      turnSnap.expected = G.save.expectedTrailGroup();
+      if (G.save.pending.trail.payload?.events?.length) {
+        turnSnap.events = G.save.pending.trail.payload.events.map((it) => ({ ...it }));
+      }
+    } else if (r.reason === 'trail-conflict' && turnSnap) {
+      delete turnSnap.events;
+      delete turnSnap.toastDelayMs;
+    }
+    if (payload.recovery && !extra && r.reason !== 'storage-unavailable') {
+      turnSnap = null;
+      reportRecoveryFailure(r.reason);
+    }
   }
   return r;
 }
-function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, terminal = false, finish = null } = {}) {
+function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, terminal = false, finish = null, events = null, toastDelayMs = 0 } = {}) {
   const t = G.state.trail; if (!t) return;
   const snap = terminal || t.phase === 'over' ? null : JSON.parse(JSON.stringify(inQuestion ? { ...t, question: G.state.question } : decision ? t : { ...t, phase: 'roll', roll: null, dests: [], pending: null }));
   if (snap && afterAnswer) {
@@ -7705,8 +7786,16 @@ function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, 
     snap.turn = (snap.turn + 1) % snap.players.length;
     if (snap.turn === 0) snap.round++;
   }
+  const today = G.today();
+  const datedEvents = Array.isArray(events) && events.length
+    ? events.map((ev) => ({ ...ev, today: ev.today || today }))
+    : null;
   turnSnap = { trail: snap, asked: G.state.asked.slice(-300), rng: G.rng.state, expected: G.save.expectedTrailGroup() };
-  if (finish) turnSnap.finish = { ...finish, today: G.today() };
+  if (finish) turnSnap.finish = { ...finish, today };
+  if (datedEvents) {
+    turnSnap.events = datedEvents;
+    if (toastDelayMs > 0) turnSnap.toastDelayMs = toastDelayMs;
+  }
   return commitSnapshot();
 }
 function saveOnLeave() {
@@ -7714,11 +7803,17 @@ function saveOnLeave() {
   const live = underlyingScene() === 'game' && t && Game.cur().kind === 'human';
   if (live && t.phase === 'question' && q && q.chosen === null) saveTrail({ inQuestion: true });
   else if (live && ['choose', 'stuck', 'summit', 'wager', 'jury'].includes(t.phase)) saveTrail({ decision: true });
-  else if (live && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed) saveTrail();
+  else if (live && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed) {
+    if (t.phase === 'feedback' && turnSnap?.trail) { turnSnap.trail.timerMixed = true; delete turnSnap.toastDelayMs; commitSnapshot(); }
+    else saveTrail();
+  }
   else retryUnsavedTrail();
 }
 function retryUnsavedTrail() {
-  if (turnSnap && (G.save.pending.trail || G.save.pending.reservation)) return commitSnapshot();
+  if (turnSnap && (G.save.pending.trail || G.save.pending.reservation)) {
+    delete turnSnap.toastDelayMs;
+    return commitSnapshot();
+  }
   return null;
 }
 function saveQuiz(q) {
@@ -7915,7 +8010,7 @@ G.hooks.dailyStart = (date) => {
 G.hooks.seen = () => noted(G.save.commitSeen(G.state.asked.slice(-SEEN_MAX)));
 G.hooks.record = (intent) => {
   const { toastDelayMs = 0, ...saveIntent } = intent || {};
-  const r = noted(applyCommittedSettings(G.save.commitProgress({ ...saveIntent, today: G.today() })));
+  const r = noted(applyCommittedSettings(G.save.commitProgress({ ...saveIntent, today: G.today(), expected: G.save.expectedTrailGroup() })));
   if (!r.ok) return null;
   UI.toastAchievements(r.earned, { delayMs: toastDelayMs });
   if (r.earned.includes('journal-full')) ui.journalCeremony = true; // played when the journal is next opened

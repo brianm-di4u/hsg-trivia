@@ -178,7 +178,20 @@ export const isNewerSave = (raw) => {
 export function createSaveStore({ storage = () => window.localStorage, newGeneration = generation, onConflict = () => {}, onNewer = () => {} } = {}) {
   let trailBase = null, conflictNotified = false;
   // newer: the stored save carries a version this build does not know (C4-01). It is never written over: this visit plays from defaults held in memory.
-  const store = { data: defaults(), ok: true, fresh: true, newer: false, trailDiscarded: false, pending: { reservation: null, trail: null, settings: {}, quiz: [], progress: [] } };
+  const store = { data: defaults(), ok: true, fresh: true, newer: false, trailDiscarded: false, pending: { reservation: null, trail: null, settings: {}, quiz: [], progress: [], profile: [] } };
+  const cleanEvents = (list) => (Array.isArray(list) ? list.filter((it) => object(it) && it.kind === 'event').map((it) => clone(it)) : []);
+  const eventKey = (it) => (typeof it.actionId === 'string' && it.actionId ? 'id:' + it.actionId : 'sig:' + signature(it));
+  const mergeEvents = (prev, next) => {
+    const out = cleanEvents(prev);
+    const seen = new Set(out.map(eventKey));
+    for (const it of cleanEvents(next)) {
+      const k = eventKey(it);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(it);
+    }
+    return out;
+  };
   // Check even between the initial read and quarantine/write. Keep this visit's
   // state if another tab upgrades the save while this game is running.
   let observed;
@@ -253,7 +266,7 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     store.fresh = observed == null;
     if (!current) return unavailable();
     store.data = clone(current); trailBase = group(current); conflictNotified = false;
-    store.pending = { reservation: null, trail: null, settings: {}, quiz: [], progress: [] };
+    store.pending = { reservation: null, trail: null, settings: {}, quiz: [], progress: [], profile: [] };
     // A trip the game could not play is not offered. Its raw text is kept under the .bad key and the live key is replaced by the next trip's first save.
     store.trailDiscarded = !store.newer && !!current.trail && !validTrail(current.trail);
     if (store.trailDiscarded) quarantine();
@@ -296,6 +309,7 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     const expected = offer ? offer.expected : current ? group(current) : trailBase && clone(trailBase);
     store.pending.reservation = { expected, token: newGeneration() };
     store.pending.trail = null;
+    store.pending.progress = [];
     conflictNotified = false;
     if (!current) return unavailable();
     return store.retryTrailReservation();
@@ -304,7 +318,7 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
   store.expectedTrailGroup = () => (store.pending.reservation ? clone(store.pending.reservation.expected)
     : store.pending.trail ? clone(store.pending.trail.expected)
     : trailBase ? clone(trailBase) : null);
-  store.commitTrail = ({ trail, asked, rng, finish, expected, recovery = false }) => {
+  store.commitTrail = ({ trail, asked, rng, finish, events, expected, recovery = false }) => {
     // A second delivery of an already acknowledged finish is inert. The
     // generation/content check below also rejects other copies of that trip.
     if (finish && !trailBase?.trail && !store.pending.reservation) return { ok: false, reason: 'no-active-trip' };
@@ -316,15 +330,26 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
       : trailBase && clone(trailBase);
     if (!wantExpected && !store.pending.reservation) return { ok: false, reason: recovery ? 'uncertain-recovery' : 'reservation-pending' };
     const terminalToken = trail === null ? (store.pending.trail?.terminalToken || newGeneration()) : null;
+    // Carry unacknowledged events bound to the same observed checkpoint across retries and follow-up drafts.
+    const priorEvents = store.pending.trail && wantExpected && store.pending.trail.expected
+      && signature(store.pending.trail.expected) === signature(wantExpected)
+      ? store.pending.trail.payload?.events
+      : null;
+    const mergedEvents = mergeEvents(priorEvents, events);
+    const nextPayload = clone({ trail, asked, rng, finish, ...(mergedEvents.length ? { events: mergedEvents } : {}) });
     if (store.pending.reservation) {
       if (hasExpected && (!store.pending.reservation.expected || signature(store.pending.reservation.expected) !== signature(expected))) {
         if (recovery) store.pending.trail = null;
         return { ok: false, reason: 'trail-conflict' };
       }
-      store.pending.trail = { payload: clone({ trail, asked, rng, finish }), expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
+      store.pending.trail = { payload: nextPayload, expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
       const reserved = store.retryTrailReservation();
       if (!reserved.ok) {
-        if (recovery && reserved.reason !== 'storage-unavailable') store.pending.trail = null;
+        if (reserved.reason !== 'storage-unavailable') {
+          if (recovery) store.pending.trail = null;
+          else if (store.pending.trail?.payload) delete store.pending.trail.payload.events;
+          store.pending.progress = [];
+        }
         return reserved;
       }
       store.pending.trail.expected = clone(trailBase);
@@ -332,9 +357,11 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
       if (trailBase === null) return { ok: false, reason: 'reservation-pending' };
       if (signature(wantExpected) !== signature(trailBase)) {
         if (finish || recovery) store.pending.trail = null;
+        else if (store.pending.trail?.payload) delete store.pending.trail.payload.events;
+        store.pending.progress = [];
         return { ok: false, reason: 'trail-conflict' };
       }
-      store.pending.trail = { payload: clone({ trail, asked, rng, finish }), expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
+      store.pending.trail = { payload: nextPayload, expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
     }
     const want = store.pending.trail.expected;
     const current = readOrNull(); if (!current) return unavailable();
@@ -344,18 +371,30 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     }
     if (signature(group(current)) !== signature(want)) {
       if (finish || recovery) store.pending.trail = null;
+      else if (store.pending.trail?.payload) delete store.pending.trail.payload.events;
+      store.pending.progress = [];
       return conflict(current);
     }
     const next = { ...current, trail: clone(trail), asked: clone(asked), rng };
     if (terminalToken) next.trailGeneration = terminalToken;
-    const awards = terminalToken && finish ? applyIntent(next, finish) : null;
+    const earned = [], best = [];
+    for (const ev of mergedEvents) {
+      const r = applyIntent(next, ev);
+      earned.push(...r.earned);
+      best.push(...r.best);
+    }
+    if (terminalToken && finish) {
+      const r = applyIntent(next, finish);
+      earned.push(...r.earned);
+      best.push(...r.best);
+    }
     if (!write(next)) return unavailable();
     if (recovery && store.newer) {
       store.pending.trail = null;
       return { ok: false, reason: 'newer-save' };
     }
     trailBase = group(next); store.pending.trail = null; store.trailDiscarded = false;
-    return { ok: true, ...awards };
+    return { ok: true, earned, best };
   };
   store.discardTrail = () => {
     if (store.newer) return false;
@@ -369,7 +408,7 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     if (store.newer && !wasNewer) { store.data.trail = null; return null; }
     store.data = clone(current);
     if (!current.trail) return null;
-    trailBase = group(current); conflictNotified = false; store.pending.reservation = null; store.pending.trail = null;
+    trailBase = group(current); conflictNotified = false; store.pending.reservation = null; store.pending.trail = null; store.pending.progress = [];
     return clone(group(current));
   };
   const claims = new Map();
@@ -468,13 +507,35 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     if (!write({ ...current, seen: cleanSeen(ids) })) return unavailable();
     return { ok: true };
   };
-  // The Trail record (S3-01): lifetime counters, achievements, worn title and cover. Each call hands in one intent (see record.js);
-  // an intent whose write fails waits and is applied with the next one. Returns what was newly earned, for the toast and the win card.
+  // The Trail record (S3-01 / W6-P-N02): profile cosmetics commit independently without draining Trail events;
+  // direct Trail event intents require a matching observed checkpoint so stale tabs or replaced trips never double-count.
   store.commitProgress = (intent) => {
-    store.pending.progress.push(clone(intent));
+    if (intent?.kind === 'profile') {
+      store.pending.profile.push(clone(intent));
+      const current = readOrNull(); if (!current) return unavailable();
+      const next = clone(current); const earned = [], best = [];
+      for (const it of store.pending.profile) { const r = applyIntent(next, it); earned.push(...r.earned); best.push(...r.best); }
+      if (!write(next)) return unavailable();
+      store.pending.profile = [];
+      return { ok: true, earned, best };
+    }
+    const { expected, ...rest } = intent || {};
+    const wantExpected = expected !== undefined ? (expected ? clone(expected) : null) : store.expectedTrailGroup();
+    if (!wantExpected) return { ok: false, reason: 'reservation-pending' };
+    const wantSig = signature(wantExpected);
+    const entry = { intent: clone(rest), expected: wantExpected };
+    if (!entry.intent.actionId || !store.pending.progress.some((e) => e.intent?.actionId === entry.intent.actionId && signature(e.expected) === wantSig)) {
+      store.pending.progress.push(entry);
+    }
     const current = readOrNull(); if (!current) return unavailable();
+    const curSig = signature(group(current));
+    if (curSig !== wantSig) {
+      store.pending.progress = store.pending.progress.filter((e) => signature(e.expected) === curSig);
+      return conflict(current);
+    }
+    store.pending.progress = store.pending.progress.filter((e) => signature(e.expected) === curSig);
     const next = clone(current); const earned = [], best = [];
-    for (const it of store.pending.progress) { const r = applyIntent(next, it); earned.push(...r.earned); best.push(...r.best); }
+    for (const e of store.pending.progress) { const r = applyIntent(next, e.intent); earned.push(...r.earned); best.push(...r.best); }
     if (!write(next)) return unavailable();
     store.pending.progress = [];
     return { ok: true, earned, best };

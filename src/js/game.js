@@ -144,7 +144,9 @@ function closing(t) {
 const eligible = (p) => stampCount(p) >= T().target;
 export const isAI = (p = cur()) => p.kind === 'ai';
 // The Trail record only counts what a human seat does (a computer traveler earns nothing for the player).
-const record = (p, intent) => (p.kind === 'human' ? G.hooks.record({ kind: 'event', ...intent }) : null);
+// Tag each earned action so checkpoint commits and retries apply it at most once (W6-P-N02).
+let trailEventSeq = 0;
+const trailEvent = (t, p, intent) => ({ kind: 'event', ...intent, actionId: `r${t.round}-t${t.turn}-p${p.id}-${++trailEventSeq}-${intent.ev}` });
 
 // Keep the already chosen action and only its unspent delay across interruptions.
 let beats = [];
@@ -321,6 +323,7 @@ export function selectDest(delta) { const t = T(); if (t.phase !== 'choose' || !
 // ---------- resolve the landed space ----------
 function resolve() {
   const t = T(); const p = cur(); const n = NODES[p.node];
+  let events = null;
   switch (n.type) {
     case 'cat': return ask(n.cat, 'district');
     case 'landmark': return ask(n.cat, 'landmark');
@@ -332,7 +335,7 @@ function resolve() {
       t.pending = { kind: 'postcard', ev }; t.phase = 'postcard'; log(`${p.name} found a postcard: ${ev.y} — ${ev.e}. +1 ticket.`); break;
     }
     case 'jury': t.pending = { kind: 'jury' }; t.phase = 'jury'; sfx('gavel'); break;
-    case 'tower': t.pending = { kind: 'summit', cat: CATS[G.rng.int(CATS.length)].id }; t.phase = 'summit'; sfx('bell'); log(`${p.name} reached the Mountain Tower! Summit question time.`); record(p, { ev: 'summit' }); break;
+    case 'tower': t.pending = { kind: 'summit', cat: CATS[G.rng.int(CATS.length)].id }; t.phase = 'summit'; sfx('bell'); log(`${p.name} reached the Mountain Tower! Summit question time.`); if (p.kind === 'human') events = [trailEvent(t, p, { ev: 'summit' })]; break;
     default: {
       if (eligible(p) && (n.spur || p.node === TRAILHEAD)) {
         const ci = climbInfo(p.node, p.node);
@@ -351,11 +354,11 @@ function resolve() {
       return;
     }
   }
-  if (p.kind === 'human' && ['summit', 'wager', 'jury'].includes(t.phase)) G.hooks.save({ decision: true });
+  if (p.kind === 'human' && ['summit', 'wager', 'jury'].includes(t.phase)) G.hooks.save({ decision: true, ...(events ? { events } : {}) });
   G.hooks.update(); aiMaybe();
 }
 
-function ask(category, purpose, extra = {}) {
+function ask(category, purpose, extra = {}, events = null) {
   const t = T(); const p = cur();
   const forceDiff = purpose === 'summit' || (purpose === 'expressLandmark' && ECON.EXPRESS_HARD) ? 'hard' : undefined;
   const landmark = ['landmark', 'warpLandmark', 'expressLandmark'].includes(purpose) ? DISTRICTS.find((x) => x.cat === category) : null;
@@ -368,7 +371,7 @@ function ask(category, purpose, extra = {}) {
   G.state.question.timeMax = tm; G.state.question.timeLeft = tm;
   t.phase = 'question';
   if (p.kind === 'human') sfx('ask', { at: purpose === 'wager' ? 0.12 : 0 }); // the question opens with a rising pair of notes, just after the wager chip
-  if (p.kind === 'human') G.hooks.save({ inQuestion: true }); // a reload brings back this very question
+  if (p.kind === 'human') G.hooks.save({ inQuestion: true, ...(events?.length ? { events } : {}) }); // a reload brings back this very question
   G.hooks.update(); aiMaybe();
 }
 
@@ -510,14 +513,14 @@ export function answer(choice) {
   if (hasStreak) sfx('streak', { n: run, at: streakAt, group: 'answer' });
   const lastCueAt = Math.max(0, stampAt, earnedTickets ? coinAt : 0, earnedFinalLap ? bellAt : 0, hasStreak ? streakAt : 0);
   const toastDelayMs = lastCueAt > 0 ? Math.round((lastCueAt + 0.22) * 1000) : 0;
-  for (const intent of pendingRecords) record(p, { ...intent, toastDelayMs });
+  const events = p.kind === 'human' && pendingRecords.length ? pendingRecords.map((intent) => trailEvent(t, p, intent)) : null;
   q.outcome = out;
   const ev = p.kind !== 'ai' ? null : out.some((o) => o.startsWith('Stamp earned')) ? 'stamp' : q.purpose === 'summit' ? (q.correct ? null : 'summitMiss') : q.correct ? (q.difficulty === 'hard' ? 'hard' : null) : 'miss';
   if (!q.correct) G.hooks.effect('miss', p, q.purpose);
   log(`${p.name} ${q.correct ? 'answered correctly' : i === -1 ? 'ran out of time' : 'missed'} (${q.category}). ${out.join(' · ')}`, ev && speak(p, ev));
   t.phase = 'feedback';
-  if (q.purpose === 'summit' && q.correct) G.hooks.save({ terminal: true, finish: finishRecord(t) });
-  else G.hooks.save({ afterAnswer: true }); // a reload cannot undo this answer
+  if (q.purpose === 'summit' && q.correct) G.hooks.save({ terminal: true, finish: finishRecord(t), ...(events ? { events, toastDelayMs } : {}) });
+  else G.hooks.save({ afterAnswer: true, ...(events ? { events, toastDelayMs } : {}) }); // a reload cannot undo this answer
   G.hooks.update(); aiMaybe();
   return true;
 }
@@ -583,8 +586,8 @@ function finishOrder(picks) {
   const ok = picks.every((ix, k) => k === 0 || evs[picks[k - 1]].y < evs[ix].y);
   t.pending.ok = ok; t.phase = 'orderResult';
   sfx(ok ? 'correct' : 'wrong', { streak: 1 });
-  if (ok) record(p, { ev: 'warp' });
   log(ok ? `${p.name} put history in order — time warp!` : `${p.name} scrambled the timeline.`);
+  if (ok && p.kind === 'human') G.hooks.save({ events: [trailEvent(t, p, { ev: 'warp' })] });
   G.hooks.update(); aiMaybe();
 }
 export function warpOptions(p = cur()) {
@@ -662,10 +665,11 @@ export function express() {
   const t = T(); const p = cur(); if (!canExpress(p)) return false;
   const to = expressTarget(p);
   const cost = expressCost(p); const free = p.lap > 0; if (free) p.lap--;
-  p.tickets -= cost; sfx(free ? 'pass' : 'debit', free ? { left: p.lap } : { cost }); record(p, { ev: 'express' });
+  p.tickets -= cost; sfx(free ? 'pass' : 'debit', free ? { left: p.lap } : { cost });
+  const events = p.kind === 'human' ? [trailEvent(t, p, { ev: 'express' })] : null;
   log(free ? `${p.name} rides the free Final Lap Express to ${NODES[to].name} (${p.lap} free ${p.lap === 1 ? 'ride' : 'rides'} left).` : `${p.name} buys an Express ticket (${cost} tickets) to ${NODES[to].name}.`);
   t.phase = 'moving'; G.hooks.update();
-  G.hooks.moveToken(p, [p.node, to], () => { p.node = to; ask(NODES[to].cat, 'expressLandmark', { landmarkCat: NODES[to].cat }); }, 'express');
+  G.hooks.moveToken(p, [p.node, to], () => { p.node = to; ask(NODES[to].cat, 'expressLandmark', { landmarkCat: NODES[to].cat }, events); }, 'express');
   return true;
 }
 

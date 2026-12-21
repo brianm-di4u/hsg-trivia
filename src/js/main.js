@@ -71,43 +71,61 @@ function commitSnapshot(extra) {
   const payload = extra ? { ...turnSnap, ...extra } : turnSnap;
   const r = noted(applyCommittedSettings(G.save.commitTrail(payload)));
   if (r.ok) {
+    const delayMs = payload.finish ? 0 : (payload.toastDelayMs || 0);
     if (payload.recovery) {
       turnSnap = null;
       if (ui.recoveryNote) { ui.recoveryNote = null; UI.update(); }
     } else {
       turnSnap.expected = G.save.trailGroup();
+      delete turnSnap.events;
+      delete turnSnap.toastDelayMs;
     }
-  } else if (payload.recovery && !extra && r.reason !== 'storage-unavailable') {
-    turnSnap = null;
-    reportRecoveryFailure(r.reason);
-  }
-  if (payload.finish && r.ok) {
-    G.lastRecord = r;
-    // Only a confirmed human finish can supply a comparison. Its ephemeral
-    // identity and dimensions are frozen before the saved trip clears.
-    if (payload.finish.won && payload.finish.rankable !== false && !G.save.newer) {
-      r.runId = randomId(globalThis.crypto);
-      r.snapshot = Object.freeze({
-        board: 'trail',
-        value: payload.finish.rounds,
-        dimensions: Object.freeze({
-          stamps: String(payload.finish.target),
-          difficulty: payload.finish.difficulty,
-          table: payload.finish.table,
-          timer: payload.finish.timer,
-        }),
-        runId: r.runId,
-      });
+    if (payload.finish) {
+      G.lastRecord = r;
+      // Only a confirmed human finish can supply a comparison. Its ephemeral
+      // identity and dimensions are frozen before the saved trip clears.
+      if (payload.finish.won && payload.finish.rankable !== false && !G.save.newer) {
+        r.runId = randomId(globalThis.crypto);
+        r.snapshot = Object.freeze({
+          board: 'trail',
+          value: payload.finish.rounds,
+          dimensions: Object.freeze({
+            stamps: String(payload.finish.target),
+            difficulty: payload.finish.difficulty,
+            table: payload.finish.table,
+            timer: payload.finish.timer,
+          }),
+          runId: r.runId,
+        });
+      }
+      if (G.state.scene === 'win' && G.state.trail?.phase === 'over') {
+        scores.finish(G.state.trail, { lastRecord: G.lastRecord });
+        UI.update();
+      }
     }
-    if (G.state.scene === 'win' && G.state.trail?.phase === 'over') {
-      scores.finish(G.state.trail, { lastRecord: G.lastRecord });
-      UI.update();
+    if (r.earned?.length) {
+      UI.toastAchievements(r.earned, { delayMs });
+      if (r.earned.includes('journal-full')) ui.journalCeremony = true; // played when the journal is next opened
     }
-    UI.toastAchievements(r.earned);
+    if (G.state.scene === 'record' || G.state.scene === 'title') UI.update();
+  } else {
+    if (r.reason === 'storage-unavailable' && G.save.pending.trail && turnSnap) {
+      turnSnap.expected = G.save.expectedTrailGroup();
+      if (G.save.pending.trail.payload?.events?.length) {
+        turnSnap.events = G.save.pending.trail.payload.events.map((it) => ({ ...it }));
+      }
+    } else if (r.reason === 'trail-conflict' && turnSnap) {
+      delete turnSnap.events;
+      delete turnSnap.toastDelayMs;
+    }
+    if (payload.recovery && !extra && r.reason !== 'storage-unavailable') {
+      turnSnap = null;
+      reportRecoveryFailure(r.reason);
+    }
   }
   return r;
 }
-function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, terminal = false, finish = null } = {}) {
+function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, terminal = false, finish = null, events = null, toastDelayMs = 0 } = {}) {
   const t = G.state.trail; if (!t) return;
   // inQuestion: a human's open question is stored as it stands (question, choice order, time left), so Continue returns to it.
   const snap = terminal || t.phase === 'over' ? null : JSON.parse(JSON.stringify(inQuestion ? { ...t, question: G.state.question } : decision ? t : { ...t, phase: 'roll', roll: null, dests: [], pending: null }));
@@ -118,8 +136,16 @@ function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, 
     snap.turn = (snap.turn + 1) % snap.players.length;
     if (snap.turn === 0) snap.round++;
   }
+  const today = G.today();
+  const datedEvents = Array.isArray(events) && events.length
+    ? events.map((ev) => ({ ...ev, today: ev.today || today }))
+    : null;
   turnSnap = { trail: snap, asked: G.state.asked.slice(-300), rng: G.rng.state, expected: G.save.expectedTrailGroup() };
-  if (finish) turnSnap.finish = { ...finish, today: G.today() };
+  if (finish) turnSnap.finish = { ...finish, today };
+  if (datedEvents) {
+    turnSnap.events = datedEvents;
+    if (toastDelayMs > 0) turnSnap.toastDelayMs = toastDelayMs;
+  }
   return commitSnapshot();
 }
 // Leaving the page: record the time left on an open question, and retry a write that failed.
@@ -128,11 +154,17 @@ function saveOnLeave() {
   const live = underlyingScene() === 'game' && t && Game.cur().kind === 'human';
   if (live && t.phase === 'question' && q && q.chosen === null) saveTrail({ inQuestion: true });
   else if (live && ['choose', 'stuck', 'summit', 'wager', 'jury'].includes(t.phase)) saveTrail({ decision: true });
-  else if (live && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed) saveTrail();
+  else if (live && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed) {
+    if (t.phase === 'feedback' && turnSnap?.trail) { turnSnap.trail.timerMixed = true; delete turnSnap.toastDelayMs; commitSnapshot(); }
+    else saveTrail();
+  }
   else retryUnsavedTrail();
 }
 function retryUnsavedTrail() {
-  if (turnSnap && (G.save.pending.trail || G.save.pending.reservation)) return commitSnapshot();
+  if (turnSnap && (G.save.pending.trail || G.save.pending.reservation)) {
+    delete turnSnap.toastDelayMs;
+    return commitSnapshot();
+  }
   return null;
 }
 function saveQuiz(q) {
@@ -335,7 +367,7 @@ G.hooks.seen = () => noted(G.save.commitSeen(G.state.asked.slice(-SEEN_MAX)));
 // The Trail record: a human's play (see record.js for the intents). Achievements earned show a toast; the result goes back to the rules engine.
 G.hooks.record = (intent) => {
   const { toastDelayMs = 0, ...saveIntent } = intent || {};
-  const r = noted(applyCommittedSettings(G.save.commitProgress({ ...saveIntent, today: G.today() })));
+  const r = noted(applyCommittedSettings(G.save.commitProgress({ ...saveIntent, today: G.today(), expected: G.save.expectedTrailGroup() })));
   if (!r.ok) return null;
   UI.toastAchievements(r.earned, { delayMs: toastDelayMs });
   if (r.earned.includes('journal-full')) ui.journalCeremony = true; // played when the journal is next opened
