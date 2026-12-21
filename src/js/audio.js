@@ -121,13 +121,41 @@ export function setAudio({ on, volume, effects, music, ambience, softSteam }) {
 let resuming = null, pending = null;
 let pageAway = false, held = typeof document !== 'undefined' && document.visibilityState === 'hidden', paused = false, hostHold = false;
 const liveCues = new Set();
-function track(source) {
+const liveGauge = new Set();
+let activeCue = null;
+function track(source, onEnd) {
   if (source.context !== ac || typeof ac.startRendering === 'function') return;
   liveCues.add(source);
-  source.onended = () => liveCues.delete(source);
+  source.onended = () => { liveCues.delete(source); onEnd?.(); };
+}
+function cancelGauge() {
+  if (pending?.name === 'gauge') pending = null;
+  if (!liveGauge.size) return;
+  const tNow = ac ? ac.currentTime : 0;
+  const rel = 0.012;
+  for (const v of liveGauge) {
+    try {
+      v.g.gain.cancelScheduledValues(tNow);
+      if (v.startAt > tNow + 0.002) {
+        v.g.gain.setValueAtTime(0, tNow);
+        for (const o of v.oscs) {
+          try { o.stop(tNow); } catch (e) { /* already stopped */ }
+          try { o.disconnect(); } catch (e) { /* already disconnected */ }
+        }
+      } else {
+        v.g.gain.setValueAtTime(Math.max(0.0001, v.g.gain.value), tNow);
+        v.g.gain.exponentialRampToValueAtTime(0.0001, tNow + rel);
+        for (const o of v.oscs) {
+          try { o.stop(tNow + rel + 0.005); } catch (e) { /* already stopped */ }
+        }
+      }
+    } catch (e) { /* already retired */ }
+  }
+  liveGauge.clear();
 }
 export function cancelCues() {
   pending = null;
+  liveGauge.clear();
   for (const source of liveCues) {
     try { source.stop(); source.disconnect(); } catch (e) { /* already retired */ }
   }
@@ -219,10 +247,17 @@ function tone({ type = 'sine', f = 440, f2 = null, t = 0, a = 0.005, d = 0.15, v
   let node = g;
   if (q) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = q; fl.connect(g); node = fl; }
   g.connect(panned(pan, sfxIn));
+  const trackGauge = activeCue === 'gauge' && ac && typeof ac.startRendering !== 'function';
+  const oscs = [];
+  const handle = trackGauge ? { g, oscs, startAt: now } : null;
+  if (handle) liveGauge.add(handle);
+  let remaining = pair ? 2 : 1;
+  const done = handle ? () => { if (--remaining <= 0) liveGauge.delete(handle); } : null;
   for (const c of pair ? [pair, -pair] : [0]) {
     const o = ac.createOscillator(); o.type = type; o.detune.value = c; o.frequency.setValueAtTime(f, now);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, now + a + d);
-    o.connect(node); track(o); o.start(now); o.stop(now + a + d + 0.05);
+    if (handle) oscs.push(o);
+    o.connect(node); track(o, done); o.start(now); o.stop(now + a + d + 0.05);
   }
 }
 
@@ -356,7 +391,7 @@ const PRESETS = {
 const STEAM_SOFT_TRIM = 1.3; // the softer steam's level against the classic one (the classic is 1, which was also the softer one's first try); measured so the two peak alike
 const TRIM = { hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
 // Sample the clock once so a render quantum cannot stretch a delayed roll.
-const play = (name, o) => { trim = TRIM[name] || 1; const base = cueBase; cueBase += ac.currentTime + (o.at || 0); try { PRESETS[name](o); } finally { trim = 1; cueBase = base; } };
+const play = (name, o) => { trim = TRIM[name] || 1; const base = cueBase, prevCue = activeCue; activeCue = name; cueBase += ac.currentTime + (o.at || 0); try { PRESETS[name](o); } finally { trim = 1; cueBase = base; activeCue = prevCue; } };
 // The big cues the music steps back for.
 const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, stamp: 5 };
 
@@ -369,12 +404,13 @@ export function sfx(name, o = {}, current) {
   if (paused && !['click', 'page', 'steam'].includes(name)) return;
   const c = ensure(); if (!c) return;
   pending = null; // a newer valid request supersedes the delayed event, even if already running
-  if (c.state !== 'running') { if (resuming) pending = { name, options: { ...o }, current }; return; }
-  const { gate, ...rest } = o;
+  if (c.state !== 'running') { if (name === 'gauge') cancelGauge(); if (resuming) pending = { name, options: { ...o }, current }; return; }
+  const { gate, replace, ...rest } = o;
   const key = gate ? `${name}:${gate}` : name;
   const at = performance.now();
-  if (at - (lastAt[key] === undefined ? -1 : lastAt[key]) < (MIN_GAP[name] || DEFAULT_GAP)) return;
+  if (!replace && at - (lastAt[key] === undefined ? -1 : lastAt[key]) < (MIN_GAP[name] || DEFAULT_GAP)) return;
   lastAt[key] = at;
+  if (name === 'gauge') cancelGauge();
   const out = name === 'steam' && opts.softSteam ? { ...rest, soft: true } : rest;
   try { play(name, out); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : 700); } catch (e) { /* audio must never break the game */ }
 }

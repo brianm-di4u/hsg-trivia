@@ -591,9 +591,13 @@ function backdropCenter() {
 export function setCameraMode(mode) { markDirty(); view.mode = mode; view.manual = false; }
 export function setTravelOffer(offer, pan = false) {
   const prev = view.travelOffer;
-  const same = (!prev && !offer) || (prev && offer && prev.kind === offer.kind && prev.from === offer.from
-    && prev.selected === offer.selected && !!prev.panned === !!offer.panned && prev.options.length === offer.options.length
-    && prev.options.every((id, i) => id === offer.options[i]));
+  const offerChanged = (!prev && !!offer) || (!!prev && !offer) || (prev && offer && (
+    prev.kind !== offer.kind || prev.from !== offer.from
+    || prev.options.length !== offer.options.length
+    || !prev.options.every((id, i) => id === offer.options[i])
+  ));
+  const same = !offerChanged && (!prev || (prev.selected === offer.selected && !!prev.panned === !!offer.panned));
+  if (offerChanged && view.nudge) view.nudge = null;
   if (pan && offer) view.manual = false;
   if (!same) { view.travelOffer = offer; markDirty(); }
   else if (pan && offer) markDirty();
@@ -886,7 +890,10 @@ export function frame(dt, st, held = false) {
   if (view.backdrop && !view.reduced) { const f = backdropCenter(); view.cam.x = f.x + Math.sin(view.time * 0.05) * 16; view.cam.y = f.y + Math.cos(view.time * 0.04) * 10; }
   // With only ambient motion (steam, backdrop drift, the active token's bob) a 30 fps redraw is enough;
   // tweens, particles, camera moves, pending revisions and destination pulses draw every frame.
-  const t = st && st.trail; const pulsing = t && st.mode === 'trail' && !view.backdrop && (['choose', 'warp'].includes(t.phase) || !!view.travelOffer);
+  const t = st && st.trail;
+  const liveTrail = t && st.mode === 'trail' && !view.backdrop ? t : null;
+  if (view.nudge && !nudgeValid(view.nudge, liveTrail)) { view.nudge = null; markDirty(); }
+  const pulsing = !!liveTrail && (['choose', 'warp'].includes(t.phase) || !!view.travelOffer);
   const stale = view.dirty || (view.paintedRev | 0) < (view.rev | 0);
   const busy = view.anims.length || view.particles.length || !camSettled() || (pulsing && !view.reduced && !held) || stale || view.bubble || view.tip || view.nudge;
   view.odd = !view.odd;
@@ -933,7 +940,7 @@ function draw(st, dt) {
     if (trail.phase === 'choose' && !view.travelOffer) drawDests(ctx, trail); else { view.destSig = ''; view.ringFirst = null; }
     if (view.travelOffer) drawTravelOffer(ctx, view.travelOffer, active);
     else if (trail.phase === 'warp' && trail.pending) drawTargets(ctx, trail.pending.options);
-    if (view.nudge) { if (['choose', 'warp'].includes(trail.phase) || view.travelOffer) drawNudge(ctx); else view.nudge = null; }
+    if (view.nudge) { if (nudgeValid(view.nudge, trail)) drawNudge(ctx); else view.nudge = null; }
     drawTokens(ctx, trail, T);
     drawTravelMarks(ctx, trail, active, s);
   }
@@ -1034,7 +1041,7 @@ function strokePath(ctx, path) {
 export const DEST_DELAY_S = 0.25, DEST_FADE_S = 0.15;
 export const destAlpha = (age) => Math.max(0, Math.min(1, (age - DEST_DELAY_S) / DEST_FADE_S));
 function drawDests(ctx, trail) {
-  const sig = [trail.round, trail.turn, trail.roll, trail.rerolled ? 1 : 0, ...trail.dests.map((d) => d.node)].join(',');
+  const sig = [trail.round, trail.turn, trail.rollSeq || 0, trail.roll, trail.rerolled ? 1 : 0, ...trail.dests.map((d) => d.node)].join(',');
   if (view.destSig !== sig) { view.destSig = sig; view.destAt = view.time; view.ringFirst = null; }
   const waits = !view.reduced && trail.players[trail.turn].kind === 'human';
   const alpha = waits ? destAlpha(view.time - view.destAt) : 1;
@@ -1645,13 +1652,93 @@ export function hitDest(sx, sy, trail) {
 export const nearestDest = (sx, sy, trail) => nearestOf(destIds(trail), sx, sy, Infinity);
 // Any space under the pointer, for the name label.
 export const spaceAt = (sx, sy) => nearestOf(NODES.map((n) => n.id), sx, sy, hitRadius() * 0.85);
-// A tap that missed: the nearest destination's ring pulses once (it stays lit for the same moment under reduced motion).
+// A tap that missed: the nearest destination's ring pulses once (it stays lit for the same moment under reduced motion),
+// scoped to the exact choice occurrence so rerolls, traveler/phase changes or replaced Warp options clear it immediately.
 const NUDGE_S = 0.8;
-export function nudgeDest(id) { view.nudge = { id, at: view.time }; markDirty(); }
+function choiceToken(trail) {
+  if (!trail) return null;
+  if (view.travelOffer) {
+    const o = view.travelOffer;
+    return {
+      trail,
+      turn: trail.turn,
+      round: trail.round,
+      phase: trail.phase,
+      kind: o.kind,
+      from: o.from,
+      rollSeq: trail.rollSeq || 0,
+      pending: o.kind === 'warp' ? trail.pending : null,
+      offer: o.options,
+      sig: `${o.kind}:${trail.round}:${trail.turn}:${trail.phase}:${o.from}:${o.options.join(',')}`,
+    };
+  }
+  if (trail.phase === 'choose') {
+    const ids = trail.dests.map((d) => d.node);
+    return {
+      trail,
+      turn: trail.turn,
+      round: trail.round,
+      phase: 'choose',
+      kind: 'choose',
+      rollSeq: trail.rollSeq || 0,
+      pending: null,
+      offer: trail.dests,
+      sig: `choose:${trail.round}:${trail.turn}:${trail.rollSeq || 0}:${trail.roll}:${trail.rerolled ? 1 : 0}:${ids.join(',')}`,
+    };
+  }
+  if (trail.phase === 'warp' && trail.pending?.options) {
+    const ids = trail.pending.options;
+    return {
+      trail,
+      turn: trail.turn,
+      round: trail.round,
+      phase: 'warp',
+      kind: 'warp',
+      rollSeq: trail.rollSeq || 0,
+      pending: trail.pending,
+      offer: trail.pending.options,
+      sig: `warp:${trail.round}:${trail.turn}:${ids.join(',')}`,
+    };
+  }
+  return null;
+}
+function sameChoice(a, b) {
+  if (!a || !b) return false;
+  if (a.trail !== b.trail || a.turn !== b.turn || a.round !== b.round || a.phase !== b.phase || a.kind !== b.kind || a.rollSeq !== b.rollSeq || a.sig !== b.sig) return false;
+  if (a.kind === 'choose') return a.offer === b.offer;
+  if (a.kind === 'warp') return a.from === b.from && a.pending === b.pending;
+  return a.from === b.from;
+}
+function nudgeValid(nu, trail) {
+  if (!nu || !trail) return false;
+  if (view.time - nu.at > NUDGE_S) return false;
+  if (!nu.choice) return false;
+  const cur = choiceToken(trail);
+  if (!cur || !sameChoice(nu.choice, cur)) return false;
+  return destIds(trail).includes(nu.id);
+}
+export function clearNudge() {
+  if (view.nudge) { view.nudge = null; markDirty(); }
+}
+export function onRoll() {
+  view.nudge = null;
+  view.destSig = '';
+  view.ringFirst = null;
+  view.ringAlpha = 0;
+  markDirty();
+}
+export function nudgeDest(id, trail = null) {
+  const choice = trail ? choiceToken(trail) : null;
+  if (!choice || !NODES[id] || !destIds(trail).includes(id)) { clearNudge(); return false; }
+  view.nudge = { id, at: view.time, choice };
+  markDirty();
+  return true;
+}
 function drawNudge(ctx) {
   const nu = view.nudge; const age = view.time - nu.at;
   if (age > NUDGE_S) { view.nudge = null; return; }
-  const n = NODES[nu.id]; const k = Math.max(0, Math.min(1, age / NUDGE_S));
+  const n = NODES[nu.id]; if (!n) { view.nudge = null; return; }
+  const k = Math.max(0, Math.min(1, age / NUDGE_S));
   const ease = 1 - (1 - k) * (1 - k);
   const rad = spaceR(n) + 9 + (view.reduced ? 6 : ease * 26);
   ctx.save(); ctx.globalAlpha = view.reduced ? 1 : 1 - k; ctx.lineWidth = 5.5; ctx.strokeStyle = '#FFFFFF'; ell(ctx, n.x, n.y, rad); ctx.stroke();

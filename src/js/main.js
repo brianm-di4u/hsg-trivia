@@ -175,6 +175,7 @@ function applySettings() {
     stampPending = null;
   }
   R.setReduced(reduced);
+  if (reduced) UI.settleGauge();
   document.body.classList.toggle('motion-full', s.motion === 'full');
   document.body.classList.toggle('reduced', reduced);
   document.documentElement.style.fontSize = (16 * s.textScale) + 'px';
@@ -314,6 +315,7 @@ G.hooks.update = () => {
   UI.update();
 };
 G.hooks.markDirty = () => R.markDirty();
+G.hooks.onRoll = () => R.onRoll();
 G.hooks.setTravelOffer = (o, pan = false) => R.setTravelOffer(o, pan);
 G.hooks.announce = (m) => UI.announce(m);
 G.hooks.save = saveTrail;
@@ -419,6 +421,7 @@ function startTrail(opts = {}, offer, kind) {
   ui.recoveryNote = null;
   cancelCues();
   R.resetTokens();
+  UI.resetGauge();
   Game.newTrail(opts);
   scores.beginTrip(G.state.trail, G.state.settings.timer);
   scene('game');
@@ -464,7 +467,9 @@ const ACTIONS = {
     G.rng = makeRng((Date.now() ^ performance.now()) >>> 0); // new dice and questions, not a replay of the saved ones
     syncSavedSettings();
     R.resetTokens();
+    UI.resetGauge();
     const restored = restoreDecision(saved.trail, Game);
+    if (restored && ['choose', 'stuck'].includes(saved.trail.phase)) saved.trail.rollSeq = Game.nextRollSeq();
     G.state.question = restored?.question || null;
     if (restored?.question) Game.noteTrailTimer(saved.trail, restored.question.timeMax);
     scores.beginTrip(saved.trail, G.state.settings.timer, saved.trail.timerMixed || !Game.VALID_TIMERS.includes(saved.trail.timerStart));
@@ -801,8 +806,7 @@ function wireInput() {
     const hit = R.hitDest(x, y, t);
     if (!hit.ids.length) {
       const near = R.nearestDest(x, y, t);
-      if (near !== null) {
-        R.nudgeDest(near);
+      if (near !== null && R.nudgeDest(near, t)) {
         UI.announce('No space there. Tap one of the lit spaces, or a numbered button.');
       }
       return;
@@ -1237,7 +1241,7 @@ function publicState() {
   const st = G.state; const t = st.trail;
   return JSON.parse(JSON.stringify({
     scene: st.scene, mode: st.mode, settings: st.settings, asked: st.asked,
-    trail: t ? { target: t.target, qdiff: Game.qdiffOf(t), timerStart: t.timerStart ?? null, timerMixed: t.timerMixed === true, timer: Game.trailTimer(t), round: t.round, turn: t.turn, phase: t.phase, roll: t.roll, rerolled: t.rerolled, sel: t.sel,
+    trail: t ? { target: t.target, qdiff: Game.qdiffOf(t), timerStart: t.timerStart ?? null, timerMixed: t.timerMixed === true, timer: Game.trailTimer(t), round: t.round, turn: t.turn, phase: t.phase, roll: t.roll, rollSeq: t.rollSeq || 0, rerolled: t.rerolled, sel: t.sel,
       dests: t.dests.map((d) => d.node), destPaths: t.dests.map((d) => d.path),
       players: t.players.map(({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap }) => ({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap: lap | 0 })),
       pending: t.pending, winner: t.winner, runId: G.lastRecord?.runId, finishSnapshot: G.lastRecord?.snapshot || null, lapBell: !!t.lapBell, final: t.final || null, log: t.log.slice(0, 6) } : null,
@@ -1250,7 +1254,7 @@ function publicState() {
       held: G.paused, framePending: frameId !== null, waits: Game.waits(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
-      ceremony: !!ui.journalCeremony, dailyOffer: ui.dailyOffer ? { ...ui.dailyOffer } : null, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (performance.now() - ui.revealGuardAt))), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
+      ceremony: !!ui.journalCeremony, dailyOffer: ui.dailyOffer ? { ...ui.dailyOffer } : null, gaugeKey: ui.gaugeKey || null, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (performance.now() - ui.revealGuardAt))), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
     art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok), states: Object.fromEntries(Object.entries(ART.imgs).map(([k, r]) => [k, r.state])) },
   }));

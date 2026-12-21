@@ -114,7 +114,7 @@ body.reduced .ans.wrong, body.reduced .slam .stampimg, body.reduced .slam .stamp
 .gauge .g-needle { transform-origin: 30px 30px; transform: rotate(var(--a)); }
 .gauge .g-needle path { stroke: #8E3622; stroke-width: 2.6; stroke-linecap: round; }
 .gauge .g-needle circle { fill: #3a2a14; }
-.gauge.spin .g-needle { animation: needle 0.9s cubic-bezier(0.3, 1.6, 0.45, 1) both; }
+.gauge.spin .g-needle { animation: needle var(--dur, 480ms) cubic-bezier(0.3, 1.6, 0.45, 1) both; }
 @keyframes needle { 0% { transform: rotate(-135deg); } 45% { transform: rotate(150deg); } 100% { transform: rotate(var(--a)); } }
 body.reduced .gauge.spin .g-needle { animation: none; }
 .status.rolled .die { width: 24px; height: 24px; font-size: 0.95rem; }

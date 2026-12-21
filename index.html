@@ -505,7 +505,7 @@ body.reduced .ans.wrong, body.reduced .slam .stampimg, body.reduced .slam .stamp
 .gauge .g-needle { transform-origin: 30px 30px; transform: rotate(var(--a)); }
 .gauge .g-needle path { stroke: #8E3622; stroke-width: 2.6; stroke-linecap: round; }
 .gauge .g-needle circle { fill: #3a2a14; }
-.gauge.spin .g-needle { animation: needle 0.9s cubic-bezier(0.3, 1.6, 0.45, 1) both; }
+.gauge.spin .g-needle { animation: needle var(--dur, 480ms) cubic-bezier(0.3, 1.6, 0.45, 1) both; }
 @keyframes needle { 0% { transform: rotate(-135deg); } 45% { transform: rotate(150deg); } 100% { transform: rotate(var(--a)); } }
 body.reduced .gauge.spin .g-needle { animation: none; }
 .status.rolled .die { width: 24px; height: 24px; font-size: 0.95rem; }
@@ -2186,13 +2186,41 @@ function setAudio({ on, volume, effects, music, ambience, softSteam }) {
 let resuming = null, pending = null;
 let pageAway = false, held = typeof document !== 'undefined' && document.visibilityState === 'hidden', paused = false, hostHold = false;
 const liveCues = new Set();
-function track(source) {
+const liveGauge = new Set();
+let activeCue = null;
+function track(source, onEnd) {
   if (source.context !== ac || typeof ac.startRendering === 'function') return;
   liveCues.add(source);
-  source.onended = () => liveCues.delete(source);
+  source.onended = () => { liveCues.delete(source); onEnd?.(); };
+}
+function cancelGauge() {
+  if (pending?.name === 'gauge') pending = null;
+  if (!liveGauge.size) return;
+  const tNow = ac ? ac.currentTime : 0;
+  const rel = 0.012;
+  for (const v of liveGauge) {
+    try {
+      v.g.gain.cancelScheduledValues(tNow);
+      if (v.startAt > tNow + 0.002) {
+        v.g.gain.setValueAtTime(0, tNow);
+        for (const o of v.oscs) {
+          try { o.stop(tNow); } catch (e) { /* already stopped */ }
+          try { o.disconnect(); } catch (e) { /* already disconnected */ }
+        }
+      } else {
+        v.g.gain.setValueAtTime(Math.max(0.0001, v.g.gain.value), tNow);
+        v.g.gain.exponentialRampToValueAtTime(0.0001, tNow + rel);
+        for (const o of v.oscs) {
+          try { o.stop(tNow + rel + 0.005); } catch (e) { /* already stopped */ }
+        }
+      }
+    } catch (e) { /* already retired */ }
+  }
+  liveGauge.clear();
 }
 function cancelCues() {
   pending = null;
+  liveGauge.clear();
   for (const source of liveCues) {
     try { source.stop(); source.disconnect(); } catch (e) { /* already retired */ }
   }
@@ -2277,10 +2305,17 @@ function tone({ type = 'sine', f = 440, f2 = null, t = 0, a = 0.005, d = 0.15, v
   let node = g;
   if (q) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = q; fl.connect(g); node = fl; }
   g.connect(panned(pan, sfxIn));
+  const trackGauge = activeCue === 'gauge' && ac && typeof ac.startRendering !== 'function';
+  const oscs = [];
+  const handle = trackGauge ? { g, oscs, startAt: now } : null;
+  if (handle) liveGauge.add(handle);
+  let remaining = pair ? 2 : 1;
+  const done = handle ? () => { if (--remaining <= 0) liveGauge.delete(handle); } : null;
   for (const c of pair ? [pair, -pair] : [0]) {
     const o = ac.createOscillator(); o.type = type; o.detune.value = c; o.frequency.setValueAtTime(f, now);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, now + a + d);
-    o.connect(node); track(o); o.start(now); o.stop(now + a + d + 0.05);
+    if (handle) oscs.push(o);
+    o.connect(node); track(o, done); o.start(now); o.stop(now + a + d + 0.05);
   }
 }
 
@@ -2390,7 +2425,7 @@ const PRESETS = {
 };
 const STEAM_SOFT_TRIM = 1.3; // the softer steam's level against the classic one (the classic is 1, which was also the softer one's first try); measured so the two peak alike
 const TRIM = { hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
-const play = (name, o) => { trim = TRIM[name] || 1; const base = cueBase; cueBase += ac.currentTime + (o.at || 0); try { PRESETS[name](o); } finally { trim = 1; cueBase = base; } };
+const play = (name, o) => { trim = TRIM[name] || 1; const base = cueBase, prevCue = activeCue; activeCue = name; cueBase += ac.currentTime + (o.at || 0); try { PRESETS[name](o); } finally { trim = 1; cueBase = base; activeCue = prevCue; } };
 const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, stamp: 5 };
 
 const MIN_GAP = { hop: 40 }, DEFAULT_GAP = 80, lastAt = {};
@@ -2399,12 +2434,13 @@ function sfx(name, o = {}, current) {
   if (paused && !['click', 'page', 'steam'].includes(name)) return;
   const c = ensure(); if (!c) return;
   pending = null; // a newer valid request supersedes the delayed event, even if already running
-  if (c.state !== 'running') { if (resuming) pending = { name, options: { ...o }, current }; return; }
-  const { gate, ...rest } = o;
+  if (c.state !== 'running') { if (name === 'gauge') cancelGauge(); if (resuming) pending = { name, options: { ...o }, current }; return; }
+  const { gate, replace, ...rest } = o;
   const key = gate ? `${name}:${gate}` : name;
   const at = performance.now();
-  if (at - (lastAt[key] === undefined ? -1 : lastAt[key]) < (MIN_GAP[name] || DEFAULT_GAP)) return;
+  if (!replace && at - (lastAt[key] === undefined ? -1 : lastAt[key]) < (MIN_GAP[name] || DEFAULT_GAP)) return;
   lastAt[key] = at;
+  if (name === 'gauge') cancelGauge();
   const out = name === 'steam' && opts.softSteam ? { ...rest, soft: true } : rest;
   try { play(name, out); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : 700); } catch (e) { /* audio must never break the game */ }
 }
@@ -2508,7 +2544,7 @@ const { AI_LINES } = __m7;
 const G = {
   state: null,
   rng: makeRng(1),
-  hooks: { update() {}, announce() {}, dailyStart() {}, moveToken() {}, effect() {}, save() {}, seen() {}, scene() {}, finish() {}, record() { return null; }, say() {}, journalDone() {} },
+  hooks: { update() {}, announce() {}, dailyStart() {}, moveToken() {}, effect() {}, save() {}, seen() {}, scene() {}, finish() {}, record() { return null; }, say() {}, journalDone() {}, onRoll() {} },
   say: null, // the last thing a named opponent said: { pid, text, event }, for the question card
   voiceN: {}, // how many lines each character has spoken per event, so a character walks through their lines
   lastRecord: null, // what the Trail record made of the trip that just ended (earned achievements, personal bests), for the win card
@@ -2687,6 +2723,8 @@ function trailTable(t = T()) {
   return others.length ? others.join('-') : 'solo';
 }
 
+let rollSeq = 0;
+const nextRollSeq = () => ++rollSeq;
 function newTrail({ players, target = 6, qdiff = 'adaptive' }) {
   clearTimers();
   const seats = (players && players.length ? players : [{ kind: 'human' }, { kind: 'ai', level: 'medium' }]).slice(0, 6);
@@ -2694,7 +2732,7 @@ function newTrail({ players, target = 6, qdiff = 'adaptive' }) {
   const startTimer = VALID_TIMERS.includes(G.state.settings?.timer) ? G.state.settings.timer : 30;
   G.state.trail = {
     target, qdiff: QDIFF[qdiff] ? qdiff : 'adaptive', timerStart: startTimer, timerMixed: false,
-    round: 1, turn: 0, phase: 'roll', roll: null, rerolled: false, dests: [], sel: 0,
+    round: 1, turn: 0, phase: 'roll', roll: null, rollSeq: 0, rerolled: false, dests: [], sel: 0,
     players: seats.map((s, i) => {
       const name = (s.name || '').trim() || defaults[i];
       const persona = s.kind === 'ai' ? (s.persona && AI_PERSONAS[s.persona] ? s.persona : defaults[i]) : undefined;
@@ -2714,7 +2752,7 @@ function humans() { return T().players.filter((p) => p.kind === 'human').length;
 
 function beginTurn() {
   const t = T(); const p = cur();
-  t.roll = null; t.rerolled = false; t.dests = []; t.sel = 0; t.pending = null; G.state.question = null;
+  t.roll = null; t.rollSeq = 0; t.rerolled = false; t.dests = []; t.sel = 0; t.pending = null; G.state.question = null;
   if (p.skip) {
     p.skip = false; log(`${p.name} sits out this turn (Grand Jury).`); t.phase = 'skipped';
     G.hooks.update();
@@ -2738,11 +2776,12 @@ function roll(force) {
   const t = T(); if (t.phase !== 'roll') return false;
   const p = cur();
   t.roll = force ? clamp(force | 0, 1, 6) : 1 + G.rng.int(6);
+  const seq = (t.rollSeq = ++rollSeq);
   t.dests = rollOptions(p, t.roll);
-  const choices = t.dests; // unique even when a reroll repeats the face
-  sfx('gauge', { n: t.roll }, () => T() === t && t.dests === choices && ['choose', 'stuck'].includes(t.phase));
+  G.hooks.onRoll?.();
+  sfx('gauge', { n: t.roll, replace: true }, () => T() === t && t.rollSeq === seq && ['choose', 'stuck'].includes(t.phase));
   t.sel = 0;
-  log(`${p.name} rolled a ${t.roll}.`);
+  log(`${p.name} ${t.rerolled ? 're-rolled' : 'rolled'} a ${t.roll}.`);
   if (!t.dests.length) {
     t.phase = 'stuck'; log(`No space is exactly ${t.roll} steps away. ${p.name} waits in the steam.`);
     if (p.kind === 'human') G.hooks.save({ decision: true });
@@ -3204,7 +3243,7 @@ function aiAccuracySample(level, n = 400, persona = null) {
 }
 
 
-return { G, AI_NAMES, AI_ACC, ECON, QDIFF, qdiffOf, questionSkill, AI_PERSONAS, personaShift, personaTrait, AI_PACE, DEFAULT_AI_SPEED, TRIP_ROUNDS, TARGETS, T, cur, voiceKey, isAI, hopScale, VALID_TIMERS, timerDim, rerollCost, canRedraw, usualWagerCap, wagerCap, lifelineCost, freeTickets, expressCost, defaultNames, tripMinutes, waits, skipBeat, trailTimer, noteTrailTimer, trailTable, newTrail, beginTurn, pass, rollOptions, roll, reroll, choose, selectDest, startPendingQuestion, summitRedraw, setWager, lifeline, answer, proceed, vent, orderPick, order, warpOptions, warp, trolleyOptions, canTrolley, trolley, expressTarget, nearestStamp, rollOpportunities, canExpress, express, endTurn, scoreDest, aiMaybe, stopAI, setPaused, resume, aiAccuracySample, AI_LINES, eligible, CAT, ERA, getQ, NODES };
+return { G, AI_NAMES, AI_ACC, ECON, QDIFF, qdiffOf, questionSkill, AI_PERSONAS, personaShift, personaTrait, AI_PACE, DEFAULT_AI_SPEED, TRIP_ROUNDS, TARGETS, T, cur, voiceKey, isAI, hopScale, VALID_TIMERS, timerDim, nextRollSeq, rerollCost, canRedraw, usualWagerCap, wagerCap, lifelineCost, freeTickets, expressCost, defaultNames, tripMinutes, waits, skipBeat, trailTimer, noteTrailTimer, trailTable, newTrail, beginTurn, pass, rollOptions, roll, reroll, choose, selectDest, startPendingQuestion, summitRedraw, setWager, lifeline, answer, proceed, vent, orderPick, order, warpOptions, warp, trolleyOptions, canTrolley, trolley, expressTarget, nearestStamp, rollOpportunities, canExpress, express, endTurn, scoreDest, aiMaybe, stopAI, setPaused, resume, aiAccuracySample, AI_LINES, eligible, CAT, ERA, getQ, NODES };
 })();
 
 // ── js/quiz.js
@@ -3917,9 +3956,13 @@ function backdropCenter() {
 function setCameraMode(mode) { markDirty(); view.mode = mode; view.manual = false; }
 function setTravelOffer(offer, pan = false) {
   const prev = view.travelOffer;
-  const same = (!prev && !offer) || (prev && offer && prev.kind === offer.kind && prev.from === offer.from
-    && prev.selected === offer.selected && !!prev.panned === !!offer.panned && prev.options.length === offer.options.length
-    && prev.options.every((id, i) => id === offer.options[i]));
+  const offerChanged = (!prev && !!offer) || (!!prev && !offer) || (prev && offer && (
+    prev.kind !== offer.kind || prev.from !== offer.from
+    || prev.options.length !== offer.options.length
+    || !prev.options.every((id, i) => id === offer.options[i])
+  ));
+  const same = !offerChanged && (!prev || (prev.selected === offer.selected && !!prev.panned === !!offer.panned));
+  if (offerChanged && view.nudge) view.nudge = null;
   if (pan && offer) view.manual = false;
   if (!same) { view.travelOffer = offer; markDirty(); }
   else if (pan && offer) markDirty();
@@ -4195,7 +4238,10 @@ function frame(dt, st, held = false) {
   const k = view.reduced ? 1 : (held && !view.travelOffer) ? 0 : Math.min(1, dt * 5);
   view.cam.x = lerp(view.cam.x, view.camTarget.x, k); view.cam.y = lerp(view.cam.y, view.camTarget.y, k); view.cam.z = lerp(view.cam.z, view.camTarget.z, k);
   if (view.backdrop && !view.reduced) { const f = backdropCenter(); view.cam.x = f.x + Math.sin(view.time * 0.05) * 16; view.cam.y = f.y + Math.cos(view.time * 0.04) * 10; }
-  const t = st && st.trail; const pulsing = t && st.mode === 'trail' && !view.backdrop && (['choose', 'warp'].includes(t.phase) || !!view.travelOffer);
+  const t = st && st.trail;
+  const liveTrail = t && st.mode === 'trail' && !view.backdrop ? t : null;
+  if (view.nudge && !nudgeValid(view.nudge, liveTrail)) { view.nudge = null; markDirty(); }
+  const pulsing = !!liveTrail && (['choose', 'warp'].includes(t.phase) || !!view.travelOffer);
   const stale = view.dirty || (view.paintedRev | 0) < (view.rev | 0);
   const busy = view.anims.length || view.particles.length || !camSettled() || (pulsing && !view.reduced && !held) || stale || view.bubble || view.tip || view.nudge;
   view.odd = !view.odd;
@@ -4240,7 +4286,7 @@ function draw(st, dt) {
     if (trail.phase === 'choose' && !view.travelOffer) drawDests(ctx, trail); else { view.destSig = ''; view.ringFirst = null; }
     if (view.travelOffer) drawTravelOffer(ctx, view.travelOffer, active);
     else if (trail.phase === 'warp' && trail.pending) drawTargets(ctx, trail.pending.options);
-    if (view.nudge) { if (['choose', 'warp'].includes(trail.phase) || view.travelOffer) drawNudge(ctx); else view.nudge = null; }
+    if (view.nudge) { if (nudgeValid(view.nudge, trail)) drawNudge(ctx); else view.nudge = null; }
     drawTokens(ctx, trail, T);
     drawTravelMarks(ctx, trail, active, s);
   }
@@ -4334,7 +4380,7 @@ function strokePath(ctx, path) {
 const DEST_DELAY_S = 0.25, DEST_FADE_S = 0.15;
 const destAlpha = (age) => Math.max(0, Math.min(1, (age - DEST_DELAY_S) / DEST_FADE_S));
 function drawDests(ctx, trail) {
-  const sig = [trail.round, trail.turn, trail.roll, trail.rerolled ? 1 : 0, ...trail.dests.map((d) => d.node)].join(',');
+  const sig = [trail.round, trail.turn, trail.rollSeq || 0, trail.roll, trail.rerolled ? 1 : 0, ...trail.dests.map((d) => d.node)].join(',');
   if (view.destSig !== sig) { view.destSig = sig; view.destAt = view.time; view.ringFirst = null; }
   const waits = !view.reduced && trail.players[trail.turn].kind === 'human';
   const alpha = waits ? destAlpha(view.time - view.destAt) : 1;
@@ -4900,11 +4946,90 @@ function hitDest(sx, sy, trail) {
 const nearestDest = (sx, sy, trail) => nearestOf(destIds(trail), sx, sy, Infinity);
 const spaceAt = (sx, sy) => nearestOf(NODES.map((n) => n.id), sx, sy, hitRadius() * 0.85);
 const NUDGE_S = 0.8;
-function nudgeDest(id) { view.nudge = { id, at: view.time }; markDirty(); }
+function choiceToken(trail) {
+  if (!trail) return null;
+  if (view.travelOffer) {
+    const o = view.travelOffer;
+    return {
+      trail,
+      turn: trail.turn,
+      round: trail.round,
+      phase: trail.phase,
+      kind: o.kind,
+      from: o.from,
+      rollSeq: trail.rollSeq || 0,
+      pending: o.kind === 'warp' ? trail.pending : null,
+      offer: o.options,
+      sig: `${o.kind}:${trail.round}:${trail.turn}:${trail.phase}:${o.from}:${o.options.join(',')}`,
+    };
+  }
+  if (trail.phase === 'choose') {
+    const ids = trail.dests.map((d) => d.node);
+    return {
+      trail,
+      turn: trail.turn,
+      round: trail.round,
+      phase: 'choose',
+      kind: 'choose',
+      rollSeq: trail.rollSeq || 0,
+      pending: null,
+      offer: trail.dests,
+      sig: `choose:${trail.round}:${trail.turn}:${trail.rollSeq || 0}:${trail.roll}:${trail.rerolled ? 1 : 0}:${ids.join(',')}`,
+    };
+  }
+  if (trail.phase === 'warp' && trail.pending?.options) {
+    const ids = trail.pending.options;
+    return {
+      trail,
+      turn: trail.turn,
+      round: trail.round,
+      phase: 'warp',
+      kind: 'warp',
+      rollSeq: trail.rollSeq || 0,
+      pending: trail.pending,
+      offer: trail.pending.options,
+      sig: `warp:${trail.round}:${trail.turn}:${ids.join(',')}`,
+    };
+  }
+  return null;
+}
+function sameChoice(a, b) {
+  if (!a || !b) return false;
+  if (a.trail !== b.trail || a.turn !== b.turn || a.round !== b.round || a.phase !== b.phase || a.kind !== b.kind || a.rollSeq !== b.rollSeq || a.sig !== b.sig) return false;
+  if (a.kind === 'choose') return a.offer === b.offer;
+  if (a.kind === 'warp') return a.from === b.from && a.pending === b.pending;
+  return a.from === b.from;
+}
+function nudgeValid(nu, trail) {
+  if (!nu || !trail) return false;
+  if (view.time - nu.at > NUDGE_S) return false;
+  if (!nu.choice) return false;
+  const cur = choiceToken(trail);
+  if (!cur || !sameChoice(nu.choice, cur)) return false;
+  return destIds(trail).includes(nu.id);
+}
+function clearNudge() {
+  if (view.nudge) { view.nudge = null; markDirty(); }
+}
+function onRoll() {
+  view.nudge = null;
+  view.destSig = '';
+  view.ringFirst = null;
+  view.ringAlpha = 0;
+  markDirty();
+}
+function nudgeDest(id, trail = null) {
+  const choice = trail ? choiceToken(trail) : null;
+  if (!choice || !NODES[id] || !destIds(trail).includes(id)) { clearNudge(); return false; }
+  view.nudge = { id, at: view.time, choice };
+  markDirty();
+  return true;
+}
 function drawNudge(ctx) {
   const nu = view.nudge; const age = view.time - nu.at;
   if (age > NUDGE_S) { view.nudge = null; return; }
-  const n = NODES[nu.id]; const k = Math.max(0, Math.min(1, age / NUDGE_S));
+  const n = NODES[nu.id]; if (!n) { view.nudge = null; return; }
+  const k = Math.max(0, Math.min(1, age / NUDGE_S));
   const ease = 1 - (1 - k) * (1 - k);
   const rad = spaceR(n) + 9 + (view.reduced ? 6 : ease * 26);
   ctx.save(); ctx.globalAlpha = view.reduced ? 1 : 1 - k; ctx.lineWidth = 5.5; ctx.strokeStyle = '#FFFFFF'; ell(ctx, n.x, n.y, rad); ctx.stroke();
@@ -4946,7 +5071,7 @@ function watchContext() {
   });
 }
 
-return { view, DUSK_AT_STAMPS, DUSK_AT_SUMMIT, DUSK_SPEED, isZoomed, artBusy, towerTopY, spaceR, camSettled, MAX_PARTICLES, isAnimating, IDLE_REDRAW_S, PRINT_INSET, DEST_DELAY_S, DEST_FADE_S, destAlpha, pathStats, STEAM_SRC, nearestDest, spaceAt, towerTop, markDirty, initView, measureZoom, resize, setEdgeGuard, setTheme, setDusk, duskGoal, requestArt, platePalette, rowPlate, setCameraMode, setTravelOffer, snapCamera, worldToScreen, screenToWorld, panBy, tokenPos, resetTokens, setReduced, animate, finishAnims, moveAlong, slump, rippleBurst, burst, frame, say, tokenLayout, pathTable, samplePath, railPoint, streetcarPose, horsePose, cloudSprite, ambientInfo, hitDest, nudgeDest, setTip, watchContext, START, ADJ };
+return { view, DUSK_AT_STAMPS, DUSK_AT_SUMMIT, DUSK_SPEED, isZoomed, artBusy, towerTopY, spaceR, camSettled, MAX_PARTICLES, isAnimating, IDLE_REDRAW_S, PRINT_INSET, DEST_DELAY_S, DEST_FADE_S, destAlpha, pathStats, STEAM_SRC, nearestDest, spaceAt, towerTop, markDirty, initView, measureZoom, resize, setEdgeGuard, setTheme, setDusk, duskGoal, requestArt, platePalette, rowPlate, setCameraMode, setTravelOffer, snapCamera, worldToScreen, screenToWorld, panBy, tokenPos, resetTokens, setReduced, animate, finishAnims, moveAlong, slump, rippleBurst, burst, frame, say, tokenLayout, pathTable, samplePath, railPoint, streetcarPose, horsePose, cloudSprite, ambientInfo, hitDest, clearNudge, onRoll, nudgeDest, setTip, watchContext, START, ADJ };
 })();
 
 // ── js/record.js
@@ -5721,7 +5846,7 @@ const { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES, 
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
+const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
 
 function readyArtSrc(name) {
   return Assets.has(name) ? `assets/${name}.webp` : null;
@@ -5934,13 +6059,57 @@ function previewTravelStop(nodeId, { say = false, pan = true } = {}) {
   return true;
 }
 
+function resetGauge() {
+  ui.gaugeKey = null;
+  ui.gaugeDone = false;
+}
+function settleGauge() {
+  ui.gaugeDone = true;
+  if (typeof document !== 'undefined') document.querySelector('#panel svg.gauge.spin')?.classList.remove('spin');
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('animationend', (e) => {
+    if (e.animationName !== 'needle') return;
+    const svg = e.target?.closest?.('svg.gauge[data-roll-key]');
+    if (!svg) return;
+    if (svg.dataset.rollKey === ui.gaugeKey) ui.gaugeDone = true;
+    svg.classList.remove('spin');
+  });
+}
+function patchSiblings(liveParent, liveAnchor, nextParent, nextAnchor) {
+  while (liveAnchor.previousSibling) liveAnchor.previousSibling.remove();
+  while (liveAnchor.nextSibling) liveAnchor.nextSibling.remove();
+  const before = document.createDocumentFragment();
+  while (nextParent.firstChild && nextParent.firstChild !== nextAnchor) before.appendChild(nextParent.firstChild);
+  liveParent.insertBefore(before, liveAnchor);
+  const after = document.createDocumentFragment();
+  while (nextAnchor.nextSibling) after.appendChild(nextAnchor.nextSibling);
+  liveParent.appendChild(after);
+}
 function write(el, html, key) {
   if (!el) return false;
   if (last[key] === html) return false;
   const ae = document.activeElement;
   const fk = ae && el.contains(ae) ? ae.dataset.key : null;
   const fcls = !fk && ae && el.contains(ae) ? (ae.classList.contains('qcard') ? '.qcard' : ae.classList.contains('vane-copy') ? '.vane-copy' : null) : null;
-  el.innerHTML = html; last[key] = html;
+  let patched = false;
+  const liveGauge = key === 'panel' ? el.querySelector('.action > .status.rolled > svg.gauge[data-roll-key]') : null;
+  if (liveGauge && liveGauge.parentElement?.parentElement?.parentElement === el) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const nextGauge = tpl.content.querySelector('.action > .status.rolled > svg.gauge[data-roll-key]');
+    if (nextGauge && nextGauge.parentNode?.parentNode?.parentNode === tpl.content && nextGauge.dataset.rollKey === liveGauge.dataset.rollKey) {
+      const liveStatus = liveGauge.parentElement, liveAction = liveStatus.parentElement;
+      const nextStatus = nextGauge.parentElement, nextAction = nextStatus.parentElement;
+      patchSiblings(el, liveAction, tpl.content, nextAction);
+      patchSiblings(liveAction, liveStatus, nextAction, nextStatus);
+      patchSiblings(liveStatus, liveGauge, nextStatus, nextGauge);
+      if (!nextGauge.classList.contains('spin')) liveGauge.classList.remove('spin');
+      patched = true;
+    }
+  }
+  if (!patched) el.innerHTML = html;
+  last[key] = html;
   paintCanvases(el);
   const again = fk ? (fk.startsWith('dest') ? el.querySelector('.dest.sel:enabled') : el.querySelector(`[data-key="${CSS.escape(fk)}"]:not(:disabled)`)) : fcls ? el.querySelector(fcls) : null;
   if (again) again.focus({ preventScroll: true });
@@ -5971,6 +6140,7 @@ function showScene(name) {
   document.body.className = document.body.className.replace(/\bscene-\S+/g, '').trim() + ' scene-' + name;
   for (const s of SCENES) { const el = $('#scene-' + s); if (el) el.hidden = s !== name; }
   if (name !== 'quiz') { $('#scene-quiz').replaceChildren(); last.quiz = ''; }
+  if (name !== 'game') settleGauge();
   ui.modal = null; ui.menuOpen = false; ui.confirm = null;
   ui.focusNext = 'scene';
   update();
@@ -6005,7 +6175,7 @@ function update() {
     if (st.question?.chosen != null && !ui.confirm) focusFirst($('#scene-quiz'));
   }
   const tr = sc === 'game' ? st.trail : null;
-  const panelTaskSig = tr ? `${tr.round}:${tr.turn}:${tr.phase}:${tr.roll ?? ''}:${tr.rerolled ? 1 : 0}:${tr.players?.[tr.turn]?.node ?? ''}` : '';
+  const panelTaskSig = tr ? `${tr.round}:${tr.turn}:${tr.phase}:${tr.rollSeq || 0}:${tr.roll ?? ''}:${tr.rerolled ? 1 : 0}:${tr.players?.[tr.turn]?.node ?? ''}` : '';
   const panelChanged = sc === 'game' && write($('#panel'), panelHTML(), 'panel');
   if (panelTaskSig !== ui.panelTaskSig) {
     ui.panelTaskSig = panelTaskSig;
@@ -6144,15 +6314,26 @@ function setupHTML() {
   </div>`;
 }
 
+function rollKey(t) {
+  return t.rollSeq ? String(t.rollSeq) : `${t.round}:${t.turn}:${t.roll}:${t.rerolled ? 1 : 0}`;
+}
 function gaugeHTML(t) {
-  const key = t.round + ':' + t.turn + ':' + t.roll;
-  const spin = ui.gaugeKey !== key; ui.gaugeKey = key;
+  const key = rollKey(t);
+  const reduced = !!(G.view ? G.view.reduced : document.body.classList.contains('reduced'));
+  if (ui.gaugeKey !== key) {
+    ui.gaugeKey = key;
+    ui.gaugeDone = reduced;
+  } else if (reduced) {
+    ui.gaugeDone = true;
+  }
+  const spin = !reduced && !ui.gaugeDone;
+  const dur = (t.roll + 2) * 80;
   const ang = (i) => -135 + (i - 1) * 54;
   const marks = [1, 2, 3, 4, 5, 6].map((i) => {
     const a = ((ang(i) - 90) * Math.PI) / 180;
     return `<text x="${(30 + Math.cos(a) * 17).toFixed(1)}" y="${(31.6 + Math.sin(a) * 17).toFixed(1)}"${i === t.roll ? ' class="on"' : ''}>${i}</text>`;
   }).join('');
-  return `<svg class="gauge${spin ? ' spin' : ''}" viewBox="0 0 60 60" style="--a:${ang(t.roll)}deg" aria-hidden="true"><circle cx="30" cy="30" r="28" class="g-rim"/><circle cx="30" cy="30" r="24.5" class="g-face"/><path class="g-arc" d="M11.6 48.4 A26 26 0 1 1 48.4 48.4"/>${marks}<g class="g-needle"><path d="M30 32 L30 10"/><circle cx="30" cy="30" r="3.4"/></g></svg>`;
+  return `<svg class="gauge${spin ? ' spin' : ''}" data-roll-key="${esc(key)}" data-roll="${t.roll}" data-reroll="${t.rerolled ? 1 : 0}" viewBox="0 0 60 60" style="--a:${ang(t.roll)}deg;--dur:${dur}ms" aria-hidden="true"><circle cx="30" cy="30" r="28" class="g-rim"/><circle cx="30" cy="30" r="24.5" class="g-face"/><path class="g-arc" d="M11.6 48.4 A26 26 0 1 1 48.4 48.4"/>${marks}<g class="g-needle"><path d="M30 32 L30 10"/><circle cx="30" cy="30" r="3.4"/></g></svg>`;
 }
 function stampPips(p, target = null) {
   const podium = target === null;
@@ -6293,7 +6474,7 @@ function panelHTML() {
          ${expressOffer(p)}${nearestLine(p)}`;
       break;
     case 'choose': {
-      const sig = [t.round, t.turn, t.roll, t.rerolled ? 1 : 0, ...t.dests.map((d) => d.node)].join(','); if (ui.listSig !== sig) { ui.listSig = sig; ui.listAt = performance.now(); } // (S1-04: when the list of places appeared)
+      const sig = [t.round, t.turn, t.rollSeq || 0, t.roll, t.rerolled ? 1 : 0, ...t.dests.map((d) => d.node)].join(','); if (ui.listSig !== sig) { ui.listSig = sig; ui.listAt = performance.now(); } // (S1-04: when the list of places appeared)
       const list = t.dests.map((d, i) => {
         const n = NODES[d.node]; const c = n.cat ? CAT[n.cat] : null;
         const kind = kindOf(n); const dn = spaceDistrict(n);
@@ -6307,7 +6488,7 @@ function panelHTML() {
           <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24, '', n.type === 'landmark') : ico(spIcon, '', 'currentColor', 24)}
           <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${stampTag}${cn ? `<strong class="dsub climb-note">${esc(cn)}</strong>` : ''}</span></button></li>`;
       }).join('');
-      action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} rolled <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
+      action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} ${t.rerolled ? 're-rolled' : 'rolled'} <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
         <ol class="dests" aria-label="Destinations">${list}</ol>
         ${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${chooseStampPlanHTML(t, p)}`;
       break;
@@ -7052,7 +7233,7 @@ function updateTimerBar() {
     bar.style.width = (100 * Math.max(0, q.timeLeft) / q.timeMax).toFixed(1) + '%'; bar.classList.toggle('low', q.timeLeft < 5); }
 }
 
-return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, repaintIcons, spaceLabel, quizTier, DEPARTURE_MS, coachTexts, objective, markDestination, previewTravelStop, announceStorageFailure, announce, showScene, blockingSheet, update, revealControl, fitChoices, leaderOf, confidenceBadgeHTML, confidenceNoteHTML, reviewRowHTML, questionCardHTML, showCrash, winLine, syncToastHeight, toastAchievements, notice, syncToast, departure, coachTick, coachAction, updateTimerBar };
+return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, repaintIcons, spaceLabel, quizTier, DEPARTURE_MS, coachTexts, objective, markDestination, previewTravelStop, resetGauge, settleGauge, announceStorageFailure, announce, showScene, blockingSheet, update, revealControl, fitChoices, leaderOf, confidenceBadgeHTML, confidenceNoteHTML, reviewRowHTML, questionCardHTML, showCrash, winLine, syncToastHeight, toastAchievements, notice, syncToast, departure, coachTick, coachAction, updateTimerBar };
 })();
 
 // ── js/main.js
@@ -7217,6 +7398,7 @@ function applySettings() {
     stampPending = null;
   }
   R.setReduced(reduced);
+  if (reduced) UI.settleGauge();
   document.body.classList.toggle('motion-full', s.motion === 'full');
   document.body.classList.toggle('reduced', reduced);
   document.documentElement.style.fontSize = (16 * s.textScale) + 'px';
@@ -7353,6 +7535,7 @@ G.hooks.update = () => {
   UI.update();
 };
 G.hooks.markDirty = () => R.markDirty();
+G.hooks.onRoll = () => R.onRoll();
 G.hooks.setTravelOffer = (o, pan = false) => R.setTravelOffer(o, pan);
 G.hooks.announce = (m) => UI.announce(m);
 G.hooks.save = saveTrail;
@@ -7450,6 +7633,7 @@ function startTrail(opts = {}, offer, kind) {
   ui.recoveryNote = null;
   cancelCues();
   R.resetTokens();
+  UI.resetGauge();
   Game.newTrail(opts);
   scores.beginTrip(G.state.trail, G.state.settings.timer);
   scene('game');
@@ -7495,7 +7679,9 @@ const ACTIONS = {
     G.rng = makeRng((Date.now() ^ performance.now()) >>> 0); // new dice and questions, not a replay of the saved ones
     syncSavedSettings();
     R.resetTokens();
+    UI.resetGauge();
     const restored = restoreDecision(saved.trail, Game);
+    if (restored && ['choose', 'stuck'].includes(saved.trail.phase)) saved.trail.rollSeq = Game.nextRollSeq();
     G.state.question = restored?.question || null;
     if (restored?.question) Game.noteTrailTimer(saved.trail, restored.question.timeMax);
     scores.beginTrip(saved.trail, G.state.settings.timer, saved.trail.timerMixed || !Game.VALID_TIMERS.includes(saved.trail.timerStart));
@@ -7819,8 +8005,7 @@ function wireInput() {
     const hit = R.hitDest(x, y, t);
     if (!hit.ids.length) {
       const near = R.nearestDest(x, y, t);
-      if (near !== null) {
-        R.nudgeDest(near);
+      if (near !== null && R.nudgeDest(near, t)) {
         UI.announce('No space there. Tap one of the lit spaces, or a numbered button.');
       }
       return;
@@ -8217,7 +8402,7 @@ function publicState() {
   const st = G.state; const t = st.trail;
   return JSON.parse(JSON.stringify({
     scene: st.scene, mode: st.mode, settings: st.settings, asked: st.asked,
-    trail: t ? { target: t.target, qdiff: Game.qdiffOf(t), timerStart: t.timerStart ?? null, timerMixed: t.timerMixed === true, timer: Game.trailTimer(t), round: t.round, turn: t.turn, phase: t.phase, roll: t.roll, rerolled: t.rerolled, sel: t.sel,
+    trail: t ? { target: t.target, qdiff: Game.qdiffOf(t), timerStart: t.timerStart ?? null, timerMixed: t.timerMixed === true, timer: Game.trailTimer(t), round: t.round, turn: t.turn, phase: t.phase, roll: t.roll, rollSeq: t.rollSeq || 0, rerolled: t.rerolled, sel: t.sel,
       dests: t.dests.map((d) => d.node), destPaths: t.dests.map((d) => d.path),
       players: t.players.map(({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap }) => ({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap: lap | 0 })),
       pending: t.pending, winner: t.winner, runId: G.lastRecord?.runId, finishSnapshot: G.lastRecord?.snapshot || null, lapBell: !!t.lapBell, final: t.final || null, log: t.log.slice(0, 6) } : null,
@@ -8230,7 +8415,7 @@ function publicState() {
       held: G.paused, framePending: frameId !== null, waits: Game.waits(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
-      ceremony: !!ui.journalCeremony, dailyOffer: ui.dailyOffer ? { ...ui.dailyOffer } : null, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (performance.now() - ui.revealGuardAt))), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
+      ceremony: !!ui.journalCeremony, dailyOffer: ui.dailyOffer ? { ...ui.dailyOffer } : null, gaugeKey: ui.gaugeKey || null, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (performance.now() - ui.revealGuardAt))), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
     art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok), states: Object.fromEntries(Object.entries(ART.imgs).map(([k, r]) => [k, r.state])) },
   }));

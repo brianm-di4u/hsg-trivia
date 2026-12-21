@@ -15,7 +15,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
 
 // ---------- small render helpers ----------
 // Painted art (assets/), tracked through Assets.observe() for single-settlement decode/failure fallback.
@@ -239,13 +239,57 @@ export function previewTravelStop(nodeId, { say = false, pan = true } = {}) {
   return true;
 }
 
+export function resetGauge() {
+  ui.gaugeKey = null;
+  ui.gaugeDone = false;
+}
+export function settleGauge() {
+  ui.gaugeDone = true;
+  if (typeof document !== 'undefined') document.querySelector('#panel svg.gauge.spin')?.classList.remove('spin');
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('animationend', (e) => {
+    if (e.animationName !== 'needle') return;
+    const svg = e.target?.closest?.('svg.gauge[data-roll-key]');
+    if (!svg) return;
+    if (svg.dataset.rollKey === ui.gaugeKey) ui.gaugeDone = true;
+    svg.classList.remove('spin');
+  });
+}
+function patchSiblings(liveParent, liveAnchor, nextParent, nextAnchor) {
+  while (liveAnchor.previousSibling) liveAnchor.previousSibling.remove();
+  while (liveAnchor.nextSibling) liveAnchor.nextSibling.remove();
+  const before = document.createDocumentFragment();
+  while (nextParent.firstChild && nextParent.firstChild !== nextAnchor) before.appendChild(nextParent.firstChild);
+  liveParent.insertBefore(before, liveAnchor);
+  const after = document.createDocumentFragment();
+  while (nextAnchor.nextSibling) after.appendChild(nextAnchor.nextSibling);
+  liveParent.appendChild(after);
+}
 function write(el, html, key) {
   if (!el) return false;
   if (last[key] === html) return false;
   const ae = document.activeElement;
   const fk = ae && el.contains(ae) ? ae.dataset.key : null;
   const fcls = !fk && ae && el.contains(ae) ? (ae.classList.contains('qcard') ? '.qcard' : ae.classList.contains('vane-copy') ? '.vane-copy' : null) : null;
-  el.innerHTML = html; last[key] = html;
+  let patched = false;
+  const liveGauge = key === 'panel' ? el.querySelector('.action > .status.rolled > svg.gauge[data-roll-key]') : null;
+  if (liveGauge && liveGauge.parentElement?.parentElement?.parentElement === el) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const nextGauge = tpl.content.querySelector('.action > .status.rolled > svg.gauge[data-roll-key]');
+    if (nextGauge && nextGauge.parentNode?.parentNode?.parentNode === tpl.content && nextGauge.dataset.rollKey === liveGauge.dataset.rollKey) {
+      const liveStatus = liveGauge.parentElement, liveAction = liveStatus.parentElement;
+      const nextStatus = nextGauge.parentElement, nextAction = nextStatus.parentElement;
+      patchSiblings(el, liveAction, tpl.content, nextAction);
+      patchSiblings(liveAction, liveStatus, nextAction, nextStatus);
+      patchSiblings(liveStatus, liveGauge, nextStatus, nextGauge);
+      if (!nextGauge.classList.contains('spin')) liveGauge.classList.remove('spin');
+      patched = true;
+    }
+  }
+  if (!patched) el.innerHTML = html;
+  last[key] = html;
   paintCanvases(el);
   const again = fk ? (fk.startsWith('dest') ? el.querySelector('.dest.sel:enabled') : el.querySelector(`[data-key="${CSS.escape(fk)}"]:not(:disabled)`)) : fcls ? el.querySelector(fcls) : null;
   if (again) again.focus({ preventScroll: true });
@@ -280,6 +324,7 @@ export function showScene(name) {
   for (const s of SCENES) { const el = $('#scene-' + s); if (el) el.hidden = s !== name; }
   // Retire the abandoned card and its cached HTML together, including on a Help detour.
   if (name !== 'quiz') { $('#scene-quiz').replaceChildren(); last.quiz = ''; }
+  if (name !== 'game') settleGauge();
   ui.modal = null; ui.menuOpen = false; ui.confirm = null;
   ui.focusNext = 'scene';
   update();
@@ -314,7 +359,7 @@ export function update() {
     if (st.question?.chosen != null && !ui.confirm) focusFirst($('#scene-quiz'));
   }
   const tr = sc === 'game' ? st.trail : null;
-  const panelTaskSig = tr ? `${tr.round}:${tr.turn}:${tr.phase}:${tr.roll ?? ''}:${tr.rerolled ? 1 : 0}:${tr.players?.[tr.turn]?.node ?? ''}` : '';
+  const panelTaskSig = tr ? `${tr.round}:${tr.turn}:${tr.phase}:${tr.rollSeq || 0}:${tr.roll ?? ''}:${tr.rerolled ? 1 : 0}:${tr.players?.[tr.turn]?.node ?? ''}` : '';
   const panelChanged = sc === 'game' && write($('#panel'), panelHTML(), 'panel');
   if (panelTaskSig !== ui.panelTaskSig) {
     ui.panelTaskSig = panelTaskSig;
@@ -465,16 +510,27 @@ function setupHTML() {
 }
 
 // ---------- game panel ----------
-// The roll shows on a steam-pressure gauge: the needle swings once per new roll, then rests on the number.
+// The roll shows on a steam-pressure gauge: the needle swings once per accepted roll (matching the n + 2 brass ticks), then rests on the number.
+function rollKey(t) {
+  return t.rollSeq ? String(t.rollSeq) : `${t.round}:${t.turn}:${t.roll}:${t.rerolled ? 1 : 0}`;
+}
 function gaugeHTML(t) {
-  const key = t.round + ':' + t.turn + ':' + t.roll;
-  const spin = ui.gaugeKey !== key; ui.gaugeKey = key;
+  const key = rollKey(t);
+  const reduced = !!(G.view ? G.view.reduced : document.body.classList.contains('reduced'));
+  if (ui.gaugeKey !== key) {
+    ui.gaugeKey = key;
+    ui.gaugeDone = reduced;
+  } else if (reduced) {
+    ui.gaugeDone = true;
+  }
+  const spin = !reduced && !ui.gaugeDone;
+  const dur = (t.roll + 2) * 80;
   const ang = (i) => -135 + (i - 1) * 54;
   const marks = [1, 2, 3, 4, 5, 6].map((i) => {
     const a = ((ang(i) - 90) * Math.PI) / 180;
     return `<text x="${(30 + Math.cos(a) * 17).toFixed(1)}" y="${(31.6 + Math.sin(a) * 17).toFixed(1)}"${i === t.roll ? ' class="on"' : ''}>${i}</text>`;
   }).join('');
-  return `<svg class="gauge${spin ? ' spin' : ''}" viewBox="0 0 60 60" style="--a:${ang(t.roll)}deg" aria-hidden="true"><circle cx="30" cy="30" r="28" class="g-rim"/><circle cx="30" cy="30" r="24.5" class="g-face"/><path class="g-arc" d="M11.6 48.4 A26 26 0 1 1 48.4 48.4"/>${marks}<g class="g-needle"><path d="M30 32 L30 10"/><circle cx="30" cy="30" r="3.4"/></g></svg>`;
+  return `<svg class="gauge${spin ? ' spin' : ''}" data-roll-key="${esc(key)}" data-roll="${t.roll}" data-reroll="${t.rerolled ? 1 : 0}" viewBox="0 0 60 60" style="--a:${ang(t.roll)}deg;--dur:${dur}ms" aria-hidden="true"><circle cx="30" cy="30" r="28" class="g-rim"/><circle cx="30" cy="30" r="24.5" class="g-face"/><path class="g-arc" d="M11.6 48.4 A26 26 0 1 1 48.4 48.4"/>${marks}<g class="g-needle"><path d="M30 32 L30 10"/><circle cx="30" cy="30" r="3.4"/></g></svg>`;
 }
 // One circle for each stamp the trip needs (the target: 4, 6 or 8): a stamp held fills one in, and a trip gone past its target shows the extra ones too.
 function stampPips(p, target = null) {
@@ -624,7 +680,7 @@ function panelHTML() {
       break;
     case 'choose': {
       // The list is new when its places, the turn, the roll or the re-roll differ, and always after any other phase (C4-12): the same list twice running is held twice.
-      const sig = [t.round, t.turn, t.roll, t.rerolled ? 1 : 0, ...t.dests.map((d) => d.node)].join(','); if (ui.listSig !== sig) { ui.listSig = sig; ui.listAt = performance.now(); } // (S1-04: when the list of places appeared)
+      const sig = [t.round, t.turn, t.rollSeq || 0, t.roll, t.rerolled ? 1 : 0, ...t.dests.map((d) => d.node)].join(','); if (ui.listSig !== sig) { ui.listSig = sig; ui.listAt = performance.now(); } // (S1-04: when the list of places appeared)
       const list = t.dests.map((d, i) => {
         const n = NODES[d.node]; const c = n.cat ? CAT[n.cat] : null;
         const kind = kindOf(n); const dn = spaceDistrict(n);
@@ -638,7 +694,7 @@ function panelHTML() {
           <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24, '', n.type === 'landmark') : ico(spIcon, '', 'currentColor', 24)}
           <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${stampTag}${cn ? `<strong class="dsub climb-note">${esc(cn)}</strong>` : ''}</span></button></li>`;
       }).join('');
-      action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} rolled <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
+      action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} ${t.rerolled ? 're-rolled' : 'rolled'} <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
         <ol class="dests" aria-label="Destinations">${list}</ol>
         ${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${chooseStampPlanHTML(t, p)}`;
       break;

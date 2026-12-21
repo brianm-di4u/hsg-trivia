@@ -10,7 +10,7 @@ import { AI_LINES } from './voices.js';
 export const G = {
   state: null,
   rng: makeRng(1),
-  hooks: { update() {}, announce() {}, dailyStart() {}, moveToken() {}, effect() {}, save() {}, seen() {}, scene() {}, finish() {}, record() { return null; }, say() {}, journalDone() {} },
+  hooks: { update() {}, announce() {}, dailyStart() {}, moveToken() {}, effect() {}, save() {}, seen() {}, scene() {}, finish() {}, record() { return null; }, say() {}, journalDone() {}, onRoll() {} },
   say: null, // the last thing a named opponent said: { pid, text, event }, for the question card
   voiceN: {}, // how many lines each character has spoken per event, so a character walks through their lines
   lastRecord: null, // what the Trail record made of the trip that just ended (earned achievements, personal bests), for the win card
@@ -215,6 +215,8 @@ export function trailTable(t = T()) {
 }
 
 // ---------- setup ----------
+let rollSeq = 0;
+export const nextRollSeq = () => ++rollSeq;
 export function newTrail({ players, target = 6, qdiff = 'adaptive' }) {
   clearTimers();
   const seats = (players && players.length ? players : [{ kind: 'human' }, { kind: 'ai', level: 'medium' }]).slice(0, 6);
@@ -222,7 +224,7 @@ export function newTrail({ players, target = 6, qdiff = 'adaptive' }) {
   const startTimer = VALID_TIMERS.includes(G.state.settings?.timer) ? G.state.settings.timer : 30;
   G.state.trail = {
     target, qdiff: QDIFF[qdiff] ? qdiff : 'adaptive', timerStart: startTimer, timerMixed: false,
-    round: 1, turn: 0, phase: 'roll', roll: null, rerolled: false, dests: [], sel: 0,
+    round: 1, turn: 0, phase: 'roll', roll: null, rollSeq: 0, rerolled: false, dests: [], sel: 0,
     players: seats.map((s, i) => {
       const name = (s.name || '').trim() || defaults[i];
       const persona = s.kind === 'ai' ? (s.persona && AI_PERSONAS[s.persona] ? s.persona : defaults[i]) : undefined;
@@ -244,7 +246,7 @@ function humans() { return T().players.filter((p) => p.kind === 'human').length;
 
 export function beginTurn() {
   const t = T(); const p = cur();
-  t.roll = null; t.rerolled = false; t.dests = []; t.sel = 0; t.pending = null; G.state.question = null;
+  t.roll = null; t.rollSeq = 0; t.rerolled = false; t.dests = []; t.sel = 0; t.pending = null; G.state.question = null;
   if (p.skip) {
     p.skip = false; log(`${p.name} sits out this turn (Grand Jury).`); t.phase = 'skipped';
     G.hooks.update();
@@ -269,13 +271,14 @@ export function roll(force) {
   const t = T(); if (t.phase !== 'roll') return false;
   const p = cur();
   t.roll = force ? clamp(force | 0, 1, 6) : 1 + G.rng.int(6);
+  const seq = (t.rollSeq = ++rollSeq);
   t.dests = rollOptions(p, t.roll);
-  const choices = t.dests; // unique even when a reroll repeats the face
-  sfx('gauge', { n: t.roll }, () => T() === t && t.dests === choices && ['choose', 'stuck'].includes(t.phase));
+  G.hooks.onRoll?.();
+  sfx('gauge', { n: t.roll, replace: true }, () => T() === t && t.rollSeq === seq && ['choose', 'stuck'].includes(t.phase));
   // A computer traveler's list is ordered best first (it takes the first). A human's is ordered across the board, left to right, so that nothing in the
   // order or in the preselected first row hints at the best move, and the arrow keys move across the map the way they read (S2-03).
   t.sel = 0;
-  log(`${p.name} rolled a ${t.roll}.`);
+  log(`${p.name} ${t.rerolled ? 're-rolled' : 'rolled'} a ${t.roll}.`);
   if (!t.dests.length) {
     t.phase = 'stuck'; log(`No space is exactly ${t.roll} steps away. ${p.name} waits in the steam.`);
     if (p.kind === 'human') G.hooks.save({ decision: true });
