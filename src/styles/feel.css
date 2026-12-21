@@ -106,7 +106,6 @@ body.reduced .ans.burst::before { content: none; }
 .timer .track { height: 10px; } .timer .bar.low { animation: tpulse 0.6s ease-in-out infinite alternate; }
 @keyframes tpulse { from { opacity: 1; } to { opacity: 0.55; } }
 body.reduced .timer .bar.low { animation: none; }
-@media (max-width: 760px) { #board-tools { top: auto; bottom: 6px; left: 6px; right: auto; } }
 
 /* S2-06: on a phone the latest event sits under the turn header, so what the computer just did is on the first screen of the sheet. */
 .lastline { display: none; }
@@ -174,7 +173,6 @@ body.scene-game #modal.dock { padding-left: 12px; padding-right: calc(12px + var
   body.scene-game #panel { padding-left: calc(10px + var(--sal)); padding-right: calc(10px + var(--sar)); padding-bottom: calc(10px + var(--sab)); }
   body.scene-game #modal { padding-left: calc(8px + var(--sal)); padding-right: calc(8px + var(--sar)); padding-bottom: calc(8px + var(--sab)); }
   body.scene-game #modal.dock { padding-left: calc(8px + var(--sal)); padding-right: calc(8px + var(--sar)); padding-bottom: calc(8px + var(--sab)); }
-  #board-tools { left: calc(6px + var(--sal)); }
 }
 
 /* Android reads a swipe in from either side edge (24 dp by default, ~32 dp at its highest sensitivity; a CSS px is a dp there) as Back,
@@ -189,7 +187,6 @@ html.android body.scene-game #modal.dock { padding-right: max(calc(12px + var(--
   html.android .page { padding-left: max(10px, calc(var(--edge-guard) - 14px)); padding-right: max(10px, calc(var(--edge-guard) - 14px)); } /* + a card's 2 px edge and 12-16 px padding */
   html.android body.scene-game #panel { padding-left: max(calc(10px + var(--sal)), var(--edge-guard)); padding-right: max(calc(10px + var(--sar)), var(--edge-guard)); }
   html.android body.scene-game #modal, html.android body.scene-game #modal.dock { padding-left: max(calc(8px + var(--sal)), calc(var(--edge-guard) - 14px)); padding-right: max(calc(8px + var(--sar)), calc(var(--edge-guard) - 14px)); }
-  html.android #board-tools { left: max(calc(6px + var(--sal)), var(--edge-guard)); }
 }
 
 /* In a landscape player the stacked panel left as little as 90px of map.
@@ -232,8 +229,8 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
 @media (max-width: 760px) {
   body.scene-game #stage { right: var(--sar); bottom: auto; }
   body.scene-game #panel { scroll-padding-bottom: var(--sab); }
-  #board-tools { left: 6px; }
-  html.android #board-tools { left: max(6px, calc(var(--edge-guard) - var(--sal) + 4px)); }
+  #board-tools { top: 6px; right: 6px; bottom: auto; left: auto; }
+  html.android #board-tools { right: max(6px, calc(var(--edge-guard) - var(--sar) + 4px)); }
   html.android body.scene-game #panel {
     padding-left: max(calc(10px + var(--sal)), 36px);
     padding-right: max(calc(10px + var(--sar)), 36px);
@@ -287,6 +284,7 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
 @media (orientation: landscape) and (max-height: 520px) {
   body.scene-game #stage { right: var(--panel-w); bottom: var(--sab); }
   body.scene-game #panel { bottom: var(--sab); padding-bottom: 6px; }
+  #board-tools, html.android #board-tools { top: 6px; right: 6px; bottom: auto; left: auto; }
   html.android body.scene-game #modal.dock { padding-left: 8px; }
   body.scene-game #modal.dock { padding-bottom: calc(6px + var(--sab)); }
   .dest { grid-template-columns: 22px 24px minmax(0,1fr); padding: 6px; }

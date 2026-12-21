@@ -168,6 +168,14 @@ export function platePalette(grade) {
     border:  mixRgba([ 58,  42,  26, 0.70], [ 27,  24,  36, 0.78], g),
   };
 }
+function fitZoomBoardRect() {
+  const z = view.zoomBox;
+  if (!z || view.backdrop || !view.w || !view.h) return null;
+  const s = Math.min((view.w - view.gl - view.gr) / BW, view.h / BH) * 0.985;
+  if (!(s > 0)) return null;
+  const mx = view.w / 2 + (view.gl - view.gr) / 2, my = view.h / 2;
+  return { l: (z.l - mx) / s + BW / 2, r: (z.r - mx) / s + BW / 2, t: (z.t - my) / s + BH / 2, b: (z.b - my) / s + BH / 2 };
+}
 function ensureCache() {
   const a = boardArt();
   const hi = Assets.img(a.hi), lo = Assets.img(a.lo);
@@ -177,11 +185,13 @@ function ensureCache() {
   const grade = view.theme === 'dark' ? 1 : view.duskOn ? view.duskStep : 0;
   const dusk = view.duskOn && view.duskStep > 0 ? (wantRes() > 1700 && hiN ? hiN : loN || hiN) : null; // the painted night, to fade in
   const hasTrack = !!(art && Assets.img('doodle-streetcar') && RAIL);
-  const key = `${view.theme}:${res}:${art ? art.width : 0}:${view.fontsReady}:${grade}:${dusk ? dusk.width : 0}:${hasTrack ? 1 : 0}`;
+  const zb = fitZoomBoardRect();
+  const zSlot = zb && zb.b > BH - 90 ? `${Math.round(zb.l / 8)},${Math.round(zb.t / 8)}` : '0';
+  const key = `${view.theme}:${res}:${art ? art.width : 0}:${view.fontsReady}:${grade}:${dusk ? dusk.width : 0}:${hasTrack ? 1 : 0}:${zSlot}`;
   if (key === view.cacheKey && view.cache) return;
   // S6-13: while the window is being dragged the resolution key steps every few pixels. A small step in size, with nothing else changed, keeps the cache
   // it has (drawn scaled, which costs nothing) until the resize has been still for view.settleMs, then rebuilds once. A big step, or any other change, rebuilds at once.
-  const base = `${view.theme}:${art ? art.width : 0}:${view.fontsReady}:${grade}:${dusk ? dusk.width : 0}:${hasTrack ? 1 : 0}`;
+  const base = `${view.theme}:${art ? art.width : 0}:${view.fontsReady}:${grade}:${dusk ? dusk.width : 0}:${hasTrack ? 1 : 0}:${zSlot}`;
   const wait = view.settleMs - (performance.now() - view.resizedAt);
   if (view.cache && view.cacheBase === base && wait > 0 && res !== view.cache.width && Math.abs(res - view.cache.width) <= view.cache.width * RESIZE_KEEP) {
     if (!view.settleTimer) view.settleTimer = setTimeout(() => { view.settleTimer = 0; markDirty(); }, wait + 5);
@@ -443,16 +453,27 @@ function drawPlates(g, T, art, grade = 0) {
   // bottom corner the spaces, compass and controls leave clearest
   const CREDITS = ['Downtown true to layout · directions true · far places moved closer · landmarks drawn larger than life',
     'Map data © OpenStreetMap contributors, USGS, US Census · landmarks painted from public-domain photographs'];
-  g.font = `700 7.6px ${HAND}`; const cw = Math.max(...CREDITS.map((t) => g.measureText(t).width)) + 14, ch = 22;
   const compPos = GEO.slots && GEO.slots.compass ? GEO.slots.compass : [40, BH - 44];
-  // the painting keeps a clear strip for it (GEO.slots.credits); without art, prefer bottom-right clear of nodes & compass
+  const zb = fitZoomBoardRect();
+  const maxW = zb && zb.b > BH - 90 && zb.l > 600 ? Math.min(472, Math.max(260, zb.l - 504)) : 472;
+  let fs = 7.6;
+  g.font = `700 ${fs}px ${HAND}`;
+  let tw = Math.max(...CREDITS.map((t) => g.measureText(t).width));
+  if (tw + 14 > maxW) { fs = +(fs * (maxW - 14) / tw).toFixed(2); g.font = `700 ${fs}px ${HAND}`; tw = Math.max(...CREDITS.map((t) => g.measureText(t).width)); }
+  const cw = tw + 14, ch = 22;
+  const clampSpot = ([sx, sy]) => [Math.min(Math.max(sx, 8 + cw / 2), BW - 8 - cw / 2), Math.min(Math.max(sy, 6 + ch / 2), BH - 6 - ch / 2)];
+  // the painting keeps a clear strip for it (GEO.slots.credits); without art, prefer bottom-right clear of nodes, compass & zoom
   const spots = [[BW - 16 - cw / 2, BH - 21], [BW / 2, BH - 21], [16 + cw / 2 + (baked.has('compass') ? 0 : 70), BH - 21]];
+  if (zb && zb.b > BH - 90) spots.push([zb.l - 8 - cw / 2, BH - 21], [zb.r + 8 + cw / 2, BH - 21]);
   const hit = ([sx, sy]) => {
     const nodeClear = NODES.reduce((m, n) => Math.min(m, Math.max(Math.abs(n.x - sx) - cw / 2, Math.abs(n.y - sy) - ch / 2) - spaceR(n)), 1e9);
     const compClear = Math.max(Math.abs(compPos[0] - sx) - cw / 2, Math.abs(compPos[1] - sy) - ch / 2) - 30;
-    return Math.min(nodeClear, compClear);
+    const zoomClear = zb ? Math.max(zb.l - (sx + cw / 2), (sx - cw / 2) - zb.r, zb.t - (sy + ch / 2), (sy - ch / 2) - zb.b) : 1e9;
+    const edgeClear = Math.min(sx - cw / 2 - 4, BW - 4 - (sx + cw / 2), sy - ch / 2 - 4, BH - 4 - (sy + ch / 2));
+    return Math.min(nodeClear, compClear, zoomClear, edgeClear);
   };
-  const [cx0, cy0] = art && GEO.slots && GEO.slots.credits ? GEO.slots.credits : spots.sort((a, b) => hit(b) - hit(a))[0];
+  const slot = art && GEO.slots && GEO.slots.credits ? clampSpot(GEO.slots.credits) : null;
+  const [cx0, cy0] = slot && hit(slot) >= 2 ? slot : spots.map(clampSpot).sort((a, b) => hit(b) - hit(a))[0];
   g.save(); g.fillStyle = pal.credit; roundRect(g, cx0 - cw / 2, cy0 - ch / 2, cw, ch, 3); g.fill();
   g.strokeStyle = pal.border; g.lineWidth = 0.9; g.stroke();
   g.fillStyle = pal.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
