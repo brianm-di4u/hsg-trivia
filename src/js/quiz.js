@@ -93,7 +93,10 @@ function finish() {
   if (q.done) return;
   q.done = true; G.state.question = null;
   const share = q.results.filter((r) => r.correct).length / q.total;
-  if (share < 0.7) sfx('consolation'); else sfx('win', { tier: share >= 1 ? 2 : share >= 0.9 ? 1 : 0 }); // good, great, perfect (S5-20)
+  const kind = share < 0.7 ? 'consolation' : 'win';
+  const tier = kind === 'win' ? (share >= 1 ? 2 : share >= 0.9 ? 1 : 0) : 0;
+  if (kind === 'consolation') sfx('consolation', { group: 'result' }); else sfx('win', { tier, group: 'result' }); // good, great, perfect (S5-20)
+  G.hooks.resultCadence?.({ scene: 'results', kind, tier });
   G.hooks.saveQuiz(q);
   G.hooks.scene('results');
   G.hooks.update();

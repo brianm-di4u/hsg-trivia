@@ -91,18 +91,58 @@ function applyGains(now) {
 }
 
 // ---- music and ambience: what the game asks for, and what the settings allow ----
+// Result cadence durations (ms): hold title music until the earned ending contour finishes.
+// Tier 2 win has a long pad running from 0.6 s + 0.45 s attack + 2.1 s decay = 3.15 s.
+export const RESULT_CADENCE_MS = { consolation: 950, win0: 2050, win1: 2050, win2: 3250 };
+export const RESULT_OUTGOING_FADE = 0.35;
 let want = { music: null, ambience: null, wind: 0, tension: 0 };
+let resultCadence = null, resultCadenceSeq = 0, resultCadenceCb = null;
+export function onResultCadenceEnd(fn) { resultCadenceCb = typeof fn === 'function' ? fn : null; }
+export function activeResultCadence() {
+  if (!resultCadence) return null;
+  const { scene, kind, tier, ambience, wind, ms, endsAt } = resultCadence;
+  return { scene, kind, tier, ambience, wind, ms, remainingMs: Math.max(0, Math.round(endsAt - performance.now())) };
+}
+export function cancelResultCadence({ releaseDuck = true, notify = false } = {}) {
+  const had = !!resultCadence;
+  if (resultCadence) {
+    clearTimeout(resultCadence.timer);
+    resultCadence = null;
+  }
+  if (releaseDuck && kit?.music.cancelDuck) kit.music.cancelDuck('result', { futureOnly: false });
+  if (had && notify) resultCadenceCb?.();
+  return had;
+}
+export function beginResultCadence({ scene, kind = 'win', tier = 0, ambience = null, wind = 0 } = {}) {
+  cancelResultCadence({ releaseDuck: false });
+  if (!scene || !opts.on || !opts.effects || hiddenNow() || paused || hostHold || !ac || (ac.state !== 'running' && !resuming)) return false;
+  const ms = kind === 'consolation' ? RESULT_CADENCE_MS.consolation : (tier >= 2 ? RESULT_CADENCE_MS.win2 : tier >= 1 ? RESULT_CADENCE_MS.win1 : RESULT_CADENCE_MS.win0);
+  const id = ++resultCadenceSeq;
+  const startedAt = performance.now(), endsAt = startedAt + ms;
+  const keepAmb = ambience || want.ambience || 'valley';
+  if (kit && !kit.held && ac.state === 'running') {
+    kit.music.stop(RESULT_OUTGOING_FADE);
+    if (kit.retiring > 0 || (opts.on && opts.ambience && SCENES[keepAmb])) kit.start();
+  }
+  const timer = setTimeout(() => {
+    if (!resultCadence || resultCadence.id !== id) return;
+    resultCadence = null;
+    resultCadenceCb?.();
+  }, ms);
+  resultCadence = { id, scene, kind, tier, ambience: keepAmb, wind, ms, startedAt, endsAt, timer };
+  return true;
+}
 function syncLayerLevels() {
   if (!kit) return;
   const m = opts.on && opts.music, a = opts.on && opts.ambience;
   kit.music.level(m ? MUSIC_LEVEL : 0);
   kit.amb.level(a ? AMB_LEVEL : 0);
 }
-function applyLayers() {
+function applyLayers(stopFade = 0.6) {
   if (!kit || kit.held || !ac || ac.state !== 'running') return;
   const m = opts.on && opts.music, a = opts.on && opts.ambience;
   kit.music.level(m ? MUSIC_LEVEL : 0); kit.amb.level(a ? AMB_LEVEL : 0);
-  if (m && want.music && SCORES[want.music]) kit.music.play(SCORES[want.music], { fade: 1.8 }); else kit.music.stop(0.6);
+  if (m && want.music && SCORES[want.music]) kit.music.play(SCORES[want.music], { fade: 1.8 }); else kit.music.stop(stopFade);
   if (a && want.ambience && SCENES[want.ambience]) kit.amb.play(SCENES[want.ambience], { fade: 3 }); else kit.amb.stop(1);
   kit.music.intensity(want.tension); kit.amb.set('wind', want.wind);
   if ((m && want.music && SCORES[want.music]) || (a && want.ambience && SCENES[want.ambience]) || kit.retiring > 0) kit.start();
@@ -110,9 +150,10 @@ function applyLayers() {
 }
 // The game says which piece and which place it is in; nothing sounds until the first gesture has made the context.
 export function setSoundscape(next) {
-  const changed = ['music', 'ambience'].some((k) => next[k] !== undefined && next[k] !== want[k]);
-  want = { ...want, ...next };
-  if (changed) applyLayers();
+  const { musicFade, ...rest } = next || {};
+  const changed = ['music', 'ambience'].some((k) => rest[k] !== undefined && rest[k] !== want[k]);
+  want = { ...want, ...rest };
+  if (changed) applyLayers(typeof musicFade === 'number' ? musicFade : 0.6);
   else if (kit) { kit.music.intensity(want.tension); kit.amb.set('wind', want.wind); }
 }
 
@@ -123,9 +164,14 @@ export function setAudio({ on, volume, effects, music, ambience, softSteam }) {
   if (music !== undefined) opts.music = music !== false;
   if (ambience !== undefined) opts.ambience = ambience !== false;
   if (softSteam !== undefined) opts.softSteam = softSteam === true;
-  if (!opts.on || !opts.effects) cancelCues();
+  let cadenceCleared = false;
+  if (!opts.on || !opts.effects) {
+    cadenceCleared = cancelResultCadence();
+    cancelCues();
+  }
   applyGains();
   syncHold();
+  if (cadenceCleared) resultCadenceCb?.();
   if (opts.on && !hiddenNow() && ac && ac.state !== 'running') unlockAudio();
 }
 
@@ -188,7 +234,10 @@ export function cancelCues() {
   pending = null;
   liveGauge.clear();
   liveAnswer.clear();
-  if (kit?.music.cancelDuck) kit.music.cancelDuck('answer', { futureOnly: true });
+  if (kit?.music.cancelDuck) {
+    kit.music.cancelDuck('answer', { futureOnly: true });
+    kit.music.cancelDuck('result', { futureOnly: false });
+  }
   for (const source of liveCues) {
     try { source.stop(); source.disconnect(); } catch (e) { /* already retired */ }
   }
@@ -206,6 +255,7 @@ function reconcileResume() {
   if (cue && (!cue.current || cue.current())) sfx(cue.name, cue.options);
 }
 function parkHidden() {
+  cancelResultCadence({ notify: true });
   cancelCues();
   if (!ac) return;
   kit.hold();
@@ -248,14 +298,14 @@ export function setAudioPaused(on) {
   const next = !!on;
   if (paused === next) return;
   paused = next;
-  if (next) cancelCues();
+  if (next) { cancelResultCadence({ notify: true }); cancelCues(); }
   syncHold();
 }
 export function setAudioHostHold(on) {
   const next = !!on;
   if (hostHold === next) return;
   hostHold = next;
-  if (next) cancelCues();
+  if (next) { cancelResultCadence({ notify: true }); cancelCues(); }
   syncHold();
 }
 if (typeof document !== 'undefined') {
@@ -464,7 +514,7 @@ export function sfx(name, o = {}, current) {
   lastAt[key] = at;
   if (name === 'gauge') cancelGauge();
   const out = name === 'steam' && opts.softSteam ? { ...rest, soft: true } : rest;
-  try { play(name, out, group || null); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : 700, out.at || 0, group || null); } catch (e) { /* audio must never break the game */ }
+  try { play(name, out, group || null); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : 700, out.at || 0, group || (name === 'win' ? 'result' : null)); } catch (e) { /* audio must never break the game */ }
 }
 export const SOUND_NAMES = Object.keys(PRESETS);
 
@@ -478,6 +528,7 @@ export const audioInfo = () => ({
   ambience: kit && kit.amb.scene ? Object.keys(SCENES).find((k) => SCENES[k] === kit.amb.scene) : null,
   gains: { master: master ? master.gain.value : null, sfx: sfxIn ? sfxIn.gain.value : null },
   musicBus: kit?.music.levels ? kit.music.levels() : null,
+  cadence: activeResultCadence(),
   levels: { on: opts.on, effects: opts.effects, music: opts.on && opts.music ? MUSIC_LEVEL : 0, ambience: opts.on && opts.ambience ? AMB_LEVEL : 0 },
   bars: kit && kit.music.info() ? kit.music.info().bars : 0, want: { ...want },
 });
@@ -487,6 +538,7 @@ export const audioInfo = () => ({
 // loudest moment a landmark answer makes: the board piece, the Row bed, and a stamp struck with a right answer, a coin just after (the winning stamp's own win cue comes later, in 'mix').
 // 'live-stamp' / 'live-stamp-reduced' render the real live question arrangement, Row bed, onset-aligned ducks, and staged verdict -> stamp -> coin -> Final Lap bell -> streak timeline.
 // 'reroll-6-1' / 'reroll-1-1' render a committed paid reroll replacing an active gauge sequence through the live cancelGauge path.
+// 'win-transition' renders the Summit win cadence: outgoing summit fades in 0.35 s under tier-2 win while mountain bed holds, then title enters after 3.25 s.
 // o: the options the cue is played with ('cue:' pieces only; the default is a first right answer in the middle).
 export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAULT_VOLUME, o = { streak: 1, i: 2, pan: 0 }) {
   const build = (oc, dest) => {
@@ -509,6 +561,27 @@ export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAUL
       cue('bell', 5 + bellAt);
       cue('streak', 5 + streakAt, { n: 5 });
       return () => ({ ...k.music.info(), timeline: { correct: 5, stamp: 5 + stampAt, coin: 5 + coinAt, bell: 5 + bellAt, streak: 5 + streakAt } });
+    }
+    if (name === 'win-transition') {
+      const winAt = typeof o?.winAt === 'number' ? o.winAt : 2;
+      const tier = typeof o?.tier === 'number' ? o.tier : 2;
+      const kind = o?.kind === 'consolation' ? 'consolation' : 'win';
+      const holdS = (kind === 'consolation' ? RESULT_CADENCE_MS.consolation : (tier >= 2 ? RESULT_CADENCE_MS.win2 : tier >= 1 ? RESULT_CADENCE_MS.win1 : RESULT_CADENCE_MS.win0)) / 1000;
+      const titleAt = winAt + holdS;
+      const fromScore = o?.from && SCORES[o.from] ? o.from : 'summit';
+      const fromAmb = o?.amb && SCENES[o.amb] ? o.amb : 'mountain';
+      k.music.play(SCORES[fromScore], { fade: 0.02, at: 0 });
+      k.amb.play(SCENES[fromAmb], { fade: 0.02, at: 0 });
+      k.scheduleUntil(winAt);
+      k.music.play(null, { at: winAt, fade: RESULT_OUTGOING_FADE });
+      if (kind === 'consolation') cue('consolation', winAt);
+      else { cue('win', winAt, { tier }); k.music.duck(DUCKS.win, tier >= 2 ? 2600 : 1600, winAt, 'result'); }
+      if (titleAt < seconds) {
+        k.music.play(SCORES.title, { at: titleAt, fade: 1.8 });
+        k.amb.play(SCENES.valley, { at: titleAt, fade: 3 });
+        k.scheduleUntil(seconds);
+      }
+      return () => ({ ...k.music.info(), winAt, titleAt: +titleAt.toFixed(3), outgoingFade: RESULT_OUTGOING_FADE, kind, tier });
     }
     if (name === 'reroll-6-1' || name === 'reroll-1-1') {
       const first = name === 'reroll-6-1' ? 6 : 1, cut = typeof o?.rerollAt === 'number' ? o.rerollAt : 0.3;

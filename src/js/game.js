@@ -528,7 +528,7 @@ export function proceed() {
   if (t.phase === 'feedback') {
     G.hooks.cancelAnswer?.();
     if (q && q.purpose === 'summit') {
-      if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t); G.hooks.effect('win', p); sfx('win', { tier: 2 }, () => T() === t && t.phase === 'over'); G.hooks.scene('win'); G.hooks.update(); return; }
+      if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t); G.hooks.effect('win', p); sfx('win', { tier: 2, group: 'result' }, () => T() === t && t.phase === 'over'); G.hooks.resultCadence?.({ scene: 'win', kind: 'win', tier: 2 }); G.hooks.scene('win'); G.hooks.update(); return; }
       G.state.question = null; t.phase = 'moving'; G.hooks.update();
       G.hooks.moveToken(p, [p.node, TRAILHEAD], () => {
         p.node = TRAILHEAD;

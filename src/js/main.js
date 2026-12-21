@@ -8,7 +8,7 @@ import * as Quiz from './quiz.js';
 import * as R from './render.js';
 import * as UI from './ui.js';
 import { ui } from './ui.js';
-import { sfx, cancelCues, cancelAnswerCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, setAudioHostHold, audioList, audioRender, audioInfo } from './audio.js';
+import { sfx, cancelCues, cancelAnswerCues, setAudio, unlockAudio, audioStats, setSoundscape, setAudioPaused, setAudioHostHold, audioList, audioRender, audioInfo, beginResultCadence, cancelResultCadence, activeResultCadence, onResultCadenceEnd, RESULT_OUTGOING_FADE } from './audio.js';
 import { ART } from './assets.js';
 import { createSaveStore, validTrail, restoreDecision, repairTrailCosmetics, SEEN_MAX } from './save.js';
 import { scores, randomId } from './scores.js';
@@ -208,6 +208,7 @@ function scene(name) {
     scores.finish(G.state.trail, { lastRecord: G.lastRecord, allowRetry: !!(turnSnap?.finish && G.save.pending.trail) });
   }
   const detour = name === 'settings' || name === 'help';
+  if (activeResultCadence()?.scene !== name) cancelResultCadence();
   if (name !== 'game' && !detour) {
     Game.stopAI();
     if (name !== 'win' && name !== 'results') cancelCues();
@@ -221,6 +222,7 @@ function scene(name) {
   else { R.view.mode = R.view.w < 700 ? 'follow' : 'fit'; R.view.manual = false; }
   if (name === 'setup' && !ui.setup) ui.setup = null;
   UI.showScene(name);
+  syncSoundscape();
   R.resize(); R.snapCamera(); R.requestArt();
   if (name === 'game') Game.resume();
   if (BG.armed && !backGuardLive()) disarmBackGuard(); // the title, the results and the winner's page leave the history as it was
@@ -342,6 +344,14 @@ G.hooks.cancelAnswer = () => {
   stampPending = null;
   cancelAnswerCues();
 };
+G.hooks.resultCadence = ({ scene: sc, kind, tier } = {}) => {
+  const t = G.state.trail;
+  const p = sc === 'win' && t ? Game.cur() : null;
+  const n = p ? NODES[p.node] : null;
+  const ambience = n && n.district ? n.district : 'valley';
+  const wind = ambience === 'mountain' && n ? 1 : 0;
+  beginResultCadence({ scene: sc, kind, tier, ambience, wind });
+};
 G.hooks.scene = (n) => scene(n);
 // The journal's full-passport ceremony (C4-04): a bell and a burst of confetti behind the card, drawn only when motion is allowed (the line and the page stamps are drawn in CSS).
 G.hooks.journalDone = () => { sfx('bell'); const n = R.towerTop(); R.burst(n.x, n.y, ['#D7263D', '#1D5BD6', '#F2A90C', '#14904A', '#FFFFFF'], 60, 'confetti'); };
@@ -425,6 +435,7 @@ function startTrail(opts = {}, offer, kind) {
   turnSnap = null;
   ui.saveConflict = false;
   ui.recoveryNote = null;
+  cancelResultCadence();
   cancelCues();
   R.resetTokens();
   UI.resetGauge();
@@ -437,7 +448,7 @@ function askConfirm(c) {
   ui.confirm = { ...c, caller: c.caller || document.activeElement?.dataset.key };
   UI.update();
 }
-function startQuiz(kind, opts) { cancelCues(); Quiz.newQuiz(kind, opts); scene('quiz'); }
+function startQuiz(kind, opts) { cancelResultCadence(); cancelCues(); Quiz.newQuiz(kind, opts); scene('quiz'); }
 
 const ACTIONS = {
   goto: (a) => { if (G.state.scene !== a) sfx('click'); goto(a); },
@@ -1116,8 +1127,14 @@ function syncPause() {
 // active token on the board. Cheap enough for every frame: it only speaks to the audio when the answer changes.
 let soundKey = '';
 function syncSoundscape() {
-  const st = G.state, t = st.trail; let music = 'title', ambience = 'valley', wind = 0, tension = 0;
-  if (st.scene === 'quiz') { music = 'question'; const q = st.question; tension = q && q.chosen === null && q.timeMax > 0 && q.timeLeft <= 5 ? 1 : 0; }
+  const st = G.state, t = st.trail; let music = 'title', ambience = 'valley', wind = 0, tension = 0, musicFade;
+  const cad = activeResultCadence();
+  if (cad && st.scene === cad.scene) {
+    music = null;
+    ambience = cad.ambience || 'valley';
+    wind = cad.wind || 0;
+    musicFade = RESULT_OUTGOING_FADE;
+  } else if (st.scene === 'quiz') { music = 'question'; const q = st.question; tension = q && q.chosen === null && q.timeMax > 0 && q.timeLeft <= 5 ? 1 : 0; }
   else if (st.scene === 'game' && t) {
     const p = Game.cur(), n = NODES[p.node], q = st.question, asking = (t.phase === 'question' || t.phase === 'feedback') && q;
     const climbing = n.district === 'mountain' || (asking && q.purpose === 'summit');
@@ -1126,9 +1143,10 @@ function syncSoundscape() {
     if (ambience === 'mountain') { const spur = NODES.filter((x) => x.spur); wind = Math.max(0, spur.indexOf(n)) / (spur.length - 1); }
     tension = asking && t.phase === 'question' && q.chosen === null && q.timeMax > 0 && q.timeLeft <= 5 ? 1 : 0;
   }
-  const key = [music, ambience, wind.toFixed(2), tension].join('|');
-  if (key !== soundKey) { soundKey = key; setSoundscape({ music, ambience, wind, tension }); }
+  const key = [music || 'none', ambience, wind.toFixed(2), tension].join('|');
+  if (key !== soundKey) { soundKey = key; setSoundscape(musicFade !== undefined ? { music, ambience, wind, tension, musicFade } : { music, ambience, wind, tension }); }
 }
+onResultCadenceEnd(syncSoundscape);
 let lastT = null, fpsFrames = 0;
 let clockCard = null, tickSec = -1, warned = new Set();
 // One bad frame must not end the loop for good: the next frame is always scheduled, and the player gets a way out.
