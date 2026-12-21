@@ -1154,7 +1154,7 @@ function syncPause() {
   Game.setPaused(on);
   setAudioPaused(localBlocked);
   setAudioHostHold(hostHeld);
-  syncSoundscape();
+  if (!ui.crash) syncSoundscape();
 }
 
 // Which music and which place the sound should be in: the title's rag in menus, the board's swing in play, the ticking piece
@@ -1241,7 +1241,7 @@ function frameStep(ts) {
 // Whether a question's answer timer is counting down now.
 function timerRunning() {
   const st = G.state, q = st.question;
-  const human = st.mode !== 'trail' || (st.trail && Game.cur().kind === 'human');
+  const human = st.mode !== 'trail' || (st.trail && Game.cur()?.kind === 'human');
   return !!(!G.paused && q && q.chosen === null && q.timeMax > 0 && human && !ui.modal && !ui.menuOpen && !ui.confirm && !ui.saveConflict && !ui.crash && (st.scene === 'quiz' || (st.scene === 'game' && st.trail.phase === 'question')));
 }
 
