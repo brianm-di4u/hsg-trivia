@@ -2641,7 +2641,12 @@ function audioRender(name, seconds = 30, wantWav = false, volume = DEFAULT_VOLUM
       k.scheduleUntil(seconds);
       return () => ({ ...k.music.info(), deadline: k.music.deadlineInfo() });
     }
-    if (SCENES[name]) { k.amb.play(SCENES[name], { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); return () => ({ scene: name }); }
+    if (SCENES[name]) {
+      if (typeof o?.wind === 'number') k.amb.set('wind', o.wind, 0.01);
+      k.amb.play(SCENES[name], { fade: 0.02, at: 0 });
+      k.scheduleUntil(seconds);
+      return () => ({ scene: name, ...(typeof o?.wind === 'number' ? { wind: o.wind } : {}) });
+    }
     if (name === 'mix') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); cue('win', 5, { tier: 2 }); return () => k.music.info(); }
     if (name === 'busy' || name === 'final-lap') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); for (const n of ['stamp', 'correct']) cue(n, 5, { streak: 3, i: 2 }); if (name === 'final-lap') cue('bell', 5); cue('coin', 5.34); return () => k.music.info(); }
     if (name === 'live-stamp' || name === 'live-stamp-reduced') {
@@ -2663,6 +2668,7 @@ function audioRender(name, seconds = 30, wantWav = false, volume = DEFAULT_VOLUM
       const titleAt = winAt + holdS;
       const fromScore = o?.from && SCORES[o.from] ? o.from : 'summit';
       const fromAmb = o?.amb && SCENES[o.amb] ? o.amb : 'mountain';
+      if (typeof o?.wind === 'number') k.amb.set('wind', o.wind, 0.01);
       k.music.play(SCORES[fromScore], { fade: 0.02, at: 0 });
       k.amb.play(SCENES[fromAmb], { fade: 0.02, at: 0 });
       k.scheduleUntil(winAt);
