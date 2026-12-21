@@ -24,9 +24,14 @@ function readyArtSrc(name) {
 }
 const waitArtAttr = () => '';
 const ico = (icon, color, ink, size = 28, cls = '', landmark = false) => `<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}"${landmark ? ' data-landmark="1"' : ''} aria-hidden="true"></canvas>`;
+const tokenShape = (p) => {
+  if (TOKEN_SHAPES.includes(p?.shape)) return p.shape;
+  return TOKEN_SHAPES[(Number.isInteger(p?.id) && p.id >= 0 ? p.id : 0) % TOKEN_SHAPES.length];
+};
+const shapeLabel = (p) => TOKEN_NAMES[TOKEN_SHAPES.indexOf(tokenShape(p))];
 const tokenIco = (p, size = 22) => {
-  const idx = Number.isInteger(p?.id) && p.id >= 0 ? p.id % TOKEN_SHAPES.length : 0;
-  const shape = TOKEN_SHAPES.includes(p?.shape) ? p.shape : TOKEN_SHAPES[idx];
+  const shape = tokenShape(p);
+  const idx = TOKEN_SHAPES.indexOf(shape);
   const color = typeof p?.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.color) ? p.color : TOKEN_COLORS[idx];
   const key = 'pawn-' + shape;
   const src = readyArtSrc(key);
@@ -718,7 +723,6 @@ function panelHTML() {
   const minClimb = climbers.length ? Math.min(...climbers.map((q) => hops(q.node, TOWER, true))) : null;
   const tiedClimbers = new Set(!leader && climbers.length > 1 ? climbers.filter((q) => hops(q.node, TOWER, true) === minClimb) : []);
   const mates = t.players.filter((q) => q.id !== p.id && q.node === p.node);
-  const shapeLabel = (q) => TOKEN_NAMES[(Number.isInteger(q?.id) && q.id >= 0 ? q.id : 0) % TOKEN_NAMES.length];
   const players = t.players.map((q, i) => {
     const qEl = stampCount(q) >= t.target;
     const qRem = qEl ? hops(q.node, TOWER, true) : null;
@@ -1085,15 +1089,16 @@ function eraHTML() {
 function winHTML() {
   const t = Game.T(); if (!t || t.winner === null) return '';
   const w = t.players[t.winner];
+  const wShape = tokenShape(w);
   const order = t.players.slice().sort((a, b) => (b.id === t.winner) - (a.id === t.winner) || stampCount(b) - stampCount(a) || b.tickets - a.tickets);
   const tw = readyArtSrc('land-tower');
-  const podium = order.slice(0, 3).map((p, i) => `<li class="pod p${i + 1}"><span class="place">${['1st', '2nd', '3rd'][i]}</span>${tokenIco(p, 30)}<strong>${esc(p.name)}</strong>${stampPips(p)}<small>${plural(stampCount(p), 'stamp')} · ${plural(p.tickets, 'ticket')}</small></li>`).join('');
-  return `<div class="page-card win-card"${waitArtAttr('land-tower', 'win-art')}>${saveWarn()}${tw ? `<div class="win-art"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}<p class="eyebrow">Summit reached · round ${t.round}</p><div class="plinth" aria-hidden="true">${tokenIco(w, 96)}<span class="plinth-top"></span></div><div class="win-stamps" aria-hidden="true">${DISTRICTS.filter((d) => w.stamps.includes(d.cat)).map((d, i) => `<span style="--i:${i}">${stampImg(d, true, 46)}</span>`).join('')}</div><h2>${esc(w.name)} ${w.kind === 'ai' && t.players.some((x) => x.kind === 'human') ? 'reached the Mountain Tower first!' : 'conquered the Mountain Tower!'}</h2>
+  const podium = order.slice(0, 3).map((p, i) => `<li class="pod p${i + 1}"><span class="place">${['1st', '2nd', '3rd'][i]}</span>${tokenIco(p, 30)}<strong>${esc(p.name)}<span class="sr-only"> (${esc(shapeLabel(p))})</span></strong>${stampPips(p)}<small>${plural(stampCount(p), 'stamp')} · ${plural(p.tickets, 'ticket')}</small></li>`).join('');
+  return `<div class="page-card win-card"${waitArtAttr('land-tower', 'win-art')}>${saveWarn()}${tw ? `<div class="win-art"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}<p class="eyebrow">Summit reached · round ${t.round}</p><div class="plinth" data-shape="${wShape}" aria-hidden="true"><span class="plinth-top"></span><span class="plinth-shadow"></span><span class="plinth-slot">${tokenIco(w, 96)}</span></div><div class="win-stamps" aria-hidden="true">${DISTRICTS.filter((d) => w.stamps.includes(d.cat)).map((d, i) => `<span style="--i:${i}">${stampImg(d, true, 46)}</span>`).join('')}</div><h2>${esc(w.name)} ${w.kind === 'ai' && t.players.some((x) => x.kind === 'human') ? 'reached the Mountain Tower first!' : 'conquered the Mountain Tower!'}</h2>
     ${winLine(t) ? `<p class="win-line">${esc(winLine(t))}</p>` : ''}
     <p>Three towers have stood on Hot Springs Mountain since 1877; today’s rises 216 feet.</p>
     <ol class="podium">${podium}</ol>
     <table class="standings"><thead><tr><th>Traveler</th><th>Stamps</th><th>Tickets</th><th>Right</th></tr></thead><tbody>
-    ${order.map((p) => `<tr><td>${tokenIco(p, 18)} ${esc(p.name)}</td><td>${stampCount(p)}</td><td>${p.tickets}</td><td>${p.correct}/${p.answered}</td></tr>`).join('')}</tbody></table>
+    ${order.map((p) => `<tr><td>${tokenIco(p, 18)} ${esc(p.name)}<span class="sr-only"> (${esc(shapeLabel(p))})</span></td><td>${stampCount(p)}</td><td>${p.tickets}</td><td>${p.correct}/${p.answered}</td></tr>`).join('')}</tbody></table>
     ${castHTML(t)}
     ${winRecordHTML()}
     <div class="row">${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}${shareScore(t)}${btn('restart', 'Play again', { cls: 'primary', auto: true })}</div></div>`;

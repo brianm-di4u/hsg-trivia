@@ -34,10 +34,21 @@ const read = (f) => fs.readFileSync(f, 'utf8').replace(/\r\n?/g, '\n');
 const safeScript = (s) => s.replace(/<\/script/gi, '<\\/script');
 const safeStyle = (s) => s.replace(/<\/style/gi, '<\\/style');
 
+function stripCssComments(css) {
+  let out = '';
+  for (let i = 0; i < css.length;) {
+    const c = css[i];
+    if (c === '"' || c === "'") { const end = skipQuoted(css, i); out += css.slice(i, end); i = end; continue; }
+    if (c === '/' && css[i + 1] === '*') { const end = css.indexOf('*/', i + 2); i = end < 0 ? css.length : end + 2; continue; }
+    out += c; i++;
+  }
+  return out.replace(/\n[ \t]*\n+/g, '\n');
+}
+
 function inlineCss(file, seen = new Set()) {
   if (seen.has(file)) return '';
   seen.add(file);
-  return read(file).replace(/@import\s+(?:url\()?['"]([^'"]+)['"]\)?\s*;/g, (m, rel) => {
+  return stripCssComments(read(file)).replace(/@import\s+(?:url\()?['"]([^'"]+)['"]\)?\s*;/g, (m, rel) => {
     if (isRemote(rel)) throw new Error(`remote @import not allowed: ${rel} in ${file}`);
     return inlineCss(path.resolve(path.dirname(file), rel), seen);
   });

@@ -27,15 +27,24 @@ img.tok.pawn { display: block; object-fit: contain; filter: drop-shadow(0 2px 1.
 @keyframes flyup { 0% { transform: translateY(4px); } 32% { transform: translateY(-3px); } 100% { transform: none; } }
 
 /* The winner on a brass plinth, with stamps dealt in.
-   The cropped Blender pawns place their projected 3D foot at 68.6% down the image (31.4% above bottom),
-   so absolute bottom anchoring seats every shape's foot on the plinth top across tall, compact, and fallback poses
-   without fighting rise-pawn's transform animation. */
-.plinth { position: relative; display: flex; justify-content: center; margin: 4px auto 0; width: 140px; height: 112px; }
-.plinth .tok { position: absolute; left: 0; right: 0; margin: 0 auto; z-index: 1; animation: rise-pawn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
-.plinth img.tok.pawn { width: 84px; height: 96px; bottom: -8px; }
-.plinth canvas.tok { bottom: 8px; }
-.plinth-top { position: absolute; bottom: 2px; left: 22px; right: 22px; height: 26px; border-radius: 50%; background: radial-gradient(ellipse at 40% 30%, #f3d98a, #b58b3a 60%, #6d5121); box-shadow: 0 6px 10px rgba(0,0,0,0.3); }
+   Both painted pawns (projected 3D foot at 68.6% down the image) and vector fallback pieces share one
+   grounded .plinth-slot rise wrapper and one directional upper-left .plinth-shadow on .plinth-top. */
+.plinth { position: relative; display: flex; justify-content: center; margin: 4px auto 8px; width: 144px; height: 118px; --sh: 0.92; }
+.plinth[data-shape="circle"] { --sh: 0.96; }
+.plinth[data-shape="square"] { --sh: 0.80; }
+.plinth[data-shape="triangle"] { --sh: 0.86; }
+.plinth[data-shape="diamond"] { --sh: 0.92; }
+.plinth[data-shape="star"] { --sh: 0.94; }
+.plinth[data-shape="hexagon"] { --sh: 0.78; }
+.plinth-top { position: absolute; bottom: 6px; left: 16px; right: 16px; height: 28px; border-radius: 50%; background: radial-gradient(ellipse at 65% 65%, #f5df96, #c4963f 56%, #6d5121); box-shadow: inset 0 1px 2px rgba(255,248,220,0.45), 0 4px 8px rgba(0,0,0,0.28); }
+body[data-theme="dark"] .plinth-top { background: radial-gradient(ellipse at 65% 65%, #efe0a8, #b58a38 56%, #59411b); box-shadow: inset 0 1px 2px rgba(220,232,255,0.35), 0 4px 10px rgba(0,0,0,0.55); }
+.plinth-shadow { position: absolute; bottom: 13px; left: 50%; width: calc(64px * var(--sh)); height: 14px; margin-left: calc(-32px * var(--sh) - 4px); border-radius: 50%; background: radial-gradient(ellipse at center, rgba(20,15,28,0.50) 0%, rgba(20,15,28,0.28) 58%, rgba(20,15,28,0) 100%); z-index: 1; pointer-events: none; animation: rise-shadow 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.plinth-slot { position: absolute; inset: 0; z-index: 2; pointer-events: none; animation: rise-pawn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.plinth-slot .tok { position: absolute; left: 0; right: 0; margin: 0 auto; }
+.plinth-slot img.tok.pawn { width: 84px; height: 96px; bottom: -2px; filter: none; }
+.plinth-slot canvas.tok { width: 96px !important; height: 96px !important; bottom: 13px; }
 @keyframes rise-pawn { from { transform: translateY(-40px) scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes rise-shadow { from { transform: translate(-10px, -6px) scale(0.45); opacity: 0; } to { transform: none; opacity: 1; } }
 .win-stamps { display: flex; justify-content: center; gap: 4px; flex-wrap: wrap; margin: 4px 0 2px; min-height: 8px; }
 .win-stamps span { animation: deal 0.45s calc(0.5s + var(--i) * 0.12s) cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 @keyframes deal { from { transform: scale(2.4) rotate(-20deg); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -64,12 +73,13 @@ img.tok.pawn { display: block; object-fit: contain; filter: drop-shadow(0 2px 1.
   .dest { padding: 6px 8px; min-height: 52px; }
   .dest .dtext { overflow-wrap: anywhere; }
   .dest .dsub { font-size: 0.74rem; }
-  .plinth { height: 92px; }
-  .plinth-top { height: 22px; }
-  .plinth img.tok.pawn { width: 70px; height: 80px; bottom: -6px; }
-  .plinth canvas.tok { width: 80px !important; height: 80px !important; bottom: 6px; }
+  .plinth { height: 98px; margin-bottom: 6px; }
+  .plinth-top { bottom: 5px; left: 20px; right: 20px; height: 24px; }
+  .plinth-shadow { bottom: 11px; width: calc(54px * var(--sh)); height: 12px; margin-left: calc(-27px * var(--sh) - 3px); }
+  .plinth-slot img.tok.pawn { width: 70px; height: 80px; bottom: -1px; }
+  .plinth-slot canvas.tok { width: 80px !important; height: 80px !important; bottom: 11px; }
 }
-body.reduced .ans.burst::before, body.reduced .flyup, body.reduced .plinth .tok, body.reduced .win-stamps span { animation: none; }
+body.reduced .ans.burst::before, body.reduced .flyup, body.reduced .plinth-slot, body.reduced .plinth-shadow, body.reduced .win-stamps span { animation: none; }
 body.reduced .rc-head .pc-stamp { animation: none; }
 body.reduced .ans.burst::before { content: none; }
 
@@ -80,9 +90,10 @@ body.reduced .ans.burst::before { content: none; }
   .title-art { height: 108px; } .win-art { height: 112px; } .mbanner { height: 96px; }
   .title-card { margin-top: 0; } .page { padding-top: 12px; }
   .win-card .podium { margin: 8px 0 4px; }
-  .plinth { height: 92px; } .plinth-top { height: 22px; }
-  .plinth img.tok.pawn { width: 70px; height: 80px; bottom: -6px; }
-  .plinth canvas.tok { width: 80px !important; height: 80px !important; bottom: 6px; }
+  .plinth { height: 98px; margin-bottom: 6px; } .plinth-top { bottom: 5px; left: 20px; right: 20px; height: 24px; }
+  .plinth-shadow { bottom: 11px; width: calc(54px * var(--sh)); height: 12px; margin-left: calc(-27px * var(--sh) - 3px); }
+  .plinth-slot img.tok.pawn { width: 70px; height: 80px; bottom: -1px; }
+  .plinth-slot canvas.tok { width: 80px !important; height: 80px !important; bottom: 11px; }
   .win-card .standings td, .win-card .standings th { padding: 3px 6px; }
 }
 .timer .track { height: 10px; } .timer .bar.low { animation: tpulse 0.6s ease-in-out infinite alternate; }
