@@ -525,6 +525,9 @@ body[data-theme="dark"] .star.on { color: #F2C94C; }
 .daily-cal li { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 44px; padding: 3px 0 7px; border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-muted); font-size: 0.8rem; overflow: hidden; }
 .daily-cal li b { font-weight: 600; line-height: 1.2; } .daily-cal li span { font-size: 0.72rem; line-height: 1.1; }
 .daily-cal li.on { background: var(--color-bg); border-color: var(--color-success); color: var(--color-text); } .daily-cal li.on b { font-weight: 800; }
+.daily-cal li.started { background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(116,101,72,0.13) 4px 6px); border-style: dotted; border-color: var(--control-edge); color: var(--color-text); }
+body[data-theme="dark"] .daily-cal li.started { background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(174,169,182,0.16) 4px 6px); }
+.daily-cal li.started span { font-weight: 700; }
 .daily-cal li.today { border-style: dashed; border-color: var(--color-highlight); } .daily-cal li.today.on { border-style: solid; }
 .daily-cal li i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--color-success); }
 .journal { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
@@ -5687,7 +5690,7 @@ const liveStreak = (daily, today) => {
 };
 
 const DAILY_CALENDAR_DAYS = 28;
-const dailyHistory = (daily, today) => {
+const dailyHistory = (daily, today, used = null) => {
   const results = daily && object(daily.results) ? daily.results : {};
   const days = completedDays(results);
   let best = 0, run = 0, prev = null;
@@ -5699,14 +5702,14 @@ const dailyHistory = (daily, today) => {
   let d = validDay(today) ? today : null;
   for (let i = 0; d && i < DAILY_CALENDAR_DAYS; i++, d = previousDay(d)) {
     calendar.unshift(object(results[d]) ? { date: d, ...of(results[d]) }
-      : { date: d, right: null, total: null, started: dailyTaken(daily, d) });
+      : { date: d, right: null, total: null, started: !!(dailyTaken(daily, d) || (used && used(d))) });
   }
   return { best, played: days.length, right, total, calendar };
 };
 
 const DAILY_STARTED_MAX = 30;
 const cleanStarted = (v) => Object.fromEntries((object(v) ? Object.keys(v).filter((d) => validDay(d) && v[d] === true).sort().slice(-DAILY_STARTED_MAX) : []).map((d) => [d, true]));
-const dailyTaken = (daily, date) => !!daily && validDay(date) && ((object(daily.results) && own(daily.results, date)) || (object(daily.started) && daily.started[date] === true));
+const dailyTaken = (daily, date) => !!daily && validDay(date) && ((object(daily.results) && object(daily.results[date])) || (object(daily.started) && daily.started[date] === true));
 
 const isNewerSave = (raw) => {
   if (typeof raw !== 'string') return false;
@@ -7334,19 +7337,20 @@ function dailyCalendarHTML(dh) {
   if (!dh.calendar.length) return '';
   const cells = dh.calendar.map((c, i) => {
     const day = +c.date.slice(8), today = i === dh.calendar.length - 1;
-    const label = c.total ? `${dayWords(c.date)}: ${c.right} of ${c.total} right` : `${dayWords(c.date)}${today ? ' (today)' : ''}: ${c.started ? 'started, no result' : 'not played'}`;
-    return `<li class="${c.total ? 'on' : ''}${today ? ' today' : ''}" role="img" aria-label="${label}"><b>${day}</b>${c.total ? `<span>${c.right}</span><i style="width:${Math.round((100 * c.right) / c.total)}%"></i>` : c.started ? '<span>—</span>' : ''}</li>`;
+    const status = c.started ? (today ? 'started, no result, practice only' : 'started, no result') : 'not played';
+    const label = c.total ? `${dayWords(c.date)}: ${c.right} of ${c.total} right` : `${dayWords(c.date)}${today ? ' (today)' : ''}: ${status}`;
+    return `<li class="${c.total ? 'on' : c.started ? 'started' : ''}${today ? ' today' : ''}" role="img" aria-label="${label}"><b>${day}</b>${c.total ? `<span>${c.right}</span><i style="width:${Math.round((100 * c.right) / c.total)}%"></i>` : c.started ? '<span>—</span>' : ''}</li>`;
   }).join('');
   return `<h3>Daily Challenge, last 28 days</h3>
     ${G.save.dailyRecovered ? '<p class="hint" role="status">Some saved Daily entries were invalid. Only usable dates and results count here.</p>' : ''}
     <ol class="daily-cal" aria-label="Daily Challenges, oldest first, today last">${cells}</ol>
-    <p class="hint">A day played shows how many of its questions were right.${dh.calendar.some(c => c.started) ? ' A dash means you started without a result.' : ''}</p>`;
+    <p class="hint">A day played shows how many of its questions were right.${dh.calendar.some(c => c.started) ? ' A dash means you started without a result (practice only).' : ''}</p>`;
 }
 function recordHTML() {
   const d = G.save.data; const st = d.stats; const dr = d.daily || {};
   const today = G.today();
   ui.recordDate = today;
-  const dh = dailyHistory(dr, today);
+  const dh = dailyHistory(dr, today, G.save.dailyUsed);
   const earned = ACHIEVEMENTS.filter((a) => d.ach[a.id]);
   const tiles = [['Games', st.games], ['Wins', st.wins], ['Win rate', pct(st.wins, st.games)], ['Longest streak', st.bestStreak], ['Stamps earned', st.stamps], ['Summits reached', st.summits]]
     .map(([k, v]) => `<li><strong>${v}</strong><span>${k}</span></li>`).join('');

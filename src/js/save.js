@@ -143,7 +143,7 @@ export const liveStreak = (daily, today) => {
 // S3-13: what the Daily Challenge history shows, worked out from the dated results alone (nothing extra is saved, so a save from before has it all):
 // the longest run of consecutive days, the answers right out of the answers given, and the last 28 days ending `today`, oldest first.
 export const DAILY_CALENDAR_DAYS = 28;
-export const dailyHistory = (daily, today) => {
+export const dailyHistory = (daily, today, used = null) => {
   const results = daily && object(daily.results) ? daily.results : {};
   const days = completedDays(results);
   let best = 0, run = 0, prev = null;
@@ -155,7 +155,7 @@ export const dailyHistory = (daily, today) => {
   let d = validDay(today) ? today : null;
   for (let i = 0; d && i < DAILY_CALENDAR_DAYS; i++, d = previousDay(d)) {
     calendar.unshift(object(results[d]) ? { date: d, ...of(results[d]) }
-      : { date: d, right: null, total: null, started: dailyTaken(daily, d) });
+      : { date: d, right: null, total: null, started: !!(dailyTaken(daily, d) || (used && used(d))) });
   }
   return { best, played: days.length, right, total, calendar };
 };
@@ -164,7 +164,7 @@ export const dailyHistory = (daily, today) => {
 // finished or not, is practice and is not counted. At most DAILY_STARTED_MAX days are kept, the newest.
 const DAILY_STARTED_MAX = 30;
 const cleanStarted = (v) => Object.fromEntries((object(v) ? Object.keys(v).filter((d) => validDay(d) && v[d] === true).sort().slice(-DAILY_STARTED_MAX) : []).map((d) => [d, true]));
-export const dailyTaken = (daily, date) => !!daily && validDay(date) && ((object(daily.results) && own(daily.results, date)) || (object(daily.started) && daily.started[date] === true));
+export const dailyTaken = (daily, date) => !!daily && validDay(date) && ((object(daily.results) && object(daily.results[date])) || (object(daily.started) && daily.started[date] === true));
 
 // A readable save whose version number is higher than this build knows: left exactly as it is, for the newer build to find again (C4-01).
 // Damaged, truncated or wrong-shaped text is not this case and is set aside as before.

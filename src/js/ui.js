@@ -1145,19 +1145,20 @@ function dailyCalendarHTML(dh) {
   if (!dh.calendar.length) return '';
   const cells = dh.calendar.map((c, i) => {
     const day = +c.date.slice(8), today = i === dh.calendar.length - 1;
-    const label = c.total ? `${dayWords(c.date)}: ${c.right} of ${c.total} right` : `${dayWords(c.date)}${today ? ' (today)' : ''}: ${c.started ? 'started, no result' : 'not played'}`;
-    return `<li class="${c.total ? 'on' : ''}${today ? ' today' : ''}" role="img" aria-label="${label}"><b>${day}</b>${c.total ? `<span>${c.right}</span><i style="width:${Math.round((100 * c.right) / c.total)}%"></i>` : c.started ? '<span>—</span>' : ''}</li>`;
+    const status = c.started ? (today ? 'started, no result, practice only' : 'started, no result') : 'not played';
+    const label = c.total ? `${dayWords(c.date)}: ${c.right} of ${c.total} right` : `${dayWords(c.date)}${today ? ' (today)' : ''}: ${status}`;
+    return `<li class="${c.total ? 'on' : c.started ? 'started' : ''}${today ? ' today' : ''}" role="img" aria-label="${label}"><b>${day}</b>${c.total ? `<span>${c.right}</span><i style="width:${Math.round((100 * c.right) / c.total)}%"></i>` : c.started ? '<span>—</span>' : ''}</li>`;
   }).join('');
   return `<h3>Daily Challenge, last 28 days</h3>
     ${G.save.dailyRecovered ? '<p class="hint" role="status">Some saved Daily entries were invalid. Only usable dates and results count here.</p>' : ''}
     <ol class="daily-cal" aria-label="Daily Challenges, oldest first, today last">${cells}</ol>
-    <p class="hint">A day played shows how many of its questions were right.${dh.calendar.some(c => c.started) ? ' A dash means you started without a result.' : ''}</p>`;
+    <p class="hint">A day played shows how many of its questions were right.${dh.calendar.some(c => c.started) ? ' A dash means you started without a result (practice only).' : ''}</p>`;
 }
 function recordHTML() {
   const d = G.save.data; const st = d.stats; const dr = d.daily || {};
   const today = G.today();
   ui.recordDate = today;
-  const dh = dailyHistory(dr, today);
+  const dh = dailyHistory(dr, today, G.save.dailyUsed);
   const earned = ACHIEVEMENTS.filter((a) => d.ach[a.id]);
   const tiles = [['Games', st.games], ['Wins', st.wins], ['Win rate', pct(st.wins, st.games)], ['Longest streak', st.bestStreak], ['Stamps earned', st.stamps], ['Summits reached', st.summits]]
     .map(([k, v]) => `<li><strong>${v}</strong><span>${k}</span></li>`).join('');
