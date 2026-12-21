@@ -473,7 +473,7 @@ export const tests = [
           ['6->1', 44, 6],
           ['1->1', 7, 1],
         ]) {
-          await soloGame(t, { seed, settings: { seenCoach: true, motion, sound: true, effects: true } });
+          await soloGame(t, { seed, settings: { seenCoach: true, motion, sound: true, effects: true, music: false, ambience: false } });
           await installProbes(t.page);
           // Switch to Whole map before roll so miss tap is guaranteed clean.
           let s = await t.state();
