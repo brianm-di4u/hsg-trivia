@@ -58,8 +58,10 @@ export function measureZoom() {
 
 export function resize() {
   const el = view.canvas.parentElement; const r = el.getBoundingClientRect();
+  const tb = document.querySelector('#topbar')?.getBoundingClientRect();
   view.dpr = Math.min(2, window.devicePixelRatio || 1);
   view.w = Math.max(1, r.width); view.h = Math.max(1, r.height);
+  view.toastH = !view.backdrop && tb ? Math.max(0, r.top - tb.bottom) : 0;
   view.canvas.width = Math.round(view.w * view.dpr); view.canvas.height = Math.round(view.h * view.dpr);
   view.canvas.style.width = view.w + 'px'; view.canvas.style.height = view.h + 'px';
   // Android edge guard (setEdgeGuard): the board's own spaces stay view.edge CSS px clear of a side of the screen. Only the sides of the
@@ -127,7 +129,11 @@ function wantRes() {
   // The title/menu backdrop sits under a scrim, so it never needs more than the 1600 px copy.
   const z = view.backdrop ? 1 : followZoom();
   const cap = view.backdrop ? 1600 : view.w < 700 ? 2400 : 3200;
-  return Math.max(800, Math.min(cap, Math.ceil(BW * baseScale() * view.dpr * z)));
+  // Transient top-rail toasts shrink #stage vertically without changing the viewport; size the cache for the un-toasted stage.
+  const scale = view.backdrop
+    ? baseScale()
+    : Math.min((view.w - view.gl - view.gr) / BW, (view.h + (view.toastH || 0)) / BH) * 0.985;
+  return Math.max(800, Math.min(cap, Math.ceil(BW * scale * view.dpr * z)));
 }
 export function requestArt() {
   if (!Assets.ART.enabled) return;

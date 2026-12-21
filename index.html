@@ -3838,8 +3838,10 @@ function measureZoom() {
 
 function resize() {
   const el = view.canvas.parentElement; const r = el.getBoundingClientRect();
+  const tb = document.querySelector('#topbar')?.getBoundingClientRect();
   view.dpr = Math.min(2, window.devicePixelRatio || 1);
   view.w = Math.max(1, r.width); view.h = Math.max(1, r.height);
+  view.toastH = !view.backdrop && tb ? Math.max(0, r.top - tb.bottom) : 0;
   view.canvas.width = Math.round(view.w * view.dpr); view.canvas.height = Math.round(view.h * view.dpr);
   view.canvas.style.width = view.w + 'px'; view.canvas.style.height = view.h + 'px';
   const vw = document.documentElement.clientWidth || window.innerWidth || view.w;
@@ -3894,7 +3896,10 @@ function boardArt() {
 function wantRes() {
   const z = view.backdrop ? 1 : followZoom();
   const cap = view.backdrop ? 1600 : view.w < 700 ? 2400 : 3200;
-  return Math.max(800, Math.min(cap, Math.ceil(BW * baseScale() * view.dpr * z)));
+  const scale = view.backdrop
+    ? baseScale()
+    : Math.min((view.w - view.gl - view.gr) / BW, (view.h + (view.toastH || 0)) / BH) * 0.985;
+  return Math.max(800, Math.min(cap, Math.ceil(BW * scale * view.dpr * z)));
 }
 function requestArt() {
   if (!Assets.ART.enabled) return;
