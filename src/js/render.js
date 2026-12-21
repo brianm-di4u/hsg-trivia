@@ -656,14 +656,23 @@ export function panBy(dx, dy) {
 export const MAX_PARTICLES = 120;
 const DRAG_K = -60 * Math.log(0.98); // elapsed-time horizontal damping matching 0.98/frame at 60 Hz
 const PARTICLE_POOL = Array.from({ length: MAX_PARTICLES }, () => ({
-  _live: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 0, c: '', kind: 'spark', s: 2, rot: 0, g: 260,
+  _live: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 0, c: '', kind: 'spark', s: 2, rot: 0, g: 260, tag: 0, step: -1,
 }));
-let poolCursor = 0;
+let poolCursor = 0, moveTagSeq = 0;
 function clearParticles() {
   for (let i = 0; i < view.particles.length; i++) view.particles[i]._live = false;
   view.particles.length = 0;
 }
-function spawnParticle(x, y, vx, vy, life, max, c, kind, s, rot = 0, g = 260) {
+function retireObsolete(tag, keepStep = -999) {
+  let w = 0;
+  for (let i = 0; i < view.particles.length; i++) {
+    const q = view.particles[i];
+    if (q.tag === tag && q.step !== keepStep) { q._live = false; continue; }
+    view.particles[w++] = q;
+  }
+  view.particles.length = w;
+}
+function spawnParticle(x, y, vx, vy, life, max, c, kind, s, rot = 0, g = 260, tag = 0, step = -1) {
   if (view.reduced) return null;
   let slot = null;
   if (view.particles.length < MAX_PARTICLES) {
@@ -673,14 +682,15 @@ function spawnParticle(x, y, vx, vy, life, max, c, kind, s, rot = 0, g = 260) {
     }
     if (slot) view.particles.push(slot);
   } else {
-    let idx = view.particles.findIndex((p) => p.kind !== 'ring');
+    let idx = view.particles.findIndex((p) => p.kind !== 'ring' && p.kind !== 'puff');
+    if (idx < 0) idx = view.particles.findIndex((p) => p.kind !== 'ring');
     if (idx < 0) idx = 0;
     slot = view.particles.splice(idx, 1)[0];
     view.particles.push(slot);
   }
   if (!slot) return null;
   slot.x = x; slot.y = y; slot.vx = vx; slot.vy = vy; slot.life = life; slot.max = max;
-  slot.c = c; slot.kind = kind; slot.s = s; slot.rot = rot; slot.g = g;
+  slot.c = c; slot.kind = kind; slot.s = s; slot.rot = rot; slot.g = g; slot.tag = tag; slot.step = step;
   markDirty();
   return slot;
 }
@@ -724,7 +734,7 @@ export function animate(dur, update, done, owner) {
 export function finishAnims() {
   view.anims = [];
   for (const tp of Object.values(view.tok)) { tp.owner = null; tp.travelKind = null; plant(tp); }
-  view.journey?.finish();
+  view.journey?.finish(true);
   Object.assign(view.cam, view.camTarget);
   markDirty();
 }
@@ -747,6 +757,7 @@ export function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, sp
   const tp = tokenPos(p);
   cancelActorAnims(p.id);
   const seq = (tp.poseSeq = (tp.poseSeq | 0) + 1);
+  const journeyTag = ++moveTagSeq;
   tp.owner = 'move';
   tp.travelKind = kind;
   plant(tp, NODES[path[0]]);
@@ -755,30 +766,31 @@ export function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, sp
   function contact(index) {
     if (landed === index) return;
     landed = index;
-    if (kind === 'coldSpring') rippleBurst(tp.x, tp.y);
+    if (kind === 'coldSpring') rippleBurst(tp.x, tp.y, journeyTag, index);
     else if (kind === 'thermal') {
-      dust(tp.x, tp.y); ring(tp.x, tp.y, 'rgba(235,248,248,0.95)');
-      for (let m = 0; m < 6; m++) spawnParticle(tp.x + (m - 2.5) * 2.5, tp.y - 6, (m - 2.5) * 6, -24 - (m % 3) * 8, 0, 0.55, 'rgba(242,248,248,0.85)', 'puff', 2.4, 0, -25);
+      dust(tp.x, tp.y, journeyTag, index); ring(tp.x, tp.y, 'rgba(235,248,248,0.95)', journeyTag, index);
+      for (let m = 0; m < 6; m++) spawnParticle(tp.x + (m - 2.5) * 2.5, tp.y - 6, (m - 2.5) * 6, -24 - (m % 3) * 8, 0, 0.55, 'rgba(242,248,248,0.85)', 'puff', 2.4, 0, -25, journeyTag, index);
     } else {
-      dust(tp.x, tp.y); ring(tp.x, tp.y, kind === 'warp' ? 'rgba(91,74,139,0.92)' : undefined);
+      dust(tp.x, tp.y, journeyTag, index); ring(tp.x, tp.y, kind === 'warp' ? 'rgba(91,74,139,0.92)' : undefined, journeyTag, index);
     }
     onHop?.(steps[index]);
   }
   const journey = view.journey = {
     owner: p.id,
     kind,
-    finish() {
+    finish(skipped = false) {
       if (view.journey !== journey) return;
       view.journey = null;
       if (tp.poseSeq === seq) { tp.owner = null; tp.travelKind = null; }
       plant(tp, NODES[path[path.length - 1]]);
+      if (skipped) retireObsolete(journeyTag, steps.length - 1);
       if (steps.length) contact(steps.length - 1);
       done();
     },
   };
   if (view.reduced) return journey.finish();
-  if (kind === 'warp') ring(tp.x, tp.y, 'rgba(91,74,139,0.92)');
-  else if (kind === 'coldSpring') rippleBurst(tp.x, tp.y);
+  if (kind === 'warp') ring(tp.x, tp.y, 'rgba(91,74,139,0.92)', journeyTag, -1);
+  else if (kind === 'coldSpring') rippleBurst(tp.x, tp.y, journeyTag, -1);
   const hop = () => {
     if (i >= steps.length) return journey.finish();
     const to = steps[i]; const from = { x: tp.x, y: tp.y };
@@ -840,13 +852,13 @@ export function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, sp
 }
 
 // a ring that spreads across the stone seat where a token lands
-function ring(x, y, c = 'rgba(255,248,226,0.95)') { spawnParticle(x, y, 0, 0, 0, 0.45, c, 'ring', 9, 0, 0); }
+function ring(x, y, c = 'rgba(255,248,226,0.95)', tag = 0, step = -1) { spawnParticle(x, y, 0, 0, 0, 0.45, c, 'ring', 9, 0, 0, tag, step); }
 
-function dust(x, y) {
+function dust(x, y, tag = 0, step = -1) {
   if (view.reduced) return;
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    spawnParticle(x + Math.cos(a) * 6, y + Math.sin(a) * 6 * SQ, Math.cos(a) * 26, Math.sin(a) * 12 - 6, 0, 0.35, 'rgba(235,225,200,0.8)', 'puff', 2.2, 0, 0);
+    spawnParticle(x + Math.cos(a) * 6, y + Math.sin(a) * 6 * SQ, Math.cos(a) * 26, Math.sin(a) * 12 - 6, 0, 0.35, 'rgba(235,225,200,0.8)', 'puff', 2.2, 0, 0, tag, step);
   }
 }
 
@@ -877,10 +889,10 @@ export function slump(p, cold = false) {
   for (let i = 0; i < 9; i++) spawnParticle(tp.x + (i - 4) * 2.2, tp.y - 8, (i - 4) * 5, -22 - (i % 3) * 8, 0, 0.8 + (i % 3) * 0.15, i % 2 ? 'rgba(176,206,232,0.9)' : 'rgba(214,228,240,0.85)', 'puff', 2.6, 0, -30);
 }
 
-export function rippleBurst(x, y) {
+export function rippleBurst(x, y, tag = 0, step = -1) {
   if (view.reduced) return;
   for (let i = 0; i < 2; i++) {
-    spawnParticle(x, y, 0, 0, -i * 0.12, 0.55, i ? 'rgba(158,216,232,0.92)' : 'rgba(29,111,154,0.92)', 'ring', 10 + i * 3, 0, 0);
+    spawnParticle(x, y, 0, 0, -i * 0.12, 0.55, i ? 'rgba(158,216,232,0.92)' : 'rgba(29,111,154,0.92)', 'ring', 10 + i * 3, 0, 0, tag, step);
   }
 }
 
@@ -929,7 +941,7 @@ export function frame(dt, st, held = false) {
   if (busy || view.odd || view.reduced) {
     const paintRev = view.rev | 0;
     view.draws = (view.draws | 0) + 1;
-    draw(st, dt + (busy ? 0 : view.lastSkip || 0));
+    draw(st, dt + (busy ? 0 : view.lastSkip || 0), held);
     view.lastSkip = 0;
     view.paintedRev = paintRev;
     view.dirty = (view.paintedRev | 0) < (view.rev | 0);
@@ -937,7 +949,7 @@ export function frame(dt, st, held = false) {
 }
 
 export const PRINT_INSET = 12;
-function draw(st, dt) {
+function draw(st, dt, held = false) {
   const { ctx, dpr } = view; const T = view.T;
   ensureCache();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -962,17 +974,22 @@ function draw(st, dt) {
   drawAmbient(ctx, dt);
   ctx.restore();
   drawSteam(ctx);
+  stepParticles(held ? 0 : dt);
   if (trail) {
     drawTrailGate(ctx, !!el);
     if (trail.phase === 'choose' && !view.travelOffer) drawDests(ctx, trail); else { view.destSig = ''; view.ringFirst = null; }
     if (view.travelOffer) drawTravelOffer(ctx, view.travelOffer, active);
     else if (trail.phase === 'warp' && trail.pending) drawTargets(ctx, trail.pending.options);
     if (view.nudge) { if (nudgeValid(view.nudge, trail)) drawNudge(ctx); else view.nudge = null; }
+    drawParticleLayer(ctx, 'ground');
     drawTokens(ctx, trail, T);
+    drawParticleLayer(ctx, 'air');
     drawTravelMarks(ctx, trail, active, s);
+  } else {
+    view.nudge = null; view.trailGate = null;
+    drawParticleLayer(ctx, 'ground');
+    drawParticleLayer(ctx, 'air');
   }
-  if (!trail) { view.nudge = null; view.trailGate = null; }
-  drawParticles(ctx, dt);
   if (view.bubble && trail) drawBubble(ctx, dpr, trail, T);
   if (view.tip && !view.backdrop) drawTip(ctx, dpr);
 }
@@ -1608,25 +1625,42 @@ function drawSteam(ctx) {
   ctx.globalAlpha = 1;
 }
 
-function drawParticles(ctx, dt = 1 / 60) {
-  dt = Math.min(0.05, Math.max(0, dt || 1 / 60));
+function stepParticles(dt) {
+  const stepDt = dt == null ? 1 / 60 : Math.min(0.05, Math.max(0, dt));
   const list = view.particles;
   let w = 0;
   for (let i = 0; i < list.length; i++) {
     const q = list[i];
-    const prev = q.life;
-    q.life = prev + dt;
-    if (q.life >= q.max) { q._live = false; continue; }
-    list[w++] = q;
+    if (stepDt > 0) {
+      const prev = q.life;
+      q.life = prev + stepDt;
+      if (q.life >= q.max) { q._live = false; continue; }
+      list[w++] = q;
+      if (q.life < 0) continue;
+      const step = prev < 0 ? q.life : stepDt;
+      const g = q.g ?? 260;
+      const decay = Math.exp(-DRAG_K * step);
+      q.x += q.vx * (1 - decay) / DRAG_K;
+      q.vx *= decay;
+      q.y += q.vy * step + 0.5 * g * step * step;
+      q.vy += g * step;
+      q.rot += step * 6;
+    } else if (q.life < q.max) {
+      list[w++] = q;
+    } else {
+      q._live = false;
+    }
+  }
+  list.length = w;
+}
+function drawParticleLayer(ctx, layer) {
+  const list = view.particles;
+  const wantGround = layer === 'ground';
+  for (let i = 0; i < list.length; i++) {
+    const q = list[i];
     if (q.life < 0) continue;
-    const step = prev < 0 ? q.life : dt;
-    const g = q.g ?? 260;
-    const decay = Math.exp(-DRAG_K * step);
-    q.x += q.vx * (1 - decay) / DRAG_K;
-    q.vx *= decay;
-    q.y += q.vy * step + 0.5 * g * step * step;
-    q.vy += g * step;
-    q.rot += step * 6;
+    const isGround = q.kind === 'ring' || (q.kind === 'puff' && (q.g ?? 260) === 0);
+    if (isGround !== wantGround) continue;
     const u = Math.max(0, Math.min(1, q.life / q.max));
     const easeOut = 1 - (1 - u) * (1 - u);
     ctx.globalAlpha = 1 - u; ctx.fillStyle = q.c;
@@ -1635,7 +1669,6 @@ function drawParticles(ctx, dt = 1 / 60) {
     else if (q.kind === 'puff') { const r = q.s * (1 + easeOut * 2.4); ctx.drawImage(puff(q.c), q.x - r, q.y - r, r * 2, r * 2); }
     else { ctx.beginPath(); ctx.arc(q.x, q.y, q.s, 0, 7); ctx.fill(); }
   }
-  list.length = w;
   ctx.globalAlpha = 1;
 }
 
@@ -1761,15 +1794,18 @@ export function nudgeDest(id, trail = null) {
   markDirty();
   return true;
 }
+export function nudgeRadius(n, age) {
+  const k = Math.max(0, Math.min(1, age / NUDGE_S));
+  const ease = 1 - (1 - k) * (1 - k);
+  return { k, ease, rad: spaceR(n) + (view.reduced ? 6 : 4 + ease * 12), alpha: view.reduced ? 1 : 1 - k };
+}
 function drawNudge(ctx) {
   const nu = view.nudge; const age = view.time - nu.at;
   if (age > NUDGE_S) { view.nudge = null; return; }
   const n = NODES[nu.id]; if (!n) { view.nudge = null; return; }
-  const k = Math.max(0, Math.min(1, age / NUDGE_S));
-  const ease = 1 - (1 - k) * (1 - k);
-  const rad = spaceR(n) + 9 + (view.reduced ? 6 : ease * 26);
-  ctx.save(); ctx.globalAlpha = view.reduced ? 1 : 1 - k; ctx.lineWidth = 5.5; ctx.strokeStyle = '#FFFFFF'; ell(ctx, n.x, n.y, rad); ctx.stroke();
-  ctx.lineWidth = 2.4; ctx.strokeStyle = '#1F2A24'; ell(ctx, n.x, n.y, rad + 3); ctx.stroke(); ctx.restore();
+  const { rad, alpha } = nudgeRadius(n, age);
+  ctx.save(); ctx.globalAlpha = alpha; ctx.lineWidth = 4.2; ctx.strokeStyle = '#FFFFFF'; ell(ctx, n.x, n.y, rad); ctx.stroke();
+  ctx.lineWidth = 2.0; ctx.strokeStyle = '#1F2A24'; ell(ctx, n.x, n.y, rad + 2.2); ctx.stroke(); ctx.restore();
 }
 // The name of a space, on hover or a long press: view.tip = { id, text }.
 export function setTip(id, text) { if (id === null || id === undefined) { if (view.tip) { view.tip = null; markDirty(); } return; } if (!view.tip || view.tip.id !== id) { view.tip = { id, text }; markDirty(); } }

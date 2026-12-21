@@ -1434,7 +1434,8 @@ window.__game = {
         plates: (R.view.plateBoxes || []).map((b) => ({ ...b })),
         steamSources: R.STEAM_SRC(), thermalVents: THERMAL_VENTS.slice(), coldSpringPair: COLD_SPRING_PAIR.slice(), hasTrack: !!R.view.hasTrack, trailGate: R.view.trailGate ? { ...R.view.trailGate } : null };
       case 'tokenLayout': return t ? R.tokenLayout(t).map((it) => ({ id: it.p.id, seat: it.seat, shape: it.p.shape, act: it.act, x: it.x, y: it.y, scale: it.scale, lift: it.lift, lean: it.lean, sq: it.sq, warpScale: it.warpScale, owner: it.owner, travelKind: it.travelKind, groupSize: it.groupSize })) : [];
-      case 'particles': return R.view.particles.map((q) => ({ x: q.x, y: q.y, vx: q.vx, vy: q.vy, life: q.life, max: q.max, kind: q.kind }));
+      case 'particles': return R.view.particles.map((q) => ({ x: q.x, y: q.y, vx: q.vx, vy: q.vy, life: q.life, max: q.max, kind: q.kind, c: q.c, s: q.s, g: q.g }));
+      case 'nudge': { const nu = R.view.nudge; return nu && NODES[nu.id] ? { id: nu.id, age: R.view.time - nu.at, ...R.nudgeRadius(NODES[nu.id], R.view.time - nu.at) } : null; }
       case 'burst': R.burst(args[0] ?? 500, args[1] ?? 400, args[2] || ['#D7263D', '#1D5BD6', '#F2A90C'], args[3] ?? 26, args[4] || 'spark'); return R.view.particles.length;
       case 'streetcar': return R.streetcarPose(args[0] ?? (R.view.reduced ? 30 : R.view.time));
       case 'horse': return R.horsePose(args[0] ?? (R.view.reduced ? 0 : R.view.time));
