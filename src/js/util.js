@@ -59,3 +59,6 @@ export function deepMerge(target, src) {
 }
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Vibration is exposed and fired only on coarse-pointer devices whose browser supports navigator.vibrate.
+export const canVibrate = () => typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches;

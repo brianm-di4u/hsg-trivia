@@ -1099,7 +1099,10 @@ return target;
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-return { clamp, lerp, easeInOut, easeOutBack, esc, makeRng, hash32, shuffle, weightedPick, todayISO, deepMerge };
+// Vibration is exposed and fired only on coarse-pointer devices whose browser supports navigator.vibrate.
+const canVibrate = () => typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches;
+
+return { clamp, lerp, easeInOut, easeOutBack, esc, canVibrate, makeRng, hash32, shuffle, weightedPick, todayISO, deepMerge };
 })();
 
 // ── js/data.js
@@ -6392,7 +6395,7 @@ return { scores, randomId, createScores };
 
 // ── js/ui.js
 const __m15 = (() => {
-const { esc, hash32 } = __m0;
+const { esc, hash32, canVibrate } = __m0;
 const { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } = __m1;
 const { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TRAIL_FORK, TOWER, hops, climbInfo, stampCount, ventPartner, isColdSpring } = __m2;
 const { drawIcon, drawLandmarkRim, drawStamp, tokenPath, tokenFootOffset, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } = __m3;
@@ -7893,7 +7896,6 @@ return `<div class="page-card help-card"><h2>How to play</h2>
     <p class="hint" id="font-credit">Type: Old Standard TT for the title and headings, Rye and Kalam on the map, all under the SIL Open Font License.</p>
     <div class="row">${btn('back', 'Back', { cls: 'primary', auto: true })}</div></div>`;
 }
-const canVibrate = () => typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches;
 function settingsHTML() {
 const s = G.state.settings;
 const SEG_LABEL = { sound: 'Sound', effects: 'Sound effects', music: 'Music', ambience: 'Ambience', softSteam: 'Steam sound', haptics: 'Vibration', timer: 'Answer timer', motion: 'Motion', textScale: 'Text size', theme: 'Theme', passScreen: 'Hot-seat pass screen', aiSpeed: 'AI speed' };
@@ -7940,7 +7942,7 @@ return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, repaintIcons, spaceLabel
 
 // ── js/main.js
 const __m16 = (() => {
-const { makeRng, deepMerge, todayISO } = __m0;
+const { makeRng, deepMerge, todayISO, canVibrate } = __m0;
 const { BANK, CAT, getQ } = __m1;
 const { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, SPUR_ENTRY, BOARD_W, BOARD_H, BOARD_SQUASH, GEO_META, stampCount, hops } = __m2;
 const Game = __m8;
@@ -8336,7 +8338,7 @@ sfx('hop', { i: step++, pan });
 const HAPTICS = { miss: 20, stamp: 20, win: [20, 50, 20, 50, 25] };
 let pulsing = false;
 function haptic(kind) {
-if (!G.state.settings.haptics || R.view.reduced || typeof navigator.vibrate !== 'function') return;
+if (!G.state.settings.haptics || R.view.reduced || !canVibrate()) return;
 try { pulsing = navigator.vibrate(HAPTICS[kind]) !== false; } catch (e) { /* a device that refuses a pulse is not an error */ }
 }
 let stampPending = null;

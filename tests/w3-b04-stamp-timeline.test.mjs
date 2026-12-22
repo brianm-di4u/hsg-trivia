@@ -128,9 +128,14 @@ export const tests = [
         thumpAt: window.__w3b04Stamp.thumps[0].t,
         vibes: window.__w3b04Stamp.vibes.slice(),
       }));
-      t.equal(afterThump.vibes.length, 1, 'Full: exactly one stamp haptic on contact');
-      t.expect(Math.abs(afterThump.vibes[0].t - afterThump.thumpAt) <= 20,
-        `Full: stamp haptic aligned with thump within 1 frame (${(afterThump.vibes[0].t - afterThump.thumpAt).toFixed(1)} ms)`);
+      // W6-S6-03: stamp haptic aligns with thump on coarse-pointer mobile; non-coarse desktop emits 0 vibrate calls.
+      if (t.viewport === 'mobile') {
+        t.equal(afterThump.vibes.length, 1, 'Full: exactly one stamp haptic on contact');
+        t.expect(Math.abs(afterThump.vibes[0].t - afterThump.thumpAt) <= 20,
+          `Full: stamp haptic aligned with thump within 1 frame (${(afterThump.vibes[0].t - afterThump.thumpAt).toFixed(1)} ms)`);
+      } else {
+        t.equal(afterThump.vibes.length, 0, 'Desktop emits 0 stamp haptic calls (W6-S6-03)');
+      }
       t.expect(afterThump.thumpAt - afterThump.ansAt >= 240,
         `Full: contact occurs near 302.5 ms (${(afterThump.thumpAt - afterThump.ansAt).toFixed(1)} ms)`);
 

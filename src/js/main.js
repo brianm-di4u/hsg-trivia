@@ -1,5 +1,5 @@
 // Boot, main loop, save/load, input wiring and the window.__game test hooks.
-import { makeRng, deepMerge, todayISO } from './util.js';
+import { makeRng, deepMerge, todayISO, canVibrate } from './util.js';
 import { BANK, CAT, getQ } from './data.js';
 import { NODES, ADJ, START, TOWER, TRAILHEAD, TROLLEYS, LANDMARK, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, SPUR_ENTRY, BOARD_W, BOARD_H, BOARD_SQUASH, GEO_META, stampCount, hops } from './board.js';
 import * as Game from './game.js';
@@ -428,7 +428,7 @@ G.hooks.moveToken = (p, path, done, kind = 'walk') => {
 const HAPTICS = { miss: 20, stamp: 20, win: [20, 50, 20, 50, 25] };
 let pulsing = false;
 function haptic(kind) {
-  if (!G.state.settings.haptics || R.view.reduced || typeof navigator.vibrate !== 'function') return;
+  if (!G.state.settings.haptics || R.view.reduced || !canVibrate()) return;
   try { pulsing = navigator.vibrate(HAPTICS[kind]) !== false; } catch (e) { /* a device that refuses a pulse is not an error */ }
 }
 // The printed seal makes contact at the start of the card's thump.

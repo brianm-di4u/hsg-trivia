@@ -132,7 +132,9 @@ export const tests = [
       t.expect(!!auHum.cadence && auHum.cadence.scene === 'win' && auHum.cadence.kind === 'win' && auHum.cadence.tier === 2,
         `Human win sets tier-2 win cadence: ${JSON.stringify(auHum.cadence)}`);
       t.expect(humParticles.filter((p) => p.kind === 'confetti').length > 0, 'Human win spawns victory confetti');
-      t.expect(humVibes.length >= 1, `Human win fires victory haptics: ${JSON.stringify(humVibes)}`);
+      // W6-S6-03: non-coarse-pointer desktops hide Vibration in Settings and emit 0 vibrate calls; mobile touch fires victory haptics.
+      if (t.viewport === 'mobile') t.expect(humVibes.length >= 1, `Human win fires victory haptics: ${JSON.stringify(humVibes)}`);
+      else t.equal(humVibes.length, 0, `Desktop human win emits 0 haptics (W6-S6-03): ${JSON.stringify(humVibes)}`);
 
       // Case 3: All-AI spectator run preserves tier-2 win ceremony.
       await soloGame(t, {

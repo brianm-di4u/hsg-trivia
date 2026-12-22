@@ -1,6 +1,6 @@
 // DOM UI: scenes, side panel, modals, question card, keyboard map, live announcements.
 // Rendering is "compute HTML → write only if changed" per region, preserving focus by data-key.
-import { esc, hash32 } from './util.js';
+import { esc, hash32, canVibrate } from './util.js';
 import { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } from './data.js';
 import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TRAIL_FORK, TOWER, hops, climbInfo, stampCount, ventPartner, isColdSpring } from './board.js';
 import { drawIcon, drawLandmarkRim, drawStamp, tokenPath, tokenFootOffset, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
@@ -1624,8 +1624,7 @@ function helpHTML() {
     <div class="row">${btn('back', 'Back', { cls: 'primary', auto: true })}</div></div>`;
 }
 
-// The Vibration switch shows only where there is a motor to switch: a touch screen in a browser that can vibrate.
-const canVibrate = () => typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches;
+// The Vibration switch shows only where there is a motor to switch: a touch screen in a browser that can vibrate (shared canVibrate in util.js).
 function settingsHTML() {
   const s = G.state.settings;
   const SEG_LABEL = { sound: 'Sound', effects: 'Sound effects', music: 'Music', ambience: 'Ambience', softSteam: 'Steam sound', haptics: 'Vibration', timer: 'Answer timer', motion: 'Motion', textScale: 'Text size', theme: 'Theme', passScreen: 'Hot-seat pass screen', aiSpeed: 'AI speed' };

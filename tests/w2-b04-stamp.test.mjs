@@ -141,8 +141,13 @@ export const tests = [
       const settled = await page.evaluate(() => ({ vibes: window.__vibes.slice(), thumps: window.__thumps.slice(), ansAt: window.__ansAt }));
       const st = await t.state();
       const newCues = st.audio.log.slice(-Math.min(st.audio.played - played0, st.audio.log.length)).map(c => c.name);
-      t.equal(settled.vibes.length, 1, 'Full motion: exactly one stamp vibration at contact');
-      t.expect(Math.abs(settled.vibes[0].at - settled.thumps[0]) <= 20, `haptic aligned with thump within 1 frame (delta ${(settled.vibes[0].at - settled.thumps[0]).toFixed(1)} ms)`);
+      // W6-S6-03: stamp haptic aligns with thump on coarse-pointer mobile; non-coarse desktop emits 0 vibrate calls.
+      if (t.viewport === 'mobile') {
+        t.equal(settled.vibes.length, 1, 'Full motion: exactly one stamp vibration at contact');
+        t.expect(Math.abs(settled.vibes[0].at - settled.thumps[0]) <= 20, `haptic aligned with thump within 1 frame (delta ${(settled.vibes[0].at - settled.thumps[0]).toFixed(1)} ms)`);
+      } else {
+        t.equal(settled.vibes.length, 0, 'Desktop emits 0 stamp vibration calls (W6-S6-03)');
+      }
       t.expect(settled.thumps[0] - settled.ansAt >= 240, `contact occurs near 302.5 ms (${(settled.thumps[0] - settled.ansAt).toFixed(1)} ms)`);
       t.equal(newCues.filter(n => n === 'stamp').length, 1, 'exactly one stamp audio cue at contact: ' + newCues);
       t.equal(st.trail.players[0].tickets, 5, 'hinted Quapaw reward restores 3->5 tickets');
