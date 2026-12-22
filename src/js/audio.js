@@ -4,6 +4,7 @@
 // music.js and played by the engine in audiokit.js; they follow the master Sound switch as well as their own.
 import { makeAudioKit, measureAudio } from './audiokit.js';
 import { SCORES, SCENES } from './music.js';
+import { makeRng, hash32 } from './util.js';
 
 // Levels, in one place. MASTER_K turns the Volume slider (0..1) into gain; SFX_LEVEL, MUSIC_LEVEL and AMB_LEVEL set how
 // the three layers sit against each other (cues loudest, music under them, ambience under the music).
@@ -18,9 +19,9 @@ export const audioStats = { played: 0, log: [], noiseStarts: [], ctx: false, get
 // NOISE_SECONDS - 1 of it (was 0 to 0.9 s), so the grain of two repeats differs more and a 0.9 s steam sweep does not use nearly the whole buffer.
 // It stays white noise: a softer (pink) fill would change the colour and level of every noise cue, which needs listening, and is left to the owner's ears.
 const NOISE_SECONDS = 3;
-const makeNoise = (c) => {
+const makeNoise = (c, rng = Math.random) => {
   const b = c.createBuffer(1, Math.round(c.sampleRate * NOISE_SECONDS), c.sampleRate);
-  const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rng() * 2 - 1;
   return b;
 };
 // A soft clip ends the chain: straight up to CLIP_FROM, then curving towards CLIP_TOP, so nothing passes 0.92 however loud the
@@ -318,7 +319,8 @@ if (typeof document !== 'undefined') {
 }
 
 // ---- cues ----
-const rand = (a, b) => a + Math.random() * (b - a);
+let cueRng = Math.random;
+const rand = (a, b) => a + cueRng() * (b - a);
 const dB = (x) => 10 ** (x / 20);
 const panned = (pan, to) => { if (!pan || !ac.createStereoPanner) return to; const p = ac.createStereoPanner(); p.pan.value = Math.max(-0.7, Math.min(0.7, pan)); p.connect(to); return p; };
 
@@ -356,7 +358,8 @@ function noise({ t = 0, d = 0.3, v = 0.25, type = 'bandpass', f = 1200, f2 = nul
   const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, now); fl.Q.value = qv;
   if (f2) fl.frequency.exponentialRampToValueAtTime(f2, now + d);
   const g = ac.createGain(); g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(v, now + d * 0.2); g.gain.exponentialRampToValueAtTime(0.0001, now + d);
-  s.connect(fl); fl.connect(g); g.connect(panned(pan, sfxIn)); const at = rand(0, NOISE_SECONDS - 1); audioStats.noiseStarts.push(at); if (audioStats.noiseStarts.length > 40) audioStats.noiseStarts.shift();
+  s.connect(fl); fl.connect(g); g.connect(panned(pan, sfxIn)); const at = rand(0, NOISE_SECONDS - 1);
+  if (ac && typeof ac.startRendering !== 'function') { audioStats.noiseStarts.push(at); if (audioStats.noiseStarts.length > 40) audioStats.noiseStarts.shift(); }
   const liveSet = ac && typeof ac.startRendering !== 'function' && activeGroup === 'answer' ? liveAnswer : null;
   const handle = liveSet ? { g, oscs: [s], startAt: now } : null;
   if (handle) liveSet.add(handle);
@@ -480,7 +483,7 @@ const PRESETS = {
 };
 // How loud each cue sits at the default volume: the preset's own shape is kept, this trims the whole cue so that the ones
 // the player must notice peak near 0.3 (measured by audioRender). click and tick are quiet interface sounds.
-const STEAM_SOFT_TRIM = 1.3; // the softer steam's level against the classic one (the classic is 1, which was also the softer one's first try); measured so the two peak alike
+const STEAM_SOFT_TRIM = 1.24; // the softer steam's level against the classic one (the classic is 1); retuned for tighter median parity at default and full volume
 const TRIM = { click: 3.4, hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 6.6, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
 // Sample the clock once so a render quantum cannot stretch a delayed roll.
 const play = (name, o, group = null, gaugeSet = liveGauge) => {
@@ -544,13 +547,30 @@ export const audioInfo = () => ({
 // 'reroll-6-1' / 'reroll-1-1' render a committed paid reroll replacing an active gauge sequence through the live cancelGauge path.
 // 'win-transition' renders the Summit win cadence: outgoing summit fades in 0.35 s under tier-2 win while mountain bed holds, then title enters after 3.25 s.
 // o: the options the cue is played with ('cue:' pieces only; the default is a first right answer in the middle).
+const offlineDrawSeq = new Map();
 export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAULT_VOLUME, o = { streak: 1, i: 2, pan: 0 }) {
+  let renderSeed;
+  if (o && typeof o.seed === 'number') {
+    renderSeed = (o.seed >>> 0) || 1;
+  } else {
+    const rm = o && o._room ? `${o._room.dry}:${o._room.wet}:${o._room.hp}` : '';
+    const vKey = `${name}|${o?.soft ? 's' : ''}|${o?.tier ?? ''}|${o?.n ?? ''}|${o?.sec ?? ''}|${rm}|${volume}`;
+    const seq = (offlineDrawSeq.get(vKey) || 0) + 1;
+    offlineDrawSeq.set(vKey, seq);
+    renderSeed = ((hash32(name) ^ Math.imul(seq, 0x9e3779b1)) >>> 0) || 1;
+  }
   const build = (oc, dest) => {
     const { master: m, sfxIn: s } = chain(oc, dest, volume, o && o._room ? o._room : {});
     const k = makeAudioKit(oc, m, { seed: 11, music: MUSIC_LEVEL, ambience: AMB_LEVEL });
     const offlineGauge = new Set();
-    // A cue is built by the same preset code as in play: point it at the offline context for the call, then put the live one back.
-    const cue = (n, at, co = {}) => { const live = { ac, sfxIn, noiseBuf }; ac = oc; sfxIn = s; noiseBuf = makeNoise(oc); cueBase = at; try { play(n, co, null, offlineGauge); } finally { ({ ac, sfxIn, noiseBuf } = live); cueBase = 0; } };
+    const offlineRng = makeRng(renderSeed).next;
+    // A cue is built by the same preset code as in play: point it at the offline context and seeded PRNG, then restore live state.
+    const cue = (n, at, co = {}) => {
+      const live = { ac, sfxIn, noiseBuf, cueRng };
+      ac = oc; sfxIn = s; cueRng = offlineRng; noiseBuf = makeNoise(oc, offlineRng); cueBase = at;
+      try { play(n, co, null, offlineGauge); }
+      finally { ({ ac, sfxIn, noiseBuf, cueRng } = live); cueBase = 0; }
+    };
     if (SCORES[name]) {
       if (o && typeof o.clock === 'boolean') k.music.setClock(o.clock, typeof o.clockRem === 'number' ? o.clockRem : null);
       if (o && typeof o.tension === 'number') k.music.intensity(o.tension);

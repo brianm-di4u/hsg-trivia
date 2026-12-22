@@ -35,14 +35,25 @@ const safeScript = (s) => s.replace(/<\/script/gi, '<\\/script');
 const safeStyle = (s) => s.replace(/<\/style/gi, '<\\/style');
 
 function stripCssComments(css) {
-  let out = '';
+  let out = '', buf = '';
+  const flush = () => {
+    if (!buf) return;
+    out += buf
+      .replace(/[ \t]*\n[ \t]*/g, '\n')
+      .replace(/\n+/g, '\n')
+      .replace(/[ \t]*([{};,])[ \t]*/g, '$1')
+      .replace(/:[ \t]+/g, ':')
+      .replace(/[ \t]{2,}/g, ' ');
+    buf = '';
+  };
   for (let i = 0; i < css.length;) {
     const c = css[i];
-    if (c === '"' || c === "'") { const end = skipQuoted(css, i); out += css.slice(i, end); i = end; continue; }
+    if (c === '"' || c === "'") { flush(); const end = skipQuoted(css, i); out += css.slice(i, end); i = end; continue; }
     if (c === '/' && css[i + 1] === '*') { const end = css.indexOf('*/', i + 2); i = end < 0 ? css.length : end + 2; continue; }
-    out += c; i++;
+    buf += c; i++;
   }
-  return out.replace(/\n[ \t]*\n+/g, '\n');
+  flush();
+  return out.trim();
 }
 
 function inlineCss(file, seen = new Set()) {
