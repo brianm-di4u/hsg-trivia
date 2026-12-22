@@ -262,6 +262,7 @@ function scene(name, opts = {}) {
   else { R.view.mode = R.view.w < 700 ? 'follow' : 'fit'; R.view.manual = false; }
   if (name === 'setup' && !ui.setup) ui.setup = null;
   UI.showScene(name);
+  syncPause();
   syncSoundscape();
   R.resize(); R.snapCamera(); R.requestArt();
   if (name === 'game' && !opts.noResume) Game.resume();
@@ -1230,6 +1231,7 @@ function syncPause() {
   Game.setPaused(on);
   setAudioPaused(localBlocked);
   setAudioHostHold(hostHeld);
+  UI.syncLifecycle(on, hidden());
   if (!ui.crash) syncSoundscape();
 }
 
@@ -1468,6 +1470,7 @@ window.__game = {
       case 'ui': act(args[0], args[1]); return true;
       case 'stopAI': Game.stopAI(); return true;
       case 'hostHold': G.hooks.hostHold(args[0]); return true;
+      case 'toastAchievements': UI.toastAchievements(args[0], args[1]); return true;
       case 'adj': return ADJ[args[0]].slice();
       case 'aiSample': return Game.aiAccuracySample(args[0], args[1], args[2]);
       // board geometry for tests: node positions and radii (board units), and a node's position on screen (CSS px)

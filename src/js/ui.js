@@ -15,7 +15,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSeen: false, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachElapsed: 0, coachSeen: false, coachSaid: '', pageHidden: false, finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
 
 // ---------- small render helpers ----------
 // Painted art (assets/), tracked through Assets.observe() for single-settlement decode/failure fallback.
@@ -1327,18 +1327,22 @@ function recordHTML() {
 // departure retires on Roll or any sheet/scene change; achievements defer on
 // protected surfaces (Passport, Warp, Choose, Summit, Record/Journal, Quiz, menus)
 // and play one synchronized sound + live announcement on first display.
-let toastQueue = [], toastBusy = false, toastTimer = 0, toastDelayTimer = 0, toastNow = null, toastShownAt = 0;
+let toastQueue = [], toastBusy = false, toastExiting = false, toastTimer = 0, toastDelayTimer = 0, toastNow = null, toastShownAt = 0;
 
+function pageHidden() {
+  return !!(ui.pageHidden || (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')));
+}
 function toastProtected() {
   const st = G.state, sc = st.scene, ph = st.trail?.phase;
+  if (pageHidden() || G.paused) return true;
   if (ui.crash || ui.saveConflict || ui.confirm || ui.menuOpen) return true;
   if (ui.modal === 'passport' || ui.modal === 'trolley' || ui.modal === 'routes') return true;
-  if (sc === 'quiz' || sc === 'record') return true;
+  if (sc === 'quiz' || sc === 'record' || sc === 'settings' || sc === 'help') return true;
   if (sc === 'game' && ['summit', 'warp', 'pass', 'choose', 'order', 'orderResult', 'wager', 'jury', 'vent'].includes(ph)) return true;
   return false;
 }
 function departureAllowed() {
-  return G.state.scene === 'game' && G.state.trail?.phase === 'roll' && !ui.modal && !ui.menuOpen && !blockingSheet();
+  return !pageHidden() && !G.paused && G.state.scene === 'game' && G.state.trail?.phase === 'roll' && !ui.modal && !ui.menuOpen && !blockingSheet();
 }
 function setToastSpace(px) {
   if (typeof document === 'undefined' || !document.body) return;
@@ -1356,12 +1360,24 @@ function clearToastEl() {
   if (el) { el.classList.remove('on'); el.removeAttribute('data-kind'); el.replaceChildren(); }
   setToastSpace(0);
 }
+function scheduleToastHide(el, ms) {
+  clearTimeout(toastTimer); toastTimer = 0;
+  toastTimer = setTimeout(() => {
+    toastExiting = true;
+    el.classList.remove('on');
+    setToastSpace(0);
+    toastTimer = setTimeout(() => {
+      toastBusy = false; toastExiting = false; toastNow = null;
+      if (!toastQueue.length) { el.removeAttribute('data-kind'); el.replaceChildren(); }
+      nextToast();
+    }, G.view?.reduced ? 0 : 350);
+  }, ms);
+}
 export function toastAchievements(ids, { delayMs = 0 } = {}) {
-  const readyAt = delayMs > 0 ? performance.now() + delayMs : 0;
   const list = ids
     .map((id) => (ACH[id] ? { id, ...ACH[id] } : null))
     .filter((a) => a && toastNow?.id !== a.id && !toastQueue.some((q) => q.id === a.id))
-    .map((a) => ({ kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: a.text, ms: 4200, announced: false, readyAt }));
+    .map((a) => ({ kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: a.text, ms: 4200, announced: false, delayLeft: Math.max(0, delayMs), readyAt: 0 }));
   if (!list.length) return;
   toastQueue.push(...list);
   nextToast();
@@ -1373,7 +1389,12 @@ function nextToast() {
   if (idx < 0) {
     if (toastProtected()) return;
     idx = 0;
-    const wait = (toastQueue[idx].readyAt || 0) - performance.now();
+    const now = performance.now();
+    if (toastQueue[idx].delayLeft > 0) {
+      toastQueue[idx].readyAt = now + toastQueue[idx].delayLeft;
+      toastQueue[idx].delayLeft = 0;
+    }
+    const wait = (toastQueue[idx].readyAt || 0) - now;
     if (wait > 10) {
       toastDelayTimer = setTimeout(() => { toastDelayTimer = 0; nextToast(); }, wait);
       return;
@@ -1381,7 +1402,7 @@ function nextToast() {
   }
   const [a] = toastQueue.splice(idx, 1);
   if (a.kind === 'departure' && !departureAllowed()) { nextToast(); return; }
-  toastBusy = true; toastNow = a; toastShownAt = performance.now();
+  toastBusy = true; toastExiting = false; toastNow = a; toastShownAt = performance.now();
   el.dataset.kind = a.kind || 'notice';
   el.innerHTML = `<div class="toast-i">${a.k ? `<span class="toast-k">${esc(a.k)}</span>` : ''}<strong>${esc(a.name)}</strong>${a.text ? `<span>${esc(a.text)}</span>` : ''}</div>`;
   el.classList.add('on');
@@ -1391,29 +1412,25 @@ function nextToast() {
     sfx('achieve');
     announce(`Achievement earned: ${a.name}.`);
   }
-  toastTimer = setTimeout(() => {
-    el.classList.remove('on');
-    setToastSpace(0);
-    toastTimer = setTimeout(() => {
-      toastBusy = false; toastNow = null;
-      if (!toastQueue.length) { el.removeAttribute('data-kind'); el.replaceChildren(); }
-      nextToast();
-    }, G.view?.reduced ? 0 : 350);
-  }, a.ms || 4200);
+  if (a.kind === 'notice' && pageHidden()) {
+    a.paused = true;
+    return;
+  }
+  scheduleToastHide(el, a.ms || 4200);
 }
 // A one-line notice (the Android Back guard's "Go back again to leave…", save warning) goes up at once;
 // an interrupted achievement resumes when space is clear without repeating its sound or announcement.
 export function notice(text, ms = 3200) {
   clearTimeout(toastTimer); toastTimer = 0;
   clearTimeout(toastDelayTimer); toastDelayTimer = 0;
-  if (toastNow && toastNow.kind === 'achievement') {
+  if (toastNow && toastNow.kind === 'achievement' && !toastExiting) {
     const elapsed = performance.now() - toastShownAt;
     const rem = Math.max(1200, (toastNow.ms || 4200) - elapsed);
-    toastQueue.unshift({ ...toastNow, ms: rem, readyAt: 0 });
-  } else if (toastNow && toastNow.kind === 'departure' && departureAllowed()) {
+    toastQueue.unshift({ ...toastNow, ms: rem, delayLeft: 0, readyAt: 0 });
+  } else if (toastNow && toastNow.kind === 'departure' && !toastExiting && departureAllowed()) {
     toastQueue.unshift(toastNow);
   }
-  toastBusy = false; toastNow = null;
+  toastBusy = false; toastExiting = false; toastNow = null;
   toastQueue.unshift({ kind: 'notice', k: '', name: text, text: '', ms, notice: true });
   announce(text);
   nextToast();
@@ -1425,26 +1442,48 @@ function retireDeparture() {
   if (toastNow?.kind !== 'departure' && toastNow?.k !== 'Departure') return;
   clearTimeout(toastTimer); toastTimer = 0;
   clearToastEl();
-  toastBusy = false; toastNow = null;
+  toastBusy = false; toastExiting = false; toastNow = null;
   nextToast();
 }
 export function syncToast() {
   if (!departureAllowed()) retireDeparture();
   if (toastProtected()) {
-    if (toastNow && toastNow.kind === 'achievement') {
+    if (toastDelayTimer) { clearTimeout(toastDelayTimer); toastDelayTimer = 0; }
+    const now = performance.now();
+    for (const item of toastQueue) {
+      if (item.readyAt > 0) {
+        item.delayLeft = Math.max(0, item.readyAt - now);
+        item.readyAt = 0;
+      }
+    }
+    if (toastBusy && toastExiting) {
       clearTimeout(toastTimer); toastTimer = 0;
-      const elapsed = performance.now() - toastShownAt;
+      clearToastEl();
+      toastBusy = false; toastExiting = false; toastNow = null;
+    } else if (toastNow && toastNow.kind === 'achievement') {
+      clearTimeout(toastTimer); toastTimer = 0;
+      const elapsed = now - toastShownAt;
       if (elapsed < (toastNow.ms || 4200) - 400) {
         const rem = Math.max(1200, (toastNow.ms || 4200) - elapsed);
-        toastQueue.unshift({ ...toastNow, ms: rem });
+        toastQueue.unshift({ ...toastNow, ms: rem, delayLeft: 0, readyAt: 0 });
       }
       clearToastEl();
       toastBusy = false; toastNow = null;
       nextToast();
+    } else if (toastNow && toastNow.kind === 'notice' && pageHidden() && !toastNow.paused) {
+      clearTimeout(toastTimer); toastTimer = 0;
+      toastNow.ms = Math.max(800, (toastNow.ms || 3200) - (now - toastShownAt));
+      toastNow.paused = true;
     } else if (toastBusy) {
       syncToastHeight();
     }
     return;
+  }
+  if (toastBusy && toastNow?.paused) {
+    const el = $('#toast');
+    toastNow.paused = false;
+    toastShownAt = performance.now();
+    if (el) scheduleToastHide(el, toastNow.ms || 3200);
   }
   if (!toastBusy && toastQueue.length) nextToast();
   else if (toastBusy) syncToastHeight();
@@ -1454,7 +1493,7 @@ export function departure(t) {
   toastQueue = toastQueue.filter((item) => item.kind !== 'departure' && item.k !== 'Departure');
   if (toastNow && toastNow.kind !== 'notice') {
     clearTimeout(toastTimer); toastTimer = 0;
-    toastBusy = false; toastNow = null;
+    toastBusy = false; toastExiting = false; toastNow = null;
   }
   toastQueue.unshift({ kind: 'departure', k: 'Departure', name: 'All aboard at Arlington Lawn', text: `Collect ${t.target} stamps, then climb the Mountain Tower.`, ms: DEPARTURE_MS });
   nextToast();
@@ -1503,20 +1542,31 @@ function coachInView(id) {
   const top = Math.max(0, hr.top), bot = Math.min(innerHeight, hr.bottom);
   return r.bottom > top + 8 && r.top < bot - 8;
 }
+function coachPaused() {
+  const sc = G.state?.scene;
+  return !!(pageHidden() || G.paused || sc !== 'game' || ui.menuOpen || blockingSheet());
+}
 function coachNow() {
   const t = G.state.trail;
   if (G.state.settings.seenCoach !== false || G.state.mode !== 'trail' || G.state.scene !== 'game' || !t || t.phase === 'over' || Game.cur().kind !== 'human') return null;
   const ph = t.phase; let i = ui.coachStep | 0;
+  const pausedNow = coachPaused();
   for (let guard = 0; guard < 5 && i < COACH.length; guard++) {
-    if (!ui.coachSeen && coachInView(COACH[i].id)) ui.coachSeen = true;
+    if (!pausedNow && !ui.coachSeen && coachInView(COACH[i].id)) ui.coachSeen = true;
     if (COACH[i].due(ph)) {
       if (!ui.coachSeen) break;
-      if (!ui.coachAt) ui.coachAt = Date.now();
-      if (Date.now() - ui.coachAt <= COACH_WAIT_MS) break;
+      if (pausedNow) {
+        if (ui.coachAt) { ui.coachElapsed += Math.max(0, Date.now() - ui.coachAt); ui.coachAt = 0; }
+        break;
+      }
+      const now = Date.now();
+      if (!ui.coachAt) ui.coachAt = now;
+      else { ui.coachElapsed += Math.max(0, now - ui.coachAt); ui.coachAt = now; }
+      if (ui.coachElapsed <= COACH_WAIT_MS) break;
     } else if (!ui.coachSeen) {
       if (!(COACH[i].at === 'modal' && i + 1 < COACH.length && COACH[i + 1].due(ph))) break;
     }
-    i++; ui.coachAt = 0; ui.coachSeen = false;
+    i++; ui.coachAt = 0; ui.coachElapsed = 0; ui.coachSeen = false;
   }
   ui.coachStep = i;
   if (i >= COACH.length) { ui.coachDone = true; return null; }
@@ -1529,15 +1579,25 @@ function coachHTML(where) {
 // Called every frame by main.js: says a new tip once to screen readers, redraws when a tip comes or goes, and reports the end of the tips.
 export function coachTick() {
   const c = coachNow();
-  if (ui.coachDone) { ui.coachDone = false; ui.coachStep = 0; ui.coachAt = 0; ui.coachSeen = false; ui.coachSaid = ''; ui.finishCoach(); return; }
+  if (ui.coachDone) { ui.coachDone = false; ui.coachStep = 0; ui.coachAt = 0; ui.coachElapsed = 0; ui.coachSeen = false; ui.coachSaid = ''; ui.finishCoach(); return; }
   const id = c ? c.id : '';
   // (not while saving has failed: that notice is read out and a tip must not replace it)
   if (id !== ui.coachSaid) { ui.coachSaid = id; if (c && G.save.ok) announce(c.text(G.state.trail)); update(); }
 }
 export function coachAction(kind) {
-  if (kind === 'next') { ui.coachStep = (ui.coachStep | 0) + 1; ui.coachAt = 0; ui.coachSeen = false; }
-  else { ui.coachStep = 0; ui.coachAt = 0; ui.coachSeen = false; ui.coachSaid = ''; }
+  if (kind === 'next') { ui.coachStep = (ui.coachStep | 0) + 1; ui.coachAt = 0; ui.coachElapsed = 0; ui.coachSeen = false; }
+  else { ui.coachStep = 0; ui.coachAt = 0; ui.coachElapsed = 0; ui.coachSeen = false; ui.coachSaid = ''; }
   update();
+}
+export function syncLifecycle(paused, hidden) {
+  ui.pageHidden = !!hidden;
+  if (paused || hidden) {
+    if (ui.coachAt) {
+      ui.coachElapsed += Math.max(0, Date.now() - ui.coachAt);
+      ui.coachAt = 0;
+    }
+  }
+  syncToast();
 }
 
 // ---------- help & settings ----------
