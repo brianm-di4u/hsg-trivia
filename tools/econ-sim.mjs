@@ -1,7 +1,8 @@
-// Ticket-economy simulation (S3-02): plays full Trail Games headless with the real rules engine (src/js/game.js) on virtual
-// timers and reports, per row, win share, rounds, unspent tickets at the end and how often each ticket sink was used.
+// Ticket-economy simulation (S3-02, W6-S6-07): plays full Trail Games headless with the real rules engine (src/js/game.js) on virtual
+// timers and reports, per row, win share, rounds, stalled count, unspent tickets at the end, ticket-sink usage and guardrail statuses.
 // Seat 0 of the HUMAN rows is a "human profile": it plays with the Hard AI's heuristics but its own answer accuracy.
-// Usage: node tools/econ-sim.mjs [games per row = 300] [row numbers, comma separated = all]
+// Usage: node tools/econ-sim.mjs [games per row = 300] [row numbers, comma separated = all] [--check]
+// --check (or SIM_CHECK=1): fail non-zero on any breached completion, round-ceiling, or economy guardrail and print explicit pass/warn/fail statuses.
 // PACE=normal|brisk|fast node tools/econ-sim.mjs 30 1   reports seconds per AI turn (waits from the rules engine, walks estimated at 245 ms a step).
 // ECON='{"EXPRESS_COST":8}' node tools/econ-sim.mjs 200 1   overrides constants in game.js ECON for one run.
 // ALL_IN=1 node tools/econ-sim.mjs 300 13,14   seat 0 stakes the most it may at every Post Time (S3-14): the boldest a human could play the wager.
@@ -22,7 +23,11 @@ const Game = await imp('game.js'); const { makeRng } = await imp('util.js');
 const { G, AI_ACC } = Game;
 if (process.env.ECON && Game.ECON) { const o = JSON.parse(process.env.ECON); for (const k of Object.keys(o)) Game.ECON[k] = (o[k] && typeof o[k] === 'object' && !Array.isArray(o[k])) ? { ...Game.ECON[k], ...o[k] } : o[k]; }
 const ORIG = JSON.parse(JSON.stringify(AI_ACC));
-const N = +(process.argv[2] || 300);
+const rawArgs = process.argv.slice(2);
+const CHECK = rawArgs.includes('--check') || process.env.SIM_CHECK === '1';
+const posArgs = rawArgs.filter((a) => !a.startsWith('--'));
+const N = +(posArgs[0] || 300);
+const ROUND_LIMIT = +(process.env.MAX_ROUNDS || 400);
 let hopMs = 0, rolls = 0, SPEED = 'fast', pt = { visits: 0, big: 0, max: 0 };
 const HOP_MS = 245; // the average walk step in render.js (170 to 320 ms), scaled by the AI speed's hop factor
 function runGame(seats, target, seed, ev) {
@@ -40,12 +45,51 @@ function runGame(seats, target, seed, ev) {
     const tr = G.state.trail;
     if (tr.phase === 'wager') { const p = tr.players[tr.turn]; pt.visits++; if (p.tickets > Game.ECON.WAGER_BASE_CAP) pt.big++; pt.max = Math.max(pt.max, p.tickets); if (process.env.ALL_IN && tr.turn === 0) Game.setWager(Game.wagerCap(p)); }
     n.fn();
-    if (G.state.trail.round > 400) break;
+    if (G.state.trail.round > ROUND_LIMIT) break;
   }
   const t = G.state.trail;
   return { over: t.phase === 'over', winner: t.winner, rounds: t.round, players: t.players, now };
 }
-const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
+const med = (a) => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
+function evaluateGuardrails(out, seats, target, n) {
+  const checks = [];
+  const add = (metric, status, actual, limit, note) => checks.push({ metric, status, actual, limit, note });
+  add('completion', out.stalled === 0 ? 'pass' : 'fail', `${out.games}/${n} (stalled=${out.stalled})`, 'stalled === 0', out.stalled ? `${out.stalled} game(s) stalled past ${ROUND_LIMIT} rounds` : 'all games finished');
+  const maxRounds = target <= 4 ? 40 : target >= 8 ? 75 : 55;
+  add('roundsMedian', out.roundsMedian != null && out.roundsMedian <= maxRounds ? 'pass' : 'fail', out.roundsMedian, `<= ${maxRounds}`, out.roundsMedian == null ? 'no completed games' : `median rounds ${out.roundsMedian}`);
+  const maxMedTix = out.endTicketsMedian.reduce((m, v) => (v == null ? m : Math.max(m, v)), 0);
+  add('endTicketsMedian', maxMedTix > 12 ? 'fail' : maxMedTix > 8 ? 'warn' : 'pass', maxMedTix, '<= 12 (warn > 8)', `max seat median ${maxMedTix}`);
+  const hardOnly = seats.every((s) => s === 'hard');
+  if (n >= 50 && !hardOnly) {
+    const tr = out.per_game.trolley;
+    add('trolley', tr <= 0 ? 'fail' : tr < 0.5 ? 'warn' : 'pass', tr, '> 0 (warn < 0.5)', tr <= 0 ? 'zero trolley utilization' : tr < 0.5 ? 'low trolley utilization' : 'healthy trolley utilization');
+  }
+  if (out.postTime.visitsPerGame > 0) {
+    const h = out.postTime.shareHoardOverCap;
+    add('postTimeHoard', h > 85 ? 'fail' : h > 60 ? 'warn' : 'pass', h, '<= 85% (warn > 60%)', `Post Time hoard > base cap ${h}%`);
+  }
+  const easyOnly = seats.every((s) => s === 'easy');
+  const fiftyFail = easyOnly ? 36 : 30;
+  const fiftyWarn = easyOnly ? 26 : 22;
+  const f = out.per_game.fifty;
+  add('fiftySpam', f > fiftyFail ? 'fail' : f > fiftyWarn ? 'warn' : 'pass', f, `<= ${fiftyFail} (warn > ${fiftyWarn})`, `50/50 hints ${f}/game`);
+  if (n >= 50 && out.label === 'AI medium mirror') {
+    const ok = out.per_game.reroll > 0 && out.per_game.express >= 4.0;
+    add('mediumTravel', ok ? 'pass' : 'fail', `reroll=${out.per_game.reroll}, express=${out.per_game.express}`, 'reroll > 0 && express >= 4.0', ok ? 'Medium exercises paid Express & re-rolls' : 'Medium travel economy inactive');
+  }
+  if (n >= 50 && (out.label === 'AI medium vs hard' || out.label === 'AI easy vs medium')) {
+    const w = out.win[1];
+    add('tierOrdering', w > 50 && w <= 75 ? 'pass' : 'fail', w, '50 < win[1] <= 75', `${out.label} upper tier win ${w}%`);
+  } else if (n >= 50 && out.label === 'AI easy vs hard') {
+    const w = out.win[1];
+    add('tierOrdering', w > 55 && w < 97 ? 'pass' : 'fail', w, '55 < win[1] < 97', `${out.label} upper tier win ${w}%`);
+  }
+  const fail = checks.filter((c) => c.status === 'fail').length;
+  const warn = checks.filter((c) => c.status === 'warn').length;
+  const pass = checks.filter((c) => c.status === 'pass').length;
+  return { status: fail ? 'fail' : warn ? 'warn' : 'pass', pass, warn, fail, checks };
+}
+let anyFail = false;
 function batch(label, seats, target, n = N, profile = null) {
   for (const l of ['easy', 'medium', 'hard']) Object.assign(AI_ACC[l], ORIG[l]);
   if (profile) Object.assign(AI_ACC.hard, profile);
@@ -57,12 +101,35 @@ function batch(label, seats, target, n = N, profile = null) {
     totalNow += r.now; if (!r.over) continue; done++; wins[r.winner]++; rounds.push(r.rounds);
     r.players.forEach((p, k) => tix[k].push(p.tickets));
   }
+  const stalled = n - done;
   rounds.sort((a, b) => a - b);
-  if (process.env.PACE) { const out = { label, speed: SPEED, games: done, turns: rolls, waitMsPerTurn: Math.round(totalNow / rolls), hopMsPerTurn: Math.round(hopMs / rolls), secondsPerTurn: +((totalNow + hopMs) / rolls / 1000).toFixed(2) }; console.log(JSON.stringify(out)); return out; }
-  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
-  const out = { label, games: done, win: wins.map((w) => +(100 * w / done).toFixed(1)), roundsMedian: rounds[Math.floor(rounds.length / 2)],
-    endTicketsMedian: tix.map(med), endTicketsMean: tix.map((a) => +mean(a).toFixed(1)), per_game: Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, +(v / done).toFixed(1)])), postTime: { visitsPerGame: +(pt.visits / done).toFixed(1), shareHoardOverCap: pt.visits ? +(100 * pt.big / pt.visits).toFixed(1) : 0, maxHoard: pt.max } };
+  if (process.env.PACE) {
+    const out = { label, speed: SPEED, games: done, stalled, turns: rolls, waitMsPerTurn: rolls ? Math.round(totalNow / rolls) : null, hopMsPerTurn: rolls ? Math.round(hopMs / rolls) : null, secondsPerTurn: rolls ? +((totalNow + hopMs) / rolls / 1000).toFixed(2) : null };
+    console.log(JSON.stringify(out));
+    if (stalled > 0) { anyFail = true; console.error(`[FAIL] ${label}: completion stalled=${stalled}/${n}`); }
+    return out;
+  }
+  const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+  const out = {
+    label, games: done, stalled,
+    win: wins.map((w) => (done ? +(100 * w / done).toFixed(1) : 0)),
+    roundsMedian: rounds.length ? rounds[Math.floor(rounds.length / 2)] : null,
+    endTicketsMedian: tix.map(med),
+    endTicketsMean: tix.map((a) => (a.length ? +mean(a).toFixed(1) : null)),
+    per_game: Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, done ? +(v / done).toFixed(1) : 0])),
+    postTime: { visitsPerGame: done ? +(pt.visits / done).toFixed(1) : 0, shareHoardOverCap: pt.visits ? +(100 * pt.big / pt.visits).toFixed(1) : 0, maxHoard: pt.max },
+  };
+  out.guardrails = evaluateGuardrails(out, seats, target, n);
   console.log(JSON.stringify(out));
+  if (stalled > 0) {
+    anyFail = true;
+    console.error(`[FAIL] ${label}: completion stalled=${stalled}/${n} (exceeded ${ROUND_LIMIT}-round guard)`);
+  } else if (CHECK) {
+    const tag = out.guardrails.status.toUpperCase();
+    const notes = out.guardrails.checks.filter((c) => c.status !== 'pass').map((c) => `${c.metric}=${c.actual} (${c.status}: limit ${c.limit})`).join('; ');
+    console.error(`[${tag}] ${label}: pass=${out.guardrails.pass} warn=${out.guardrails.warn} fail=${out.guardrails.fail}${notes ? ' | ' + notes : ''}`);
+    if (out.guardrails.fail > 0) anyFail = true;
+  }
   return out;
 }
 const HUMANS = { fan: { easy: 0.85, medium: 0.65, hard: 0.45 }, strong: { easy: 0.92, medium: 0.8, hard: 0.6 }, casual: { easy: 0.75, medium: 0.5, hard: 0.3 }, expert: { easy: 0.97, medium: 0.9, hard: 0.8 } };
@@ -81,5 +148,6 @@ const ROWS = [
   () => batch('HUMAN strong vs Medium AI target8', ['hard', 'medium'], 8, N, HUMANS.strong),
 ];
 if (process.env.PACE) { SPEED = process.env.PACE; }
-const pick = (process.argv[3] || ROWS.map((_, i) => i).join(',')).split(',').map(Number);
+const pick = (posArgs[1] || ROWS.map((_, i) => i).join(',')).split(',').map(Number);
 for (const i of pick) ROWS[i]();
+if (anyFail) process.exitCode = 1;
