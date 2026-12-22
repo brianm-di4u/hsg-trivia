@@ -494,6 +494,7 @@ function askConfirm(c) {
 }
 function startQuiz(kind, opts) { cancelResultCadence(); cancelCues(); G.state.quiz = null; G.state.question = null; scene('quiz', { prepare: true }); ui.focusNext = 'scene'; Quiz.newQuiz(kind, opts); }
 
+const panelBlocked = () => !!(ui.menuOpen || ui.modal === 'passport' || UI.blockingSheet());
 const ACTIONS = {
   goto: (a) => {
     if (a === 'title' && underlyingScene() === 'quiz') { goto(a); return; }
@@ -619,14 +620,14 @@ const ACTIONS = {
   'seat-remove': (a) => { const i = +a; if (ui.setup.seats.length > 1 && i >= 0 && i < ui.setup.seats.length) { ui.setup.seats.splice(i, 1); sfx('click'); } UI.update(); },
   target: (a) => { const next = +a; if (ui.setup.target !== next) { ui.setup.target = next; sfx('click'); } UI.update(); },
   qdiff: (a) => { if (Game.QDIFF[a] && ui.setup.qdiff !== a) { ui.setup.qdiff = a; sfx('click'); } UI.update(); },
-  roll: () => { if (Game.cur().kind === 'human') Game.roll(); },
-  reroll: () => Game.reroll(),
+  roll: () => { if (!panelBlocked() && Game.cur().kind === 'human') Game.roll(); },
+  reroll: () => { if (!panelBlocked()) Game.reroll(); },
   'ai-speed': () => {
     const order = Object.keys(Game.AI_PACE); const next = order[(order.indexOf(G.state.settings.aiSpeed) + 1) % order.length];
     changeSettings({ aiSpeed: next }); sfx('click'); UI.announce(`AI speed: ${UI.AI_SPEED_LABEL[next]}.`); UI.update();
   },
-  express: () => { if (Game.cur().kind === 'human') Game.express(); },
-  choose: (a) => { if (Game.cur().kind === 'human') Game.choose(+a); },
+  express: () => { if (!panelBlocked() && Game.cur().kind === 'human') Game.express(); },
+  choose: (a) => { if (!panelBlocked() && Game.cur().kind === 'human') Game.choose(+a); },
   answer: (a) => {
     const q = G.state.question; if (!q || q.chosen !== null) return;
     if (G.state.mode === 'trail') { if (Game.cur().kind === 'human') Game.answer(+a); }
@@ -634,6 +635,7 @@ const ACTIONS = {
   },
   lifeline: () => { ui.revealGuardAt = -1e9; Game.lifeline(); },
   proceed: () => {
+    if (panelBlocked()) return;
     const t = G.state.trail, q = G.state.question, ph = t?.phase;
     const silentReturn = !!t && (
       (ph === 'feedback' && q?.purpose !== 'summit' && t.players.length === 1)
@@ -662,16 +664,16 @@ const ACTIONS = {
     if (warp) Game.warp(id); else Game.choose(id);
   },
   'preview-stop': (a) => { if (UI.previewTravelStop(Number(a), { say: true })) sfx('click'); },
-  'trolley-open': () => { if (ui.modal !== 'trolley' && Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
-  trolley: (a) => { ui.modal = null; syncPause(); Game.trolley(+a); },
-  passport: () => { if (ui.modal === 'passport') return; ui.modal = 'passport'; UI.update(); sfx('page'); },
+  'trolley-open': () => { if (!panelBlocked() && ui.modal !== 'trolley' && Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
+  trolley: (a) => { if (panelBlocked()) return; ui.modal = null; syncPause(); Game.trolley(+a); },
+  passport: () => { if (ui.modal === 'passport' || ui.menuOpen || UI.blockingSheet()) return; ui.modal = 'passport'; UI.update(); sfx('page'); },
   'close-modal': () => {
     if (!ui.modal && !ui.menuOpen) return;
     const wasPage = ui.modal === 'trolley' || ui.modal === 'passport';
     ui.modal = null; ui.menuOpen = false; UI.update();
     sfx(wasPage ? 'page' : 'click', { gate: 'close' });
   },
-  menu: () => { if (ui.menuOpen) return; ui.menuOpen = true; UI.update(); sfx('page'); },
+  menu: () => { if (ui.menuOpen || UI.blockingSheet()) return; ui.modal = null; ui.menuOpen = true; UI.update(); sfx('page'); },
   zoom: () => { sfx('click'); R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); R.measureZoom(); },
   wear: (a) => {
     const [kind, id] = a.split(':'); const r = G.save.commitProgress({ kind: 'profile', title: kind === 'title' ? id || null : G.save.data.profile.title, cover: kind === 'cover' ? id || null : G.save.data.profile.cover });

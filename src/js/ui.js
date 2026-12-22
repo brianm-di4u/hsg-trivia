@@ -340,7 +340,12 @@ export function blockingSheet() {
 }
 function isolateSheet() {
   const on = blockingSheet();
-  for (const id of ['#stage', '#topbar', '#scenes', '#panel']) {
+  const sheet = on || (G.state.scene === 'game' && (ui.menuOpen || ui.modal === 'passport'));
+  for (const id of ['#stage', '#panel']) {
+    const el = $(id);
+    if (el.inert !== sheet) el.inert = sheet;
+  }
+  for (const id of ['#topbar', '#scenes']) {
     const el = $(id);
     if (el.inert !== on) el.inert = on;
   }
@@ -373,13 +378,14 @@ export function update() {
   syncTravelOffer(st.trail);
   const m = ui.crash ? crashHTML() : ui.saveConflict ? saveConflictHTML() : ui.confirm ? confirmHTML() : sc === 'game' ? modalHTML() : '';
   const modal = $('#modal');
-  isolateSheet();
   const was = !modal.hidden;
+  const callerKey = m && !was && (ui.modal || ui.menuOpen) && $('#panel').contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  isolateSheet();
   if (m) {
     let sheet = modal.firstElementChild;
     if (!sheet) { modal.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mtitle"></div>'; sheet = modal.firstElementChild; last.modal = ''; }
     if (!was) {
-      ui.caller = (ui.modal || ui.menuOpen) && $('#panel').contains(document.activeElement) ? document.activeElement.dataset.key : null;
+      ui.caller = callerKey;
       modal.hidden = false; sheet.classList.remove('enter'); void sheet.offsetWidth; sheet.classList.add('enter'); ui.modalAt = performance.now();
     }
     const changed = write(sheet, m, 'modal');
