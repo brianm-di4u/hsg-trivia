@@ -428,6 +428,18 @@ export function makeAudioKit(ctx, out, opt = {}) {
     for (let i = dead.length - 1; i >= 0; i--) if (all || dead[i].at < now) { for (const n of dead[i].nodes) { try { if (n.stop) n.stop(); } catch (e) { /* already stopped */ } try { n.disconnect(); } catch (e) { /* already gone */ } } dead.splice(i, 1); }
   }
 
+  const HOLD_RAMP_S = 0.015;
+  let holdTimer = 0, heldNodes = [];
+  function flushHeldNodes() {
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; }
+    if (!heldNodes.length) return;
+    for (const n of heldNodes) {
+      try { if (n.stop) n.stop(); } catch (e) { /* already stopped */ }
+      try { n.disconnect(); } catch (e) { /* already gone */ }
+    }
+    heldNodes = [];
+  }
+
   return {
     music, amb, scheduleUntil, INST,
     // Cue variation for the game's own tone() and noise(): multiply the frequency by f and the gain by g, start
@@ -442,31 +454,56 @@ export function makeAudioKit(ctx, out, opt = {}) {
       }, 25);
     },
     stop() { if (timer) clearInterval(timer); timer = 0; },
-    // A suspended audio clock cannot complete a fade. Disconnect every obsolete
-    // bus, including infinite beds and LFOs, before parking the scheduler.
-    hold() {
+    // On a running visible AudioContext, ramp down over 15 ms before disconnecting buses so
+    // pauses never click mid-waveform; hidden/suspended contexts still cut at 0 ms immediately.
+    hold({ immediate = false } = {}) {
+      const soft = !immediate && ctx.state === 'running' && (typeof document === 'undefined' || document.visibilityState !== 'hidden');
+      if (held && !immediate && !cur && !scene && !dead.length) return;
       held = true;
       ducks = [];
-      music.stop(0); amb.stop(0); drain(true);
+      flushHeldNodes();
+      music.stop(0); amb.stop(0);
       this.stop();
       const t = ctx.currentTime;
-      for (const bus of [musicLevelBus, ambBus]) {
-        bus.gain.cancelScheduledValues(t);
-        bus.gain.setValueAtTime(0, t);
-        bus.gain.value = 0;
+      if (soft) {
+        for (const bus of [musicLevelBus, ambBus]) {
+          const v = bus.gain.value;
+          bus.gain.cancelScheduledValues(t);
+          bus.gain.setValueAtTime(v, t);
+          bus.gain.linearRampToValueAtTime(0, t + HOLD_RAMP_S);
+        }
+        musicBus.gain.cancelScheduledValues(t);
+        musicBus.gain.setValueAtTime(1, t + HOLD_RAMP_S);
+        for (const item of dead.splice(0)) {
+          for (const n of item.nodes) {
+            try { if (n.stop) n.stop(t + HOLD_RAMP_S + 0.005); } catch (e) { /* already stopped */ }
+            heldNodes.push(n);
+          }
+        }
+        if (heldNodes.length) holdTimer = setTimeout(flushHeldNodes, Math.ceil(HOLD_RAMP_S * 1000) + 10);
+      } else {
+        drain(true);
+        for (const bus of [musicLevelBus, ambBus]) {
+          bus.gain.cancelScheduledValues(t);
+          bus.gain.setValueAtTime(0, t);
+          bus.gain.value = 0;
+        }
+        musicBus.gain.cancelScheduledValues(t);
+        musicBus.gain.setValueAtTime(1, t);
+        musicBus.gain.value = 1;
       }
-      musicBus.gain.cancelScheduledValues(t);
-      musicBus.gain.setValueAtTime(1, t);
-      musicBus.gain.value = 1;
     },
     release(tc = 0.3) {
       if (!held) return;
       held = false;
+      flushHeldNodes();
       const t = ctx.currentTime;
-      musicLevelBus.gain.cancelScheduledValues(t);
-      ambBus.gain.cancelScheduledValues(t);
-      musicLevelBus.gain.setTargetAtTime(mLevel, t, tc);
-      ambBus.gain.setTargetAtTime(aLevel, t, tc);
+      for (const [bus, lvl] of [[musicLevelBus, mLevel], [ambBus, aLevel]]) {
+        const v = bus.gain.value;
+        bus.gain.cancelScheduledValues(t);
+        bus.gain.setValueAtTime(v, t);
+        bus.gain.setTargetAtTime(lvl, t, tc);
+      }
     },
     get running() { return !!timer; },
     get retiring() { return dead.length; },

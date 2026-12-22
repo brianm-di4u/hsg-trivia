@@ -259,7 +259,7 @@ function parkHidden() {
   cancelResultCadence({ notify: true });
   cancelCues();
   if (!ac) return;
-  kit.hold();
+  kit.hold({ immediate: true });
   // A suspended clock cannot finish a fade. Silence the bus before a late start.
   master.gain.cancelScheduledValues(ac.currentTime);
   master.gain.setValueAtTime(0, ac.currentTime);
@@ -280,7 +280,9 @@ export function unlockAudio() {
 }
 function syncHold() {
   if (!kit) return;
-  if (held || paused || hostHold || !opts.on || !ac || ac.state !== 'running') return kit.hold();
+  if (held || paused || hostHold || !opts.on || !ac || ac.state !== 'running') {
+    return kit.hold({ immediate: held || !ac || ac.state !== 'running' });
+  }
   syncLayerLevels();
   kit.release();
   applyLayers();

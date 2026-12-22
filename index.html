@@ -1974,6 +1974,17 @@ function drain(all) {
 const now = ctx.currentTime;
 for (let i = dead.length - 1; i >= 0; i--) if (all || dead[i].at < now) { for (const n of dead[i].nodes) { try { if (n.stop) n.stop(); } catch (e) { /* already stopped */ } try { n.disconnect(); } catch (e) { /* already gone */ } } dead.splice(i, 1); }
 }
+const HOLD_RAMP_S = 0.015;
+let holdTimer = 0, heldNodes = [];
+function flushHeldNodes() {
+if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; }
+if (!heldNodes.length) return;
+for (const n of heldNodes) {
+try { if (n.stop) n.stop(); } catch (e) { /* already stopped */ }
+try { n.disconnect(); } catch (e) { /* already gone */ }
+}
+heldNodes = [];
+}
 return {
 music, amb, scheduleUntil, INST,
 jit(cents = 25, db = 1.5) { return { f: 2 ** (rr(-cents, cents) / 1200), g: 10 ** (rr(-db, 0) / 20), o: rr(0, 1.5) }; },
@@ -1986,12 +1997,33 @@ if (!cur && !scene && !dead.length) this.stop();
 }, 25);
 },
 stop() { if (timer) clearInterval(timer); timer = 0; },
-hold() {
+hold({ immediate = false } = {}) {
+const soft = !immediate && ctx.state === 'running' && (typeof document === 'undefined' || document.visibilityState !== 'hidden');
+if (held && !immediate && !cur && !scene && !dead.length) return;
 held = true;
 ducks = [];
-music.stop(0); amb.stop(0); drain(true);
+flushHeldNodes();
+music.stop(0); amb.stop(0);
 this.stop();
 const t = ctx.currentTime;
+if (soft) {
+for (const bus of [musicLevelBus, ambBus]) {
+const v = bus.gain.value;
+bus.gain.cancelScheduledValues(t);
+bus.gain.setValueAtTime(v, t);
+bus.gain.linearRampToValueAtTime(0, t + HOLD_RAMP_S);
+}
+musicBus.gain.cancelScheduledValues(t);
+musicBus.gain.setValueAtTime(1, t + HOLD_RAMP_S);
+for (const item of dead.splice(0)) {
+for (const n of item.nodes) {
+try { if (n.stop) n.stop(t + HOLD_RAMP_S + 0.005); } catch (e) { /* already stopped */ }
+heldNodes.push(n);
+}
+}
+if (heldNodes.length) holdTimer = setTimeout(flushHeldNodes, Math.ceil(HOLD_RAMP_S * 1000) + 10);
+} else {
+drain(true);
 for (const bus of [musicLevelBus, ambBus]) {
 bus.gain.cancelScheduledValues(t);
 bus.gain.setValueAtTime(0, t);
@@ -2000,15 +2032,19 @@ bus.gain.value = 0;
 musicBus.gain.cancelScheduledValues(t);
 musicBus.gain.setValueAtTime(1, t);
 musicBus.gain.value = 1;
+}
 },
 release(tc = 0.3) {
 if (!held) return;
 held = false;
+flushHeldNodes();
 const t = ctx.currentTime;
-musicLevelBus.gain.cancelScheduledValues(t);
-ambBus.gain.cancelScheduledValues(t);
-musicLevelBus.gain.setTargetAtTime(mLevel, t, tc);
-ambBus.gain.setTargetAtTime(aLevel, t, tc);
+for (const [bus, lvl] of [[musicLevelBus, mLevel], [ambBus, aLevel]]) {
+const v = bus.gain.value;
+bus.gain.cancelScheduledValues(t);
+bus.gain.setValueAtTime(v, t);
+bus.gain.setTargetAtTime(lvl, t, tc);
+}
 },
 get running() { return !!timer; },
 get retiring() { return dead.length; },
@@ -2342,7 +2378,7 @@ function parkHidden() {
 cancelResultCadence({ notify: true });
 cancelCues();
 if (!ac) return;
-kit.hold();
+kit.hold({ immediate: true });
 master.gain.cancelScheduledValues(ac.currentTime);
 master.gain.setValueAtTime(0, ac.currentTime);
 master.gain.value = 0;
@@ -2362,7 +2398,9 @@ return resuming;
 }
 function syncHold() {
 if (!kit) return;
-if (held || paused || hostHold || !opts.on || !ac || ac.state !== 'running') return kit.hold();
+if (held || paused || hostHold || !opts.on || !ac || ac.state !== 'running') {
+return kit.hold({ immediate: held || !ac || ac.state !== 'running' });
+}
 syncLayerLevels();
 kit.release();
 applyLayers();
@@ -8440,7 +8478,7 @@ const here = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - 
 const showTip = (id) => R.setTip(id, UI.spaceLabel(id));
 const endPress = () => { if (down && down.timer) clearTimeout(down.timer); down = null; };
 cancelBoardPress = () => { endPress(); R.setTip(null); }; // a Back caught mid-drag ends the drag (see the Back guard)
-const available = () => G.state.scene === 'game' && !UI.blockingSheet() && !ui.menuOpen && ((!G.paused && !ui.modal) || ui.modal === 'trolley');
+const available = () => G.state.scene === 'game' && !G.paused && !UI.blockingSheet() && !ui.menuOpen && (!ui.modal || ui.modal === 'trolley');
 const offer = t => R.view.travelOffer ? R.view.travelOffer.options : t.phase === 'warp' ? t.pending.options : t.dests;
 const inside = (x, y) => x >= R.view.gl && x < R.view.w - R.view.gr && y >= 0 && y < R.view.h;
 window.addEventListener('resize', () => {
@@ -8519,6 +8557,7 @@ if (routes.length > 1 || start.conflict || hit.conflict) {
 ui.routes = routes;
 ui.modal = 'routes';
 UI.update();
+sfx('page');
 } else if (t.phase === 'choose') Game.choose(routes[0]);
 else Game.warp(routes[0]);
 });
@@ -8767,7 +8806,8 @@ requestFrame();
 }
 function syncPause() {
 const detour = ['help', 'settings'].includes(G.state.scene) && ['game', 'quiz'].includes(prevScene);
-const localBlocked = !!(detour || ui.menuOpen || ui.modal || ui.confirm || ui.saveConflict || ui.crash);
+const modalBlocks = !!(ui.modal && !['trolley', 'routes'].includes(ui.modal));
+const localBlocked = !!(detour || ui.menuOpen || modalBlocks || ui.confirm || ui.saveConflict || ui.crash);
 const blocked = localBlocked || hostHeld;
 const on = hidden() || blocked;
 if (on && !G.paused) cancelBoardPress();
@@ -8830,8 +8870,7 @@ const dt = Math.min(0.05, raw), tdt = Math.min(0.5, raw);
 lastT = G.paused ? null : ts;
 fpsFrames++;
 if (G.paused) {
-if (ui.modal === 'trolley' && !ui.crash) R.frame(dt || 0.016, G.state, true);
-else if ((R.view.dirty || (R.view.paintedRev | 0) < (R.view.rev | 0)) && !ui.crash) R.frame(0, G.state, true);
+if ((R.view.dirty || (R.view.paintedRev | 0) < (R.view.rev | 0)) && !ui.crash) R.frame(0, G.state, true);
 return;
 }
 syncSoundscape(); UI.coachTick();

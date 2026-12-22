@@ -834,7 +834,7 @@ function wireInput() {
   const showTip = (id) => R.setTip(id, UI.spaceLabel(id));
   const endPress = () => { if (down && down.timer) clearTimeout(down.timer); down = null; };
   cancelBoardPress = () => { endPress(); R.setTip(null); }; // a Back caught mid-drag ends the drag (see the Back guard)
-  const available = () => G.state.scene === 'game' && !UI.blockingSheet() && !ui.menuOpen && ((!G.paused && !ui.modal) || ui.modal === 'trolley');
+  const available = () => G.state.scene === 'game' && !G.paused && !UI.blockingSheet() && !ui.menuOpen && (!ui.modal || ui.modal === 'trolley');
   const offer = t => R.view.travelOffer ? R.view.travelOffer.options : t.phase === 'warp' ? t.pending.options : t.dests;
   const inside = (x, y) => x >= R.view.gl && x < R.view.w - R.view.gr && y >= 0 && y < R.view.h;
   window.addEventListener('resize', () => {
@@ -915,6 +915,7 @@ function wireInput() {
       ui.routes = routes;
       ui.modal = 'routes';
       UI.update();
+      sfx('page');
     } else if (t.phase === 'choose') Game.choose(routes[0]);
     else Game.warp(routes[0]);
   });
@@ -1187,7 +1188,8 @@ function visibility() {
 // spent behind an earlier layer, or choose an AI response a second time.
 function syncPause() {
   const detour = ['help', 'settings'].includes(G.state.scene) && ['game', 'quiz'].includes(prevScene);
-  const localBlocked = !!(detour || ui.menuOpen || ui.modal || ui.confirm || ui.saveConflict || ui.crash);
+  const modalBlocks = !!(ui.modal && !['trolley', 'routes'].includes(ui.modal));
+  const localBlocked = !!(detour || ui.menuOpen || modalBlocks || ui.confirm || ui.saveConflict || ui.crash);
   const blocked = localBlocked || hostHeld;
   const on = hidden() || blocked;
   if (on && !G.paused) cancelBoardPress();
@@ -1257,8 +1259,7 @@ function frameStep(ts) {
   lastT = G.paused ? null : ts;
   fpsFrames++;
   if (G.paused) {
-    if (ui.modal === 'trolley' && !ui.crash) R.frame(dt || 0.016, G.state, true);
-    else if ((R.view.dirty || (R.view.paintedRev | 0) < (R.view.rev | 0)) && !ui.crash) R.frame(0, G.state, true);
+    if ((R.view.dirty || (R.view.paintedRev | 0) < (R.view.rev | 0)) && !ui.crash) R.frame(0, G.state, true);
     return;
   }
   syncSoundscape(); UI.coachTick();
