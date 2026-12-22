@@ -479,8 +479,59 @@ function drawPlates(g, T, art, grade = 0) {
   g.fillStyle = pal.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
   CREDITS.forEach((t, i) => g.fillText(t, cx0, cy0 - 4.6 + i * 9.4)); g.restore();
   boxes.push({ key: 'credits', text: 'credits', x: cx0, y: cy0, w: cw, h: ch, grade });
+  if (art && grade >= 0.5 && AMB && AMB.title) {
+    const tr = AMB.title, tx = (tr[0] + tr[2]) / 2, ty = (tr[1] + tr[3]) / 2;
+    drawNightTitle(g, tx, ty, pal, grade);
+    boxes.push({ key: 'title', text: 'HOT SPRINGS', x: tx, y: ty, w: 356, h: 108, grade });
+  }
   view.plateBoxes = boxes;
   if (!baked.has('compass')) drawCompass(g, compPos[0], compPos[1], pal);
+}
+// Night/deep-Dusk title cartouche over AMB.title matching platePalette(grade) parchment & ink hierarchy (W6-S1-07)
+// without re-baking board-night.webp (LEGACY-CD-WF2-01).
+function drawNightTitle(g, cx, cy, pal, grade) {
+  const W = 336, H = 92;
+  const topCol = mixRgb([246, 231, 193], [204, 199, 190], grade);
+  const midCol = mixRgb([236, 215, 164], [194, 190, 181], grade);
+  const botCol = mixRgb([217, 189, 132], [178, 173, 165], grade);
+  const stateCol = mixRgb([125, 42, 28], [94, 24, 18], grade);
+  g.save();
+  g.translate(cx, cy);
+  g.globalAlpha = grade >= 0.85 ? 1 : Math.min(1, (grade - 0.4) / 0.45);
+  for (const s of [-1, 1]) {
+    const x0 = s * (W / 2) - 9, rh = H + 16, y0 = -rh / 2 + 4;
+    const cyl = g.createLinearGradient(x0, 0, x0 + 18, 0);
+    cyl.addColorStop(0, mixRgb([167, 133, 78], [116, 113, 110], grade));
+    cyl.addColorStop(0.35, midCol);
+    cyl.addColorStop(0.7, mixRgb([217, 189, 132], [156, 152, 146], grade));
+    cyl.addColorStop(1, mixRgb([148, 114, 63], [100, 98, 96], grade));
+    g.beginPath(); g.roundRect(x0, y0, 18, rh, 7); g.fillStyle = cyl; g.fill();
+    g.strokeStyle = pal.ink; g.lineWidth = 1.15; g.stroke();
+    for (const yy of [y0 + 3, y0 + rh - 3]) {
+      g.beginPath(); g.ellipse(x0 + 9, yy, 9, 3.4, 0, 0, Math.PI * 2);
+      g.fillStyle = pal.roll; g.fill(); g.lineWidth = 0.85; g.stroke();
+      g.beginPath(); g.ellipse(x0 + 9 + s * 1.5, yy, 4.2, 1.6, 0, 0, Math.PI * 2);
+      g.fillStyle = pal.core; g.fill();
+    }
+  }
+  g.beginPath(); g.moveTo(-W / 2, -H / 2 + 4);
+  g.bezierCurveTo(-W / 4, -H / 2 - 8, W / 4, -H / 2 + 10, W / 2, -H / 2 + 2);
+  g.lineTo(W / 2, H / 2 + 6); g.bezierCurveTo(W / 4, H / 2 - 4, -W / 4, H / 2 + 14, -W / 2, H / 2 + 4); g.closePath();
+  const gr = g.createLinearGradient(0, -H / 2, 0, H / 2);
+  gr.addColorStop(0, topCol); gr.addColorStop(0.55, midCol); gr.addColorStop(1, botCol);
+  g.fillStyle = gr; g.fill(); g.strokeStyle = pal.ink; g.lineWidth = 1.35; g.stroke();
+  g.strokeStyle = 'rgba(70,66,78,0.16)'; g.lineWidth = 0.5;
+  for (let k = 0; k < 4; k++) {
+    g.beginPath(); g.moveTo(-W / 2 + 14, -H / 2 + 18 + k * 18);
+    g.bezierCurveTo(-W / 6, -H / 2 + 10 + k * 18, W / 6, -H / 2 + 26 + k * 18, W / 2 - 14, -H / 2 + 16 + k * 18);
+    g.stroke();
+  }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `46px ${DISPLAY}`; g.lineWidth = 2.8; g.strokeStyle = topCol; g.strokeText('HOT SPRINGS', 0, -10);
+  g.fillStyle = pal.ink; g.fillText('HOT SPRINGS', 0, -10);
+  g.font = `15px ${DISPLAY}`; g.fillStyle = stateCol; g.fillText('A R K A N S A S', 0, 22);
+  g.font = `700 9px ${HAND}`; g.fillStyle = pal.sub; g.fillText('~ the Valley of Vapors ~', 0, 37);
+  g.restore();
 }
 // A plain compass rose for the board without art (the painting carries its own); north points where GEO.north says.
 function drawCompass(g, cx, cy, pal = platePalette(0)) {
