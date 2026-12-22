@@ -404,6 +404,23 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
   #modal.dock .qcard.has-art .qhead .ico { width: 26px !important; height: 26px !important; }
   #modal.dock .qtext { margin-block: 5px; }
 }
+@media (max-width: 760px) and (max-height: 680px) {
+  body.scene-game #modal.dock { padding-top: 4px; padding-bottom: calc(4px + var(--sab)); }
+  #modal.dock .qcard { border-top-width: 5px; padding: 0 10px 6px; }
+  #modal.dock .qcard.has-art { padding-top: 0; }
+  #modal.dock .qcard:has(.timer) { --clock-height: calc(1.05rem + 6px); }
+  #modal.dock .qcard .timer { font-size: .88rem; }
+  #modal.dock .qcard .qhead { padding-top: 2px; gap: 3px 6px; }
+  #modal.dock .qcard .timer + .qhead, #modal.dock .qcard.has-art .qhead { padding-top: 0; }
+  #modal.dock .qcard .qhead .ico, #modal.dock .qcard.has-art .qhead .ico { width: 22px !important; height: 22px !important; }
+  #modal.dock .qcard .qcat { font-size: .92rem; line-height: 1.1; }
+  #modal.dock .qcard .purpose { margin-top: 2px; padding: 2px 6px; font-size: .8rem; line-height: 1.15; }
+  #modal.dock .qtext { margin-block: 3px; font-size: .98rem; line-height: 1.16; }
+  #modal.dock .qcard .answers { gap: 4px; }
+  #modal.dock .qcard .ans { min-height: 44px; padding: 4px 6px; font-size: .92rem; line-height: 1.14; }
+  #modal.dock .qcard .qtools { margin-top: 4px; }
+  #modal.dock .qcard .qtools .btn { min-height: 44px; padding: 4px 8px; font-size: .86rem; }
+}
 
 /* Reserve top-rail space (--toast-h) above the map, full pages, and centered sheets
    so Back notices and earned awards never cover the upper map, Warp, Passport, or Journal. */
