@@ -358,7 +358,7 @@ export const tests = [
         tsub: document.querySelector('#panel .turn .tsub')?.textContent || '',
         sameBadges: document.querySelectorAll('#panel .players .co').length,
       }));
-      t.expect(panelAcc.tsub.includes('+5 here') && panelAcc.tsub.includes('Bo') && panelAcc.tsub.includes('Fay'), 'turn header accounts for all 5 companions: ' + panelAcc.tsub);
+      t.expect(panelAcc.tsub.includes('5 others here') && !panelAcc.tsub.includes('+5 here') && panelAcc.tsub.includes('Bo') && panelAcc.tsub.includes('Fay'), 'turn header accounts for all 5 companions: ' + panelAcc.tsub);
       t.equal(panelAcc.sameBadges, 5, 'five companion rows tagged same space');
 
       // Split seat 0 away to node 5 -> solo seat uses scale 1 at exact node center; remaining 5 share Start
