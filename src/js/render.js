@@ -1182,13 +1182,14 @@ function markSlot(x, y, rx, size, boxes) {
       fitTicket(Math.round(y + dy * u * (rx * SQ + size + 2)), size, view.h));
     if (!least) break;
   }
-  // On a shallow map all eight positions can sit under the zoom control.
-  // Try the nearest clear edges, including its full focus outline.
-  const z = view.zoomBox;
-  if (z && best[0] + size > z.l && best[0] - size < z.r && best[1] + size > z.t && best[1] - size < z.b) {
-    for (const [a, b] of [[Math.ceil(z.r + size), y], [x, Math.floor(z.t - size)],
-      [Math.floor(z.l - size), y], [x, Math.ceil(z.b + size)]]) {
-      if (a >= size + view.gl && a <= view.w - view.gr - size && b >= size && b <= view.h - size) {
+  // On a shallow map or near a wide scroll plate, all eight rim positions can touch the zoom control or a plate.
+  // Try the nearest clear edges/corners around any colliding zoom box or scroll plate.
+  const pushBoxes = view.zoomBox ? [view.zoomBox, ...boxes.filter((b) => b.plate)] : boxes.filter((b) => b.plate);
+  for (const z of pushBoxes) {
+    if (best[0] + size > z.l && best[0] - size < z.r && best[1] + size > z.t && best[1] - size < z.b) {
+      const l = Math.floor(z.l - size), r = Math.ceil(z.r + size), t = Math.floor(z.t - size), b2 = Math.ceil(z.b + size);
+      for (const [a, b] of [[r, y], [x, t], [l, y], [x, b2], [r, t], [l, t], [r, b2], [l, b2]]) {
+        if (!z.plate && (a < size + view.gl || a > view.w - view.gr - size || b < size || b > view.h - size)) continue;
         consider(Math.round(a), Math.round(b), Math.hypot(a - x, b - y));
       }
     }
@@ -1200,6 +1201,7 @@ function markSlot(x, y, rx, size, boxes) {
 function drawTravelMarks(ctx, trail, active, s) {
   const ids = destIds(trail);
   view.offsetTickets = [];
+  view.travelMarks = { tickets: [], checks: [] };
   const earned = active ? distinctStamps(active.stamps)
     .map(cat => NODES[LANDMARK[cat]])
     .filter(n => n && Number.isFinite(n.x) && Number.isFinite(n.y)) : [];
@@ -1211,11 +1213,11 @@ function drawTravelMarks(ctx, trail, active, s) {
       t: y - TOK.fy * k, b: y + (TOK.h - TOK.fy) * k, weight: 15 };
   });
   if (view.zoomBox) boxes.push(view.zoomBox);
-  const rowBox = (view.plateBoxes || []).find((b) => b.key === 'row');
-  if (rowBox) {
-    const [rl, rt] = worldToScreen(rowBox.x - rowBox.w / 2 - 5, rowBox.y - rowBox.h / 2 - 3);
-    const [rr, rb] = worldToScreen(rowBox.x + rowBox.w / 2 + 5, rowBox.y + rowBox.h / 2 + 3);
-    boxes.push({ l: rl - 2, r: rr + 2, t: rt - 2, b: rb + 2, weight: 25 });
+  for (const pb of view.plateBoxes || []) {
+    const mx = pb.key === 'credits' ? 2 : 5, my = pb.key === 'credits' ? 2 : 3;
+    const [pl, pt] = worldToScreen(pb.x - pb.w / 2 - mx, pb.y - pb.h / 2 - my);
+    const [pr, pb2] = worldToScreen(pb.x + pb.w / 2 + mx, pb.y + pb.h / 2 + my);
+    boxes.push({ l: pl - 2, r: pr + 2, t: pt - 2, b: pb2 + 2, weight: 25, plate: true });
   }
   const targets = ids.map(id => NODES[id]).filter(n => n && Number.isFinite(n.x) && Number.isFinite(n.y));
   for (const n of [...targets, ...earned]) {
@@ -1234,6 +1236,7 @@ function drawTravelMarks(ctx, trail, active, s) {
   targets.forEach((n, i) => {
     const [cx, cy] = worldToScreen(n.x, n.y);
     const [x, y] = markSlot(cx, cy, spaceR(n) * s, 11, boxes);
+    view.travelMarks.tickets.push({ id: n.id, num: i + 1, x, y, r: 10 });
     if (ctx.globalAlpha && Math.max(Math.abs(cx - x), Math.abs(cy - y)) + 10 > Math.max(22, spaceR(n) * s)) {
       view.offsetTickets.push({ x, y, id: n.id, offer: offerRef });
     }
@@ -1248,6 +1251,7 @@ function drawTravelMarks(ctx, trail, active, s) {
   ctx.globalAlpha = 1;
   for (const n of earned) {
     const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 8, boxes);
+    view.travelMarks.checks.push({ id: n.id, x, y, r: 7.5 });
     ctx.fillStyle = '#205537'; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 7); ctx.fill();
     ctx.strokeStyle = CHOICE_PAPER; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 3.5, y); ctx.lineTo(x - 0.6, y + 2.4); ctx.lineTo(x + 3.2, y - 2.6); ctx.stroke();

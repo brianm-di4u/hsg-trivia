@@ -1480,6 +1480,8 @@ window.__game = {
       case 'geo': return { w: BOARD_W, h: BOARD_H, squash: BOARD_SQUASH, horizon: GEO_META && GEO_META.horizon || 0, tracks: GEO_META ? GEO_META.tracks || [] : [],
         edges: GEO_META ? GEO_META.edges : [], nodes: NODES.map((n) => ({ x: n.x, y: n.y, r: R.spaceR(n), type: n.type })),
         plates: (R.view.plateBoxes || []).map((b) => ({ ...b })),
+        plateRects: (R.view.plateBoxes || []).map((b) => { const mx = b.key === 'credits' ? 2 : 5, my = b.key === 'credits' ? 2 : 3; const [l, tp] = R.worldToScreen(b.x - b.w / 2 - mx, b.y - b.h / 2 - my); const [r, bt] = R.worldToScreen(b.x + b.w / 2 + mx, b.y + b.h / 2 + my); return { key: b.key, text: b.text, l, t: tp, r, b: bt }; }),
+        travelMarks: R.view.travelMarks ? { tickets: R.view.travelMarks.tickets.map((m) => ({ ...m })), checks: R.view.travelMarks.checks.map((m) => ({ ...m })) } : { tickets: [], checks: [] },
         steamSources: R.STEAM_SRC(), thermalVents: THERMAL_VENTS.slice(), coldSpringPair: COLD_SPRING_PAIR.slice(), hasTrack: !!R.view.hasTrack, trailGate: R.view.trailGate ? { ...R.view.trailGate } : null };
       case 'tokenLayout': return t ? R.tokenLayout(t).map((it) => ({ id: it.p.id, seat: it.seat, shape: it.p.shape, act: it.act, x: it.x, y: it.y, scale: it.scale, lift: it.lift, lean: it.lean, sq: it.sq, warpScale: it.warpScale, owner: it.owner, travelKind: it.travelKind, groupSize: it.groupSize })) : [];
       case 'particles': return R.view.particles.map((q) => ({ x: q.x, y: q.y, vx: q.vx, vy: q.vy, life: q.life, max: q.max, kind: q.kind, c: q.c, s: q.s, g: q.g }));
