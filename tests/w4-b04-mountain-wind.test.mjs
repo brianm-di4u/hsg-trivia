@@ -124,8 +124,12 @@ async function runBranch(t, { label, steps }) {
     t.expect(ch.trail.dests.includes(dest), `${label}: roll ${roll} reaches node ${dest} (got ${ch.trail.dests.join(',')})`);
     await t.game('act', 'choose', dest);
     await t.game('act', 'finishAnim');
-    const wantPhase = dest === 69 ? 'summit' : 'roll';
-    await waitFor(t, (s) => s.trail.players[0].node === dest && s.trail.phase === wantPhase, 5000, `${label}: land on ${dest} (${wantPhase})`);
+    const arrived = await waitFor(
+      t,
+      (s) => s.trail.players[0].node === dest && (dest === 69 ? s.trail.phase === 'summit' : (s.trail.phase === 'roll' || s.trail.phase === 'question')),
+      5000,
+      `${label}: land on ${dest}`,
+    );
     const a = await untilAudio(
       t,
       (x) => x.ambience === 'mountain' && Math.abs(x.want.wind - expectedWind) < 0.002,
@@ -141,6 +145,16 @@ async function runBranch(t, { label, steps }) {
     const hasMid = ramps.some((e) => Math.abs(e.target - midTarget) < 0.0005);
     t.expect(hasLow && hasMid, `${label} node ${dest}: smooth tc=0.5s wind ramps on both mountain beds (want ${lowTarget.toFixed(4)} & ${midTarget.toFixed(4)}, saw ${JSON.stringify(ramps.map((r) => +r.target.toFixed(4)))})`);
     landings.push({ node: dest, ambience: a.want.ambience, liveAmb: a.ambience, music: a.want.music, wind: a.want.wind, smoothRamps: ramps.length });
+    // W5-B01 (W6-S3-02): capped once-per-ascent steepClimb / spurPrep questions open on spur landings (63 / 66);
+    // settle with a wrong answer so the traveler holds position at dest before the next roll.
+    if (arrived.trail.phase === 'question') {
+      const wrongIdx = arrived.question.choices.findIndex((_, i) => i !== arrived.question.correctIndex);
+      t.expect(wrongIdx >= 0, `${label} node ${dest}: found wrong answer for spur question`);
+      await t.game('act', 'answer', wrongIdx);
+      await phase(t, 'feedback');
+      await t.game('act', 'continue');
+      await waitFor(t, (s) => s.trail.players[0].node === dest && s.trail.phase === 'roll', 5000, `${label}: hold position on ${dest} (roll)`);
+    }
   }
 
   // Visit Tower 69 -> miss Summit question -> return smoothly to Bathhouse Row trailhead (node 6).
