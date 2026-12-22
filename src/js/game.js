@@ -742,27 +742,65 @@ export function endTurn() {
 }
 
 // ---------- AI ----------
+export function goalHops(p, node) {
+  if (eligible(p)) return hops(node, TOWER, true);
+  const goals = DISTRICTS.filter((d) => !p.stamps.includes(d.cat)).map((d) => LANDMARK[d.cat]);
+  return goals.length ? Math.min(...goals.map((gl) => hops(node, gl, false))) : hops(node, TOWER, true);
+}
+
+function pickTravelStop(p, opts, forWarp = false) {
+  const el = eligible(p);
+  const missing = el ? [] : DISTRICTS.filter((d) => !p.stamps.includes(d.cat));
+  const rank = (id) => {
+    const d = goalHops(p, id);
+    if (el) return [d, 0, 0, id];
+    const n = NODES[id];
+    let ps = n.cat ? personaShift(p, n.cat) : 0;
+    if (!forWarp && missing.length) {
+      const nearest = missing.filter((m) => hops(id, LANDMARK[m.cat], false) === d);
+      if (nearest.length) ps = Math.max(...nearest.map((m) => personaShift(p, m.cat)));
+    }
+    let nextD = 0;
+    if (forWarp && n.type === 'landmark') {
+      const rem = missing.filter((m) => LANDMARK[m.cat] !== id);
+      nextD = (stampCount(p) + 1 >= T().target || !rem.length)
+        ? hops(id, TRAILHEAD, true)
+        : Math.min(...rem.map((m) => hops(id, LANDMARK[m.cat], false)));
+    }
+    return [d, -ps, nextD, id];
+  };
+  return opts.slice().sort((a, b) => {
+    const ra = rank(a), rb = rank(b);
+    for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
+    return 0;
+  })[0];
+}
+
 export function scoreDest(p, node) {
   const n = NODES[node];
   const el = eligible(p);
   if (node === TOWER) return el ? 1000 : -5;
   let s = 0;
-  if (n.type === 'landmark') s = p.stamps.includes(n.cat) ? 18 : 120;
+  if (n.type === 'landmark') s = !el && !p.stamps.includes(n.cat) ? 120 : (el ? 14 : 18);
   else if (n.spur) s = el ? 200 - hops(node, TOWER, el) * 10 : 0;
-  else if (n.type === 'warp') s = stampCount(p) < 8 ? 60 : 10;
-  else if (n.type === 'vent') {
+  else if (n.type === 'warp') {
+    if (!el) s = 60;
+    else {
+      const gain = goalHops(p, node) - goalHops(p, TRAILHEAD);
+      s = gain > 2 ? Math.min(55, 15 + gain * 4) : 10;
+    }
+  } else if (n.type === 'vent') {
     const to = ventPartner(node);
-    const best = (from) => Math.min(...DISTRICTS.filter((d) => !p.stamps.includes(d.cat)).map((d) => hops(from, LANDMARK[d.cat])), 99);
-    s = best(to) < best(node) ? 45 : 8;
-  } else if (n.type === 'wager') s = p.tickets >= 3 ? 25 : 5;
-  else if (n.type === 'postcard') s = 20;
-  else if (n.type === 'cat') s = 15 + (personaShift(p, n.cat) > 0 ? ECON.AI_PERSONA_STEER : 0);
+    const gain = goalHops(p, node) - goalHops(p, to);
+    s = gain > 0 ? (el ? 15 + gain * 6 : 45) : 8;
+  } else if (n.type === 'wager') s = el ? 10 : (p.tickets >= 3 ? 25 : 5);
+  else if (n.type === 'postcard') s = el ? 14 : 20;
+  else if (n.type === 'cat') s = 15 + (!el && personaShift(p, n.cat) > 0 ? ECON.AI_PERSONA_STEER : 0);
   else if (n.type === 'jury') s = -40;
-  else if (n.type === 'trailhead') s = el ? 150 : 12;
+  else if (n.type === 'trailhead') s = el ? 120 : 12;
   else s = 5;
   // Prefer ending nearer a missing landmark (or the tower once eligible).
-  const goals = el ? [TOWER] : DISTRICTS.filter((d) => !p.stamps.includes(d.cat)).map((d) => LANDMARK[d.cat]);
-  if (goals.length) s -= Math.min(...goals.map((gl) => hops(node, gl, el))) * 2;
+  s -= goalHops(p, node) * (el ? 6 : 2);
   return s;
 }
 
@@ -786,9 +824,17 @@ function decideAI(t, p) {
     case 'roll': {
       if (p.lap > 0 && canExpress(p)) return mk('express', 800, () => express());
       if (canExpress(p) && p.tickets >= ECON.EXPRESS_COST && G.rng.next() < ECON.AI_EXPRESS_CHANCE[p.level]) return mk('express', 800, () => express());
-      if (canTrolley(p) && !eligible(p) && p.tickets >= 5 && G.rng.next() < 0.3) {
-        const opts = trolleyOptions(p), target = opts[G.rng.int(opts.length)];
-        return mk('trolley', 800, () => trolley(target), { target });
+      if (canTrolley(p)) {
+        const opts = trolleyOptions(p);
+        const best = pickTravelStop(p, opts, false);
+        if (eligible(p)) {
+          if (goalHops(p, best) < goalHops(p, p.node) && p.tickets >= (p.level === 'easy' ? 5 : ECON.TROLLEY_COST)) {
+            return mk('trolley', 800, () => trolley(best), { target: best });
+          }
+        } else if (p.tickets >= 5 && G.rng.next() < 0.3) {
+          const target = p.level === 'easy' && G.rng.next() < ECON.AI_EASY_RANDOM_MOVE ? opts[G.rng.int(opts.length)] : best;
+          return mk('trolley', 800, () => trolley(target), { target });
+        }
       }
       return mk('roll', 800, () => roll());
     }
@@ -813,7 +859,7 @@ function decideAI(t, p) {
       return mk('question-reply', 1400, reply, { stage: 'reply' });
     }
     case 'feedback': return mk('proceed', 2600, () => proceed());
-    case 'vent': { const ride = scoreDest(p, t.pending.to) >= scoreDest(p, p.node); return mk('vent', 900, () => vent(ride), { ride }); }
+    case 'vent': { const ride = goalHops(p, t.pending.to) < goalHops(p, p.node); return mk('vent', 900, () => vent(ride), { ride }); }
     case 'wager': {
       const cap = { easy: 1, medium: 2, hard: 4 }[p.level], behind = t.players.some((o) => o !== p && stampCount(o) > stampCount(p));
       const amount = Math.min(p.tickets, cap + (p.level === 'hard' && behind ? 1 : 0));
@@ -825,7 +871,13 @@ function decideAI(t, p) {
       return mk('order', 1500, () => order(picks), { ok, picks });
     }
     case 'orderResult': case 'postcard': return mk('proceed', 1800, () => proceed());
-    case 'warp': { const target = t.pending.options[G.rng.int(t.pending.options.length)]; return mk('warp', 900, () => warp(target), { target }); }
+    case 'warp': {
+      const opts = t.pending.options;
+      const target = p.level === 'easy' && G.rng.next() < ECON.AI_EASY_RANDOM_MOVE
+        ? opts[G.rng.int(opts.length)]
+        : pickTravelStop(p, opts, true);
+      return mk('warp', 900, () => warp(target), { target });
+    }
     case 'jury': case 'summit': return mk('proceed', 1300, () => proceed());
     case 'pass': return mk('pass', 300, () => pass());
     default: return null;
