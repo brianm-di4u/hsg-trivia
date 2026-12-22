@@ -630,7 +630,7 @@ function finishOrder(picks) {
 }
 export function warpOptions(p = cur()) {
   const opts = DISTRICTS.filter((d) => !p.stamps.includes(d.cat)).map((d) => LANDMARK[d.cat]);
-  return opts.length ? opts : [TRAILHEAD];
+  return eligible(p) ? [TRAILHEAD, ...opts] : (opts.length ? opts : [TRAILHEAD]);
 }
 export function warp(nodeId) {
   const t = T(); const p = cur(); if (t.phase !== 'warp') return false;

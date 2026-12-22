@@ -905,22 +905,26 @@ function modalHTML() {
       const evs = pd.events;
       const right = [0, 1, 2].sort((a, b) => evs[a].y - evs[b].y);
       const warpOpts = done && pd.ok ? Game.warpOptions(p) : null;
-      const toTrailhead = !!warpOpts && warpOpts.every((id) => NODES[id].type !== 'landmark');
+      const onlyTrailhead = !!warpOpts && warpOpts.every((id) => NODES[id].type !== 'landmark');
+      const hasTrailhead = !!warpOpts && warpOpts.some((id) => NODES[id].type !== 'landmark');
       const items = evs.map((e, i) => {
         const at = pd.picks.indexOf(i);
         return `<button class="ev${at >= 0 ? ' picked' : ''}" data-act="order-pick" data-arg="${i}" data-key="ev${i}"${done || at >= 0 || ai ? ' disabled' : ''}${!done && i === 0 ? ' data-autofocus' : ''}>
           <span class="evn" aria-hidden="true">${at >= 0 ? at + 1 : '·'}</span>${at >= 0 ? `<span class="sr-only">Pick ${at + 1}. </span>` : ''}<span class="evt">${esc(e.e)}${done ? ` <strong class="yr">${e.y}</strong>` : ''}</span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
       }).join('');
-      const okMsg = toTrailhead
+      const okMsg = onlyTrailhead
         ? '<strong class="ok">In order — the time warp opens!</strong> All eight stamps are held — next, warp to the Grand Promenade trailhead (your turn ends there).'
-        : '<strong class="ok">In order — the time warp opens!</strong> Next, choose a landmark to warp to.';
+        : hasTrailhead
+          ? '<strong class="ok">In order — the time warp opens!</strong> Your stamp target is met — next, warp to the Grand Promenade trailhead (your turn ends there) or an unstamped landmark.'
+          : '<strong class="ok">In order — the time warp opens!</strong> Next, choose a landmark to warp to.';
       return `<div class="mcard"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">Time Warp</h2></div>
         <p>${done ? (pd.ok ? okMsg : '<strong class="bad">Not quite.</strong> The right order:') : 'Tap the events from <strong>oldest</strong> to <strong>newest</strong>.'}</p>
         <div class="events">${items}</div>
         ${done ? `<ol class="order-key">${right.map((i) => `<li><strong>${evs[i].y}</strong> ${esc(evs[i].e)} <small>(${esc(evs[i].s)})</small></li>`).join('')}</ol><div class="mfoot">${cont()}</div>` : ''}</div>`;
     }
     case 'warp': {
-      const toTrailhead = pd.options.every((id) => NODES[id].type !== 'landmark');
+      const onlyTrailhead = pd.options.every((id) => NODES[id].type !== 'landmark');
+      const hasTrailhead = pd.options.some((id) => NODES[id].type !== 'landmark');
       const selId = pd.options.includes(ui.travelPreview) ? ui.travelPreview : pd.options[0];
       const list = pd.options.map((id, i) => {
         const n = NODES[id];
@@ -932,7 +936,13 @@ function modalHTML() {
         const prev = ai ? '' : `<button type="button" class="btn ghost icon preview-btn" data-act="preview-stop" data-arg="${id}" data-key="preview:${id}" aria-label="Preview ${esc(n.name)} on map" aria-pressed="${on}" title="Show on map">${PIN_SVG}</button>`;
         return `<div class="travel-row${on ? ' sel' : ''}">${main}${prev}</div>`;
       }).join('');
-      return `<div class="mcard map-list warp-list"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">${toTrailhead ? 'Warp to the trailhead' : 'Warp to a landmark'}</h2></div><p>${toTrailhead ? 'You hold all eight stamps. Warp to the Grand Promenade trailhead for the mountain climb — your turn ends there with no landmark question.' : 'Pick a landmark you don’t have yet. You’ll answer its question right away.'}</p><div class="list">${list}</div></div>`;
+      const heading = onlyTrailhead ? 'Warp to the trailhead' : hasTrailhead ? 'Warp to the trailhead or a landmark' : 'Warp to a landmark';
+      const lead = onlyTrailhead
+        ? 'You hold all eight stamps. Warp to the Grand Promenade trailhead for the mountain climb — your turn ends there with no landmark question.'
+        : hasTrailhead
+          ? 'Your stamp target is met. Warp to the Grand Promenade trailhead for the mountain climb (your turn ends there with no landmark question), or pick an unstamped landmark for its question.'
+          : 'Pick a landmark you don’t have yet. You’ll answer its question right away.';
+      return `<div class="mcard map-list warp-list"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">${heading}</h2></div><p>${lead}</p><div class="list">${list}</div></div>`;
     }
     case 'postcard': {
       const ev = pd.ev; const era = ERA[ev.era];
@@ -1434,7 +1444,7 @@ export function coachAction(kind) {
 // ---------- help & settings ----------
 function helpHTML() {
   const legend = CATS.map((c) => { const d = DISTRICTS.find((x) => x.cat === c.id); return `<li>${ico(c.icon, c.color, c.ink, 30)}<span><strong>${esc(c.id)}</strong><small>${esc(d.name)} · stamp: ${esc(d.stamp)}</small></span></li>`; }).join('');
-  const sp = [['landmark', 'landmark', 'Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'], ['start', 'star', 'Start (Arlington Lawn): starting star and trolley stop'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to an unstamped landmark (or to the Grand Promenade trailhead once all eight stamps are held)'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', 'Grand Jury: miss a Legends question and lose a turn'], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Peak Trail costs 1 movement point per space, Short Cut costs 2 (both branches cost 5 from the Trail fork), and extra movement stops at the Mountain Tower']];
+  const sp = [['landmark', 'landmark', 'Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'], ['start', 'star', 'Start (Arlington Lawn): starting star and trolley stop'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to an unstamped landmark (or to the Grand Promenade trailhead once you hold your stamp target)'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', 'Grand Jury: miss a Legends question and lose a turn'], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Peak Trail costs 1 movement point per space, Short Cut costs 2 (both branches cost 5 from the Trail fork), and extra movement stops at the Mountain Tower']];
   return `<div class="page-card help-card"><h2>How to play</h2>
     <p><strong>Goal:</strong> collect your stamp target (4, 6 or 8 district stamps), climb from the Grand Promenade trailhead to the Mountain Tower, and answer the Summit question.</p>
     <ol class="rules"><li>Roll the steam gauge (1–6) and spend your movement along a path without doubling back — only the Mountain Tower absorbs extra movement. Highlighted spaces show where you can stop.</li>
