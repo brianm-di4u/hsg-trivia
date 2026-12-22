@@ -79,6 +79,8 @@ body[data-theme="dark"] .mcard.passport { background: repeating-linear-gradient(
 .mbanner img, .win-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 :is(.mbanner, .win-art, .here) img[src$="land-tower.webp"], :is(.mbanner, .win-art, .here) img[data-art="land-tower"] { object-position: 50% 6%; }
 .win-art { margin: -24px -24px 12px; height: 170px; overflow: hidden; border-radius: 10px 10px 0 0; }
+/* Night-theme tonal integration for painted district/hero banners independent of question era (W6-S4-08 / CD-WF2-15). */
+body[data-theme="dark"] :is(.title-art img, .qbanner .qart, .mbanner img, .win-art img, .here img) { filter: brightness(0.84) contrast(1.04) saturate(0.92); }
 .podium { list-style: none; padding: 0; margin: 14px 0 6px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .pod { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; border-radius: var(--radius-lg); border: 2px solid var(--color-border); background: var(--color-bg); }
 .pod.p1 { border-color: var(--color-reward); box-shadow: 0 0 0 3px rgba(201,161,74,0.25); }
