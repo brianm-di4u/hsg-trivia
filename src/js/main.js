@@ -125,10 +125,15 @@ function commitSnapshot(extra) {
   }
   return r;
 }
-function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, terminal = false, finish = null, events = null, toastDelayMs = 0 } = {}) {
+function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, warpEarned = false, terminal = false, finish = null, events = null, toastDelayMs = 0 } = {}) {
   const t = G.state.trail; if (!t) return;
   // inQuestion: a human's open question is stored as it stands (question, choice order, time left), so Continue returns to it.
-  const snap = terminal || t.phase === 'over' ? null : JSON.parse(JSON.stringify(inQuestion ? { ...t, question: G.state.question } : decision ? t : { ...t, phase: 'roll', roll: null, dests: [], pending: null }));
+  const snap = terminal || t.phase === 'over' ? null : JSON.parse(JSON.stringify(
+    inQuestion ? { ...t, question: G.state.question }
+      : warpEarned ? { ...t, phase: 'warp', pending: { kind: 'warp', options: Game.warpOptions() } }
+      : decision ? t
+      : { ...t, phase: 'roll', roll: null, dests: [], pending: null }
+  ));
   if (snap && afterAnswer) {
     // Saved right after an answer scores: store the state endTurn will reach (the next player's turn), so that reloading
     // neither re-asks the question nor undoes the result. A missed Summit question sends the token to the trailhead.
@@ -155,9 +160,9 @@ function saveOnLeave() {
   const q = G.state.question, t = G.state.trail;
   const live = underlyingScene() === 'game' && t && Game.cur().kind === 'human';
   if (live && t.phase === 'question' && q && q.chosen === null) saveTrail({ inQuestion: true });
-  else if (live && ['choose', 'stuck', 'summit', 'wager', 'jury'].includes(t.phase)) saveTrail({ decision: true });
+  else if (live && ['choose', 'stuck', 'summit', 'wager', 'jury', 'vent', 'order', 'warp'].includes(t.phase)) saveTrail({ decision: true });
   else if (live && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed) {
-    if (t.phase === 'feedback' && turnSnap?.trail) { turnSnap.trail.timerMixed = true; delete turnSnap.toastDelayMs; commitSnapshot(); }
+    if (['feedback', 'orderResult', 'postcard'].includes(t.phase) && turnSnap?.trail) { turnSnap.trail.timerMixed = true; delete turnSnap.toastDelayMs; commitSnapshot(); }
     else saveTrail();
   }
   else retryUnsavedTrail();

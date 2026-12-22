@@ -2708,7 +2708,7 @@ return { AI_LINES, VOICE_EVENTS };
 // ── js/game.js
 const __m8 = (() => {
 const { makeRng, clamp } = __m0;
-const { CATS, CAT, pickQuestion, makeQuestion, updateSkill, pickOrdering, pickPostcard, getQ, ERA } = __m1;
+const { CATS, CAT, pickQuestion, makeQuestion, updateSkill, pickOrdering, pickPostcard, getQ, ERA, EVENTS } = __m1;
 const { NODES, START, TOWER, TRAILHEAD, TRAIL_FORK, TROLLEYS, LANDMARK, DISTRICTS, DISTRICT, reachable, ventPartner, isColdSpring, hops, climbInfo, isLandmarkCat, stampCount } = __m2;
 const { TOKEN_SHAPES, TOKEN_COLORS } = __m3;
 const { sfx } = __m6;
@@ -3047,7 +3047,8 @@ armAutoEnd(t);
 return;
 }
 }
-if (p.kind === 'human' && ['summit', 'wager', 'jury'].includes(t.phase)) G.hooks.save({ decision: true, ...(events ? { events } : {}) });
+if (t.phase === 'postcard') G.hooks.save({ afterAnswer: true });
+else if (p.kind === 'human' && ['summit', 'wager', 'jury', 'vent', 'order'].includes(t.phase)) G.hooks.save({ decision: true, ...(events ? { events } : {}) });
 G.hooks.update(); aiMaybe();
 }
 function ask(category, purpose, extra = {}, events = null) {
@@ -3251,7 +3252,9 @@ if (t.phase === 'stuck' || t.phase === 'skipped') { clearTimers(); return endTur
 if (t.phase === 'orderResult') {
 clearTimers();
 if (t.pending.ok) {
-t.pending = { kind: 'warp', options: warpOptions(p) }; t.phase = 'warp'; G.hooks.update(); aiMaybe(); return;
+t.pending = { kind: 'warp', options: warpOptions(p) }; t.phase = 'warp';
+if (p.kind === 'human') G.hooks.save({ decision: true });
+G.hooks.update(); aiMaybe(); return;
 }
 return endTurn();
 }
@@ -3275,7 +3278,7 @@ const t = T(); if (t.phase !== 'order') return false;
 const pd = t.pending; if (pd.picks.includes(idx) || idx < 0 || idx > 2) return false;
 pd.picks.push(idx); sfx('click');
 if (pd.picks.length === 3) finishOrder(pd.picks);
-else G.hooks.update();
+else { if (cur().kind === 'human') G.hooks.save({ decision: true }); G.hooks.update(); }
 return true;
 }
 function order(arr) {
@@ -3289,7 +3292,8 @@ const ok = picks.every((ix, k) => k === 0 || evs[picks[k - 1]].y < evs[ix].y);
 t.pending.ok = ok; t.phase = 'orderResult';
 sfx(ok ? 'correct' : 'wrong', { streak: 1 });
 log(ok ? `${p.name} put history in order — time warp!` : `${p.name} scrambled the timeline.`);
-if (ok && p.kind === 'human') G.hooks.save({ events: [trailEvent(t, p, { ev: 'warp' })] });
+if (ok) { if (p.kind === 'human') G.hooks.save({ warpEarned: true, events: [trailEvent(t, p, { ev: 'warp' })] }); }
+else G.hooks.save({ afterAnswer: true });
 G.hooks.update(); aiMaybe();
 }
 function warpOptions(p = cur()) {
@@ -3556,7 +3560,7 @@ if (persona) { out.cat = {}; for (const cat of CATS) { let c = 0; for (let i = 0
 return out;
 }
 
-return { STAMP_CONTACT_S, STAMP_REDUCED_S, G, AI_NAMES, AI_ACC, ECON, QDIFF, qdiffOf, questionSkill, AI_PERSONAS, personaShift, personaTrait, AI_PACE, DEFAULT_AI_SPEED, TRIP_ROUNDS, TARGETS, T, cur, voiceKey, isAI, hopScale, VALID_TIMERS, timerDim, nextRollSeq, rerollCost, canRedraw, usualWagerCap, wagerCap, lifelineCost, freeTickets, expressCost, defaultNames, tripMinutes, waits, pendingPlan, skipBeat, trailTimer, noteTrailTimer, trailTable, newTrail, beginTurn, pass, rollOptions, roll, reroll, choose, selectDest, startPendingQuestion, summitRedraw, setWager, lifeline, answer, proceed, vent, orderPick, order, warpOptions, warp, trolleyOptions, canTrolley, trolley, expressTarget, nearestStamp, rollOpportunities, canExpress, express, endTurn, goalHops, scoreDest, aiMaybe, stopAI, setPaused, resume, aiAccuracySample, AI_LINES, eligible, CAT, ERA, getQ, NODES };
+return { STAMP_CONTACT_S, STAMP_REDUCED_S, G, AI_NAMES, AI_ACC, ECON, QDIFF, qdiffOf, questionSkill, AI_PERSONAS, personaShift, personaTrait, AI_PACE, DEFAULT_AI_SPEED, TRIP_ROUNDS, TARGETS, T, cur, voiceKey, isAI, hopScale, VALID_TIMERS, timerDim, nextRollSeq, rerollCost, canRedraw, usualWagerCap, wagerCap, lifelineCost, freeTickets, expressCost, defaultNames, tripMinutes, waits, pendingPlan, skipBeat, trailTimer, noteTrailTimer, trailTable, newTrail, beginTurn, pass, rollOptions, roll, reroll, choose, selectDest, startPendingQuestion, summitRedraw, setWager, lifeline, answer, proceed, vent, orderPick, order, warpOptions, warp, trolleyOptions, canTrolley, trolley, expressTarget, nearestStamp, rollOpportunities, canExpress, express, endTurn, goalHops, scoreDest, aiMaybe, stopAI, setPaused, resume, aiAccuracySample, AI_LINES, eligible, CAT, ERA, EVENTS, getQ, NODES };
 })();
 
 // ── js/quiz.js
@@ -5522,7 +5526,7 @@ return { LEVELS, TARGET_SIZES, TARGET_NAMES, LEVEL_NAMES, ACHIEVEMENTS, ACH, COV
 
 // ── js/save.js
 const __m13 = (() => {
-const { NODES, LANDMARK, isLandmarkCat, stampCount } = __m2;
+const { NODES, LANDMARK, isLandmarkCat, stampCount, ventPartner, isColdSpring } = __m2;
 const { TOKEN_SHAPES, TOKEN_COLORS } = __m3;
 const { TARGET_SIZES, freshRecord, cleanRecord, cleanCategories, applyIntent, settleJournal } = __m12;
 const KEY = 'hs-trivia-v1';
@@ -5587,6 +5591,28 @@ return { question: null };
 const summit = at.type === 'tower' && stampCount(p) >= t.target && pd?.kind === 'summit' && own(LANDMARK, pd.cat)
 && int(pd.redraws ?? 0, 0, rules.ECON.SUMMIT_REDRAWS);
 if (t.phase === 'summit' ? summit : ['jury', 'wager'].includes(t.phase) && at.type === t.phase && pd?.kind === t.phase) {
+return { question: null };
+}
+if (t.phase === 'vent') {
+const partner = ventPartner(p.node);
+if (at.type !== 'vent' || pd?.kind !== 'vent' || partner === null || pd.to !== partner) return null;
+t.pending = { kind: 'vent', to: partner, cold: isColdSpring(p.node) };
+return { question: null };
+}
+if (t.phase === 'order') {
+if (at.type !== 'warp' || pd?.kind !== 'order' || !Array.isArray(pd.events) || pd.events.length !== 3 || !Array.isArray(pd.picks) || pd.picks.length > 2) return null;
+if (!pd.picks.every((i) => int(i, 0, 2)) || new Set(pd.picks).size !== pd.picks.length) return null;
+const catalog = Array.isArray(rules.EVENTS) ? rules.EVENTS : [];
+const matched = pd.events.map((ev) => (object(ev) ? catalog.find((c) => c.y === ev.y && c.e === ev.e) : null));
+if (matched.some((m) => !m) || new Set(matched.map((m) => m.y)).size !== 3 || new Set(matched.map((m) => m.e)).size !== 3) return null;
+t.pending = { kind: 'order', events: matched.map((m) => ({ ...m })), picks: pd.picks.slice() };
+return { question: null };
+}
+if (t.phase === 'warp') {
+if (at.type !== 'warp' || pd?.kind !== 'warp') return null;
+const opts = typeof rules.warpOptions === 'function' ? rules.warpOptions(p) : [];
+if (!opts.length) return null;
+t.pending = { kind: 'warp', options: opts };
 return { question: null };
 }
 if (t.phase !== 'question' || !validOpenQuestion(q)) return null;
@@ -7712,9 +7738,14 @@ reportRecoveryFailure(r.reason);
 }
 return r;
 }
-function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, terminal = false, finish = null, events = null, toastDelayMs = 0 } = {}) {
+function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, warpEarned = false, terminal = false, finish = null, events = null, toastDelayMs = 0 } = {}) {
 const t = G.state.trail; if (!t) return;
-const snap = terminal || t.phase === 'over' ? null : JSON.parse(JSON.stringify(inQuestion ? { ...t, question: G.state.question } : decision ? t : { ...t, phase: 'roll', roll: null, dests: [], pending: null }));
+const snap = terminal || t.phase === 'over' ? null : JSON.parse(JSON.stringify(
+inQuestion ? { ...t, question: G.state.question }
+: warpEarned ? { ...t, phase: 'warp', pending: { kind: 'warp', options: Game.warpOptions() } }
+: decision ? t
+: { ...t, phase: 'roll', roll: null, dests: [], pending: null }
+));
 if (snap && afterAnswer) {
 const curSnap = snap.players[snap.turn];
 if (G.state.question && G.state.question.purpose === 'summit') { curSnap.node = TRAILHEAD; curSnap.ascentSteep = false; curSnap.ascentPrep = false; }
@@ -7738,9 +7769,9 @@ function saveOnLeave() {
 const q = G.state.question, t = G.state.trail;
 const live = underlyingScene() === 'game' && t && Game.cur().kind === 'human';
 if (live && t.phase === 'question' && q && q.chosen === null) saveTrail({ inQuestion: true });
-else if (live && ['choose', 'stuck', 'summit', 'wager', 'jury'].includes(t.phase)) saveTrail({ decision: true });
+else if (live && ['choose', 'stuck', 'summit', 'wager', 'jury', 'vent', 'order', 'warp'].includes(t.phase)) saveTrail({ decision: true });
 else if (live && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed) {
-if (t.phase === 'feedback' && turnSnap?.trail) { turnSnap.trail.timerMixed = true; delete turnSnap.toastDelayMs; commitSnapshot(); }
+if (['feedback', 'orderResult', 'postcard'].includes(t.phase) && turnSnap?.trail) { turnSnap.trail.timerMixed = true; delete turnSnap.toastDelayMs; commitSnapshot(); }
 else saveTrail();
 }
 else retryUnsavedTrail();

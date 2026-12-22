@@ -1,7 +1,7 @@
 // Trail Game rules engine + AI (MECHANICS §4, §6). All state lives in G.state (serializable);
 // static board data lives in board.js. UI and renderer read the state and call these actions.
 import { makeRng, clamp } from './util.js';
-import { CATS, CAT, pickQuestion, makeQuestion, updateSkill, pickOrdering, pickPostcard, getQ, ERA } from './data.js';
+import { CATS, CAT, pickQuestion, makeQuestion, updateSkill, pickOrdering, pickPostcard, getQ, ERA, EVENTS } from './data.js';
 import { NODES, START, TOWER, TRAILHEAD, TRAIL_FORK, TROLLEYS, LANDMARK, DISTRICTS, DISTRICT, reachable, ventPartner, isColdSpring, hops, climbInfo, isLandmarkCat, stampCount } from './board.js';
 import { TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import { sfx } from './audio.js';
@@ -394,7 +394,8 @@ function resolve() {
       return;
     }
   }
-  if (p.kind === 'human' && ['summit', 'wager', 'jury'].includes(t.phase)) G.hooks.save({ decision: true, ...(events ? { events } : {}) });
+  if (t.phase === 'postcard') G.hooks.save({ afterAnswer: true });
+  else if (p.kind === 'human' && ['summit', 'wager', 'jury', 'vent', 'order'].includes(t.phase)) G.hooks.save({ decision: true, ...(events ? { events } : {}) });
   G.hooks.update(); aiMaybe();
 }
 
@@ -615,7 +616,9 @@ export function proceed() {
   if (t.phase === 'orderResult') {
     clearTimers();
     if (t.pending.ok) {
-      t.pending = { kind: 'warp', options: warpOptions(p) }; t.phase = 'warp'; G.hooks.update(); aiMaybe(); return;
+      t.pending = { kind: 'warp', options: warpOptions(p) }; t.phase = 'warp';
+      if (p.kind === 'human') G.hooks.save({ decision: true });
+      G.hooks.update(); aiMaybe(); return;
     }
     return endTurn();
   }
@@ -642,7 +645,7 @@ export function orderPick(idx) {
   const pd = t.pending; if (pd.picks.includes(idx) || idx < 0 || idx > 2) return false;
   pd.picks.push(idx); sfx('click');
   if (pd.picks.length === 3) finishOrder(pd.picks);
-  else G.hooks.update();
+  else { if (cur().kind === 'human') G.hooks.save({ decision: true }); G.hooks.update(); }
   return true;
 }
 export function order(arr) {
@@ -656,7 +659,8 @@ function finishOrder(picks) {
   t.pending.ok = ok; t.phase = 'orderResult';
   sfx(ok ? 'correct' : 'wrong', { streak: 1 });
   log(ok ? `${p.name} put history in order — time warp!` : `${p.name} scrambled the timeline.`);
-  if (ok && p.kind === 'human') G.hooks.save({ events: [trailEvent(t, p, { ev: 'warp' })] });
+  if (ok) { if (p.kind === 'human') G.hooks.save({ warpEarned: true, events: [trailEvent(t, p, { ev: 'warp' })] }); }
+  else G.hooks.save({ afterAnswer: true });
   G.hooks.update(); aiMaybe();
 }
 export function warpOptions(p = cur()) {
@@ -947,4 +951,4 @@ export function aiAccuracySample(level, n = 400, persona = null) {
   if (persona) { out.cat = {}; for (const cat of CATS) { let c = 0; for (let i = 0; i < n; i++) if (G.rng.next() < aiChance(p, 'medium', cat.id)) c++; out.cat[cat.id] = c / n; } }
   return out;
 }
-export { eligible, CAT, ERA, getQ, NODES };
+export { eligible, CAT, ERA, EVENTS, getQ, NODES };

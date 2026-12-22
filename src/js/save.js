@@ -1,5 +1,5 @@
 // Intent-scoped v1 persistence. A preference never writes a cached progress snapshot.
-import { NODES, LANDMARK, isLandmarkCat, stampCount } from './board.js';
+import { NODES, LANDMARK, isLandmarkCat, stampCount, ventPartner, isColdSpring } from './board.js';
 import { TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import { TARGET_SIZES, freshRecord, cleanRecord, cleanCategories, applyIntent, settleJournal } from './record.js';
 const KEY = 'hs-trivia-v1';
@@ -71,6 +71,28 @@ export function restoreDecision(t, rules) {
   const summit = at.type === 'tower' && stampCount(p) >= t.target && pd?.kind === 'summit' && own(LANDMARK, pd.cat)
     && int(pd.redraws ?? 0, 0, rules.ECON.SUMMIT_REDRAWS);
   if (t.phase === 'summit' ? summit : ['jury', 'wager'].includes(t.phase) && at.type === t.phase && pd?.kind === t.phase) {
+    return { question: null };
+  }
+  if (t.phase === 'vent') {
+    const partner = ventPartner(p.node);
+    if (at.type !== 'vent' || pd?.kind !== 'vent' || partner === null || pd.to !== partner) return null;
+    t.pending = { kind: 'vent', to: partner, cold: isColdSpring(p.node) };
+    return { question: null };
+  }
+  if (t.phase === 'order') {
+    if (at.type !== 'warp' || pd?.kind !== 'order' || !Array.isArray(pd.events) || pd.events.length !== 3 || !Array.isArray(pd.picks) || pd.picks.length > 2) return null;
+    if (!pd.picks.every((i) => int(i, 0, 2)) || new Set(pd.picks).size !== pd.picks.length) return null;
+    const catalog = Array.isArray(rules.EVENTS) ? rules.EVENTS : [];
+    const matched = pd.events.map((ev) => (object(ev) ? catalog.find((c) => c.y === ev.y && c.e === ev.e) : null));
+    if (matched.some((m) => !m) || new Set(matched.map((m) => m.y)).size !== 3 || new Set(matched.map((m) => m.e)).size !== 3) return null;
+    t.pending = { kind: 'order', events: matched.map((m) => ({ ...m })), picks: pd.picks.slice() };
+    return { question: null };
+  }
+  if (t.phase === 'warp') {
+    if (at.type !== 'warp' || pd?.kind !== 'warp') return null;
+    const opts = typeof rules.warpOptions === 'function' ? rules.warpOptions(p) : [];
+    if (!opts.length) return null;
+    t.pending = { kind: 'warp', options: opts };
     return { question: null };
   }
   if (t.phase !== 'question' || !validOpenQuestion(q)) return null;
