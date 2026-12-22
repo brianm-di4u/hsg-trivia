@@ -31,7 +31,7 @@ export const DISTRICTS = [
       { text: "The Malco Theatre, rebuilt after a Christmas Eve 1935 fire, stands on the site of the Princess Theatre, where Bridge Street meets Central Avenue and Broadway.", source: "Encyclopedia of Arkansas: Malco Theatre" },
     ],
     types: ['cat', 'postcard', 'cat', 'landmark', 'cat', 'vent', 'cat'],
-    names: ['Reserve Street', 'Postcard', 'Malvern Avenue', 'Bridge Street', 'Malco Theatre', 'Steam vent', 'Downtown'] },
+    names: ['Reserve Street', 'Postcard', 'Malvern Avenue', 'Bridge Street', 'Malco Theatre', 'Bridge Street spring', 'Downtown'] },
   { key: 'central', name: 'Central Avenue', cat: 'History', stamp: 'Arlington Hotel', blurb: '1924 · at the north end of Central Avenue',
     facts: [
       { text: "The second Arlington Hotel burned to the ground on April 5, 1923, and the current third hotel replaced it.", source: "Arlington Hotel: History" },
@@ -80,7 +80,7 @@ export const DISTRICTS = [
       { text: "The Encyclopedia of Arkansas says all that remains of Happy Hollow are its springs on the southeast slope of North Mountain.", source: "Encyclopedia of Arkansas: Happy Hollow" },
     ],
     types: ['cat', 'jury', 'cat', 'landmark', 'vent', 'warp', 'cat'],
-    names: ['Goat Rock', 'Grand Jury', 'North Mountain', 'Happy Hollow', 'Happy Hollow Spring vent', 'Time Warp', 'Fountain Street'] },
+    names: ['Goat Rock', 'Grand Jury', 'North Mountain', 'Happy Hollow', 'Happy Hollow Cold Spring', 'Time Warp', 'Fountain Street'] },
   { key: 'park', name: 'Park Avenue', cat: 'People', stamp: 'Park Avenue', blurb: 'Motor courts and a mid-century hotel boom',
     facts: [
       { text: "Bill Clinton lived at 1011 Park Avenue as a child, from 1954 to 1961; the home is not open for tours.", source: "Encyclopedia of Arkansas: Bill Clinton Boyhood Home" },

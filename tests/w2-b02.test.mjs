@@ -239,7 +239,7 @@ export const tests = [
     assert.equal(r.k3, 'thermal'); assert.equal(r.k30, 'thermal');
     assert.equal(r.histIcon, 'document', 'History uses period document icon, never steam');
     assert.equal(r.hollowBlurb, 'Home of a cold spring treated by ozone filtration');
-    assert.deepEqual(r.names, ['Display Spring vent', 'Steam vent', 'Creek mouth vent', 'Happy Hollow Spring vent']);
+    assert.deepEqual(r.names, ['Display Spring vent', 'Bridge Street spring', 'Creek mouth vent', 'Happy Hollow Cold Spring']);
   }),
   {
     name: 'W1-P-N06 Happy Hollow 13-47 uses exact cold-spring blurb, ripple mark and zero steam while 3-30 keeps Row thermal fact and trailhead 6 drops Quapaw dome',
