@@ -138,10 +138,11 @@ function wantRes() {
 export function requestArt() {
   if (!Assets.ART.enabled) return;
   const a = boardArt();
-  Assets.load(a.lo);
-  if (view.backdrop) return;
-  if (wantRes() > 1700) Assets.load(a.hi);
-  if (view.duskOn) { Assets.load('board-night-lo'); if (wantRes() > 1700) Assets.load('board-night'); }
+  if (view.backdrop) { if (!Assets.img(a.hi)) Assets.load(a.lo); return; }
+  const hi = wantRes() > 1700;
+  const pickBoard = (lo, hiName) => (hi || Assets.img(hiName)) && Assets.has(hiName) ? hiName : lo;
+  Assets.load(pickBoard(a.lo, a.hi));
+  if (view.duskOn) Assets.load(pickBoard('board-night-lo', 'board-night'));
   for (const s of TOKEN_SHAPES) Assets.load('token-' + s);
   for (const d of Object.keys(DISTRICT)) { Assets.load('land-' + d); Assets.load('stamp-' + d); }
   Assets.load('land-tower');
