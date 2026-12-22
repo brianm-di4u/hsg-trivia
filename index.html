@@ -4165,8 +4165,8 @@ const actItem = g[actIdx];
 const others = g.filter((_, idx) => idx !== actIdx);
 if (others.length === 1) {
 const c = others[0];
-list.push(mk(c.p, c.seat, false, c.tp.x - 6.5, c.tp.y - 4.5 * SQ, 0.88, c.tp, g.length));
-list.push(mk(actItem.p, actItem.seat, true, actItem.tp.x + 4.5, actItem.tp.y + 3.2 * SQ, 1, actItem.tp, g.length));
+list.push(mk(c.p, c.seat, false, c.tp.x - 7.5, c.tp.y - 8.5 * SQ, 0.86, c.tp, g.length));
+list.push(mk(actItem.p, actItem.seat, true, actItem.tp.x + 4.0, actItem.tp.y + 4.2 * SQ, 1, actItem.tp, g.length));
 } else if (others.length === 2) {
 others.forEach((c, j) => {
 list.push(mk(c.p, c.seat, false, c.tp.x + (j === 0 ? -8.5 : 8.5), c.tp.y - 4.5 * SQ, 0.86, c.tp, g.length));
