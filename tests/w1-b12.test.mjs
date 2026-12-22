@@ -15,6 +15,7 @@ function padDriver() {
 }
 
 async function edge(t, i) {
+  if (i === 0) await waitFor(t, s => s.ui.keyGuard === 0, 3000, 'key guard');
   await t.page.evaluate(b => { window.edge = b; }, i);
   await t.page.waitForFunction(b => window.polled === b, i, { timeout: 4000 });
 }
