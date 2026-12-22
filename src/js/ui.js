@@ -1358,7 +1358,7 @@ function setToastSpace(px) {
 }
 export function syncToastHeight() {
   const el = $('#toast');
-  if (!el || !el.classList.contains('on') || !el.firstElementChild) { setToastSpace(0); return; }
+  if (!el || (!el.classList.contains('on') && !toastExiting) || !el.firstElementChild) { setToastSpace(0); return; }
   const h = el.getBoundingClientRect().height;
   setToastSpace(h > 0 ? h + 8 : 0);
 }
@@ -1372,12 +1372,14 @@ function scheduleToastHide(el, ms) {
   toastTimer = setTimeout(() => {
     toastExiting = true;
     el.classList.remove('on');
-    setToastSpace(0);
-    toastTimer = setTimeout(() => {
+    const finish = () => {
       toastBusy = false; toastExiting = false; toastNow = null;
-      if (!toastQueue.length) { el.removeAttribute('data-kind'); el.replaceChildren(); }
+      if (!toastQueue.length) { el.removeAttribute('data-kind'); el.replaceChildren(); setToastSpace(0); }
       nextToast();
-    }, G.view?.reduced ? 0 : 350);
+      if (!toastBusy) setToastSpace(0);
+    };
+    if (G.view?.reduced) { finish(); return; }
+    toastTimer = setTimeout(finish, 350);
   }, ms);
 }
 export function toastAchievements(ids, { delayMs = 0 } = {}) {
