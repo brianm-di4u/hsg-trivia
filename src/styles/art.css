@@ -23,8 +23,11 @@
 .qcard.has-art .qh { padding-top: 2px; }
 .qcard.reveal .qart { animation: qreveal 0.62s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .qcard.reveal .qhead .ico { animation: badgeflip 0.62s 0.12s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.vane.vane-flip { animation: vaneflip 0.36s cubic-bezier(0.25, 1.35, 0.45, 1) both; }
+.vane.vane-flip .ico { animation: badgeflip 0.36s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 @keyframes qreveal { from { clip-path: inset(0 50% 0 50%); transform: scale(1.18); } to { clip-path: inset(0 0 0 0); transform: none; } }
 @keyframes badgeflip { 0% { transform: perspective(320px) rotateY(90deg) scale(0.6); } 70% { transform: perspective(320px) rotateY(-14deg) scale(1.1); } 100% { transform: none; } }
+@keyframes vaneflip { 0% { opacity: 0.45; transform: perspective(360px) rotateX(-44deg) scale(0.95); } 65% { opacity: 1; transform: perspective(360px) rotateX(6deg) scale(1.03); } 100% { opacity: 1; transform: none; } }
 @keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* Answer feedback: the right answer fills green and pops; a wrong pick shakes. */
@@ -100,7 +103,7 @@ body[data-theme="dark"] .mcard.passport { background: repeating-linear-gradient(
   .win-art { margin: -16px -16px 10px; height: 120px; }
   .slam { width: 76px; height: 76px; }
 }
-body.reduced .qcard.reveal .qart, body.reduced .qcard.reveal .qhead .ico, body.reduced .qcard.reveal .qcat, body.reduced .ans.right,
+body.reduced .qcard.reveal .qart, body.reduced .qcard.reveal .qhead .ico, body.reduced .qcard.reveal .qcat, body.reduced .vane.vane-flip, body.reduced .vane.vane-flip .ico, body.reduced .ans.right,
 body.reduced .ans.wrong, body.reduced .slam .stampimg, body.reduced .slam .stampc, body.reduced .slam::before, body.reduced .qcard.slammed { animation: none; }
 
 /* Steam gauge for the roll (brass rim, cream face, needle swings to the number). */

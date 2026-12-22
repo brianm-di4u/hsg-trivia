@@ -433,7 +433,7 @@ export function summitRedraw() {
   const t = T(); const p = cur(); if (!canRedraw(p)) return false;
   const others = CATS.filter((c) => c.id !== t.pending.cat);
   t.pending.cat = others[G.rng.int(others.length)].id; t.pending.redraws = (t.pending.redraws | 0) + 1;
-  log(`${p.name} spins the vane again: ${t.pending.cat}.`); sfx('click'); G.hooks.save({ decision: true }); G.hooks.update();
+  log(`${p.name} spins the vane again: ${t.pending.cat}.`); sfx('vane'); G.hooks.save({ decision: true }); G.hooks.update();
   return true;
 }
 

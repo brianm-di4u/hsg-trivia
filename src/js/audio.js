@@ -478,13 +478,20 @@ const PRESETS = {
   // A quiz result under 70 %: three soft notes falling, kinder than the paper rustle it replaces (S5-20).
   consolation: () => { const pan = rand(-0.15, 0.15); [[587.33, 0], [493.88, 0.16], [392, 0.32]].forEach(([f, t], i) => { tone({ type: 'sine', f, t, d: 0.5 - i * 0.06, v: 0.22, pan, pair: 5 }); tone({ type: 'triangle', f: f * 2, t, d: 0.18, v: 0.03, pan, pair: 6 }); }); },
   page: () => noise({ d: 0.18, v: 0.14, f: 3000, f2: 1500, qv: 0.5, pan: rand(-0.3, 0.3) }),
+  // Summit weather-vane spin: crisp brass pivot tick followed by a light metallic settle chime.
+  vane: () => {
+    const pan = rand(-0.15, 0.15);
+    noise({ t: 0, d: 0.035, v: 0.16, type: 'bandpass', f: 3200, f2: 4600, qv: 2.2, pan });
+    tone({ type: 'triangle', f: 1174.66, f2: 1046.5, t: 0, a: 0.003, d: 0.06, v: 0.2, pan });
+    [1, 2.76, 5.4].forEach((m, i) => tone({ type: 'sine', f: 987.77 * m, t: 0.045, a: 0.004, d: 0.34 - i * 0.1, v: 0.22 / (i + 1), pan }));
+  },
   // An achievement: a small two-note bell (a fifth apart) with a soft shimmer, short enough to sit on top of play.
   achieve: () => { const pan = rand(-0.15, 0.15); [[783.99, 0], [1174.66, 0.13]].forEach(([f, t]) => { tone({ type: 'sine', f, t, d: 0.7, v: 0.3, pan }); tone({ type: 'triangle', f: f * 2.01, t, d: 0.35, v: 0.07, pan, pair: 6 }); }); noise({ t: 0.13, d: 0.3, v: 0.05, type: 'highpass', f: 6000, pan }); },
 };
 // How loud each cue sits at the default volume: the preset's own shape is kept, this trims the whole cue so that the ones
 // the player must notice peak near 0.3 (measured by audioRender). click and tick are quiet interface sounds.
 const STEAM_SOFT_TRIM = 1.24; // the softer steam's level against the classic one (the classic is 1); retuned for tighter median parity at default and full volume
-const TRIM = { click: 3.4, hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 3.85, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
+const TRIM = { click: 3.4, hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 3.85, vane: 1.55, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
 // Sample the clock once so a render quantum cannot stretch a delayed roll.
 const play = (name, o, group = null, gaugeSet = liveGauge) => {
   trim = TRIM[name] || 1;

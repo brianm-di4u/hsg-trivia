@@ -406,8 +406,11 @@ transition:none !important;
 .qcard.has-art .qh{padding-top:2px;}
 .qcard.reveal .qart{animation:qreveal 0.62s cubic-bezier(0.2,0.8,0.2,1) both;}
 .qcard.reveal .qhead .ico{animation:badgeflip 0.62s 0.12s cubic-bezier(0.3,1.4,0.5,1) both;}
+.vane.vane-flip{animation:vaneflip 0.36s cubic-bezier(0.25,1.35,0.45,1) both;}
+.vane.vane-flip .ico{animation:badgeflip 0.36s cubic-bezier(0.3,1.4,0.5,1) both;}
 @keyframes qreveal{from{clip-path:inset(0 50% 0 50%);transform:scale(1.18);}to{clip-path:inset(0 0 0 0);transform:none;}}
 @keyframes badgeflip{0%{transform:perspective(320px) rotateY(90deg) scale(0.6);}70%{transform:perspective(320px) rotateY(-14deg) scale(1.1);}100%{transform:none;}}
+@keyframes vaneflip{0%{opacity:0.45;transform:perspective(360px) rotateX(-44deg) scale(0.95);}65%{opacity:1;transform:perspective(360px) rotateX(6deg) scale(1.03);}100%{opacity:1;transform:none;}}
 @keyframes fadeup{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
 .ans.right{background:var(--color-success);border-color:var(--color-success);color:#fff;opacity:1;animation:pop 0.32s ease-out;}
 .ans.right .key{background:#fff;color:var(--color-success);}
@@ -470,7 +473,7 @@ body[data-theme="dark"] .mcard.passport{background:repeating-linear-gradient(0de
 .win-art{margin:-16px -16px 10px;height:120px;}
 .slam{width:76px;height:76px;}
 }
-body.reduced .qcard.reveal .qart,body.reduced .qcard.reveal .qhead .ico,body.reduced .qcard.reveal .qcat,body.reduced .ans.right,
+body.reduced .qcard.reveal .qart,body.reduced .qcard.reveal .qhead .ico,body.reduced .qcard.reveal .qcat,body.reduced .vane.vane-flip,body.reduced .vane.vane-flip .ico,body.reduced .ans.right,
 body.reduced .ans.wrong,body.reduced .slam .stampimg,body.reduced .slam .stampc,body.reduced .slam::before,body.reduced .qcard.slammed{animation:none;}
 .status.rolled{display:flex;align-items:center;gap:10px;}
 .gauge{width:58px;height:58px;flex:0 0 auto;filter:drop-shadow(0 2px 2px rgba(0,0,0,0.3));}
@@ -2642,10 +2645,16 @@ if (tier >= 2) {
 },
 consolation: () => { const pan = rand(-0.15, 0.15); [[587.33, 0], [493.88, 0.16], [392, 0.32]].forEach(([f, t], i) => { tone({ type: 'sine', f, t, d: 0.5 - i * 0.06, v: 0.22, pan, pair: 5 }); tone({ type: 'triangle', f: f * 2, t, d: 0.18, v: 0.03, pan, pair: 6 }); }); },
 page: () => noise({ d: 0.18, v: 0.14, f: 3000, f2: 1500, qv: 0.5, pan: rand(-0.3, 0.3) }),
+vane: () => {
+const pan = rand(-0.15, 0.15);
+noise({ t: 0, d: 0.035, v: 0.16, type: 'bandpass', f: 3200, f2: 4600, qv: 2.2, pan });
+tone({ type: 'triangle', f: 1174.66, f2: 1046.5, t: 0, a: 0.003, d: 0.06, v: 0.2, pan });
+[1, 2.76, 5.4].forEach((m, i) => tone({ type: 'sine', f: 987.77 * m, t: 0.045, a: 0.004, d: 0.34 - i * 0.1, v: 0.22 / (i + 1), pan }));
+},
 achieve: () => { const pan = rand(-0.15, 0.15); [[783.99, 0], [1174.66, 0.13]].forEach(([f, t]) => { tone({ type: 'sine', f, t, d: 0.7, v: 0.3, pan }); tone({ type: 'triangle', f: f * 2.01, t, d: 0.35, v: 0.07, pan, pair: 6 }); }); noise({ t: 0.13, d: 0.3, v: 0.05, type: 'highpass', f: 6000, pan }); },
 };
 const STEAM_SOFT_TRIM = 1.24; // the softer steam's level against the classic one (the classic is 1); retuned for tighter median parity at default and full volume
-const TRIM = { click: 3.4, hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 3.85, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
+const TRIM = { click: 3.4, hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 3.85, vane: 1.55, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
 const play = (name, o, group = null, gaugeSet = liveGauge) => {
 trim = TRIM[name] || 1;
 const base = cueBase, prevCue = activeCue, prevGroup = activeGroup, prevGauge = activeGaugeSeq;
@@ -3214,7 +3223,7 @@ function summitRedraw() {
 const t = T(); const p = cur(); if (!canRedraw(p)) return false;
 const others = CATS.filter((c) => c.id !== t.pending.cat);
 t.pending.cat = others[G.rng.int(others.length)].id; t.pending.redraws = (t.pending.redraws | 0) + 1;
-log(`${p.name} spins the vane again: ${t.pending.cat}.`); sfx('click'); G.hooks.save({ decision: true }); G.hooks.update();
+log(`${p.name} spins the vane again: ${t.pending.cat}.`); sfx('vane'); G.hooks.save({ decision: true }); G.hooks.update();
 return true;
 }
 const usualWagerCap = (p = cur()) => Math.min(Math.max(0, p.tickets), Math.max(ECON.WAGER_BASE_CAP, Math.min(ECON.WAGER_MAX_CAP, Math.floor(p.tickets * ECON.WAGER_HOARD_SHARE))));
@@ -7370,7 +7379,7 @@ const tw = readyArtSrc('land-tower');
 return `<div class="mcard center summit">
         <div class="vane-copy" tabindex="0" role="region" aria-labelledby="mtitle"${waitArtAttr('land-tower', 'mbanner')}>
           <div class="mhead">${ico('tower', '#8C877C', '#FFFFFF', 44)}<h2 id="mtitle">The Summit question</h2></div>
-          <p class="vane">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">Win with a hard question in this category. Miss and you return to the Grand Promenade trailhead (${plural(hops(TRAILHEAD, TOWER, true), 'movement point')} to the Tower), losing up to one ticket. You keep your stamps.</p>
+          <p class="vane${(pd.redraws | 0) > 0 ? ' vane-flip' : ''}">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">Win with a hard question in this category. Miss and you return to the Grand Promenade trailhead (${plural(hops(TRAILHEAD, TOWER, true), 'movement point')} to the Tower), losing up to one ticket. You keep your stamps.</p>
           <p>You climbed to the 216-ft Mountain Tower. The weather vane swings to…</p>${tw ? `<div class="mbanner"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}
         </div>
         <div class="mfoot">${!ai && Game.canRedraw() ? btn('summit-redraw', 'Spin the vane again · once', { cls: 'ghost small', hint: 'S' }) : ''}${cont('Take the question')}</div>
