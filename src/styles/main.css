@@ -305,20 +305,23 @@ body[data-theme="dark"] .badge.claim { color: #FFB38A; } body[data-theme="dark"]
 .era-name { font-family: var(--font-serif-victorian); font-weight: 700; font-size: 1.15rem; }
 .era-yrs { font-family: var(--font-mono); font-size: 0.85rem; font-weight: 700; }
 .era-sum { font-size: 0.88rem; }
-.era-card[data-era="frontier"] { --era-bg: #D8DFE0; --era-accent: #8E3B2B; }
-.era-card[data-era="gilded-spa"] { --era-bg: #EADFC3; --era-accent: #A9432C; }
-.era-card[data-era="roaring"] { --era-bg: #E3DCCB; --era-accent: #9B7514; }
-.era-card[data-era="midcentury"] { --era-bg: #DCE6EA; --era-accent: #207294; }
-.era-card[data-era="revival"] { --era-bg: #E4DAC6; --era-accent: #856032; }
-.era-card[data-era="modern"] { --era-bg: #D5E1EC; --era-accent: #1E4E79; }
+:is(.era-card, .quiz-wrap)[data-era="frontier"] { --era-bg: #D8DFE0; --era-accent: #8E3B2B; }
+:is(.era-card, .quiz-wrap)[data-era="gilded-spa"] { --era-bg: #EADFC3; --era-accent: #A9432C; }
+:is(.era-card, .quiz-wrap)[data-era="roaring"] { --era-bg: #E3DCCB; --era-accent: #9B7514; }
+:is(.era-card, .quiz-wrap)[data-era="midcentury"] { --era-bg: #DCE6EA; --era-accent: #207294; }
+:is(.era-card, .quiz-wrap)[data-era="revival"] { --era-bg: #E4DAC6; --era-accent: #856032; }
+:is(.era-card, .quiz-wrap)[data-era="modern"] { --era-bg: #D5E1EC; --era-accent: #1E4E79; }
 body[data-theme="dark"] .era-card { color: var(--color-text); }
-body[data-theme="dark"] .era-card[data-era="frontier"] { --era-bg: #262028; --era-accent: #D98E73; }
-body[data-theme="dark"] .era-card[data-era="gilded-spa"] { --era-bg: #282224; --era-accent: #E59F67; }
-body[data-theme="dark"] .era-card[data-era="roaring"] { --era-bg: #27231E; --era-accent: #E3BE57; }
-body[data-theme="dark"] .era-card[data-era="midcentury"] { --era-bg: #1D252E; --era-accent: #67BCD9; }
-body[data-theme="dark"] .era-card[data-era="revival"] { --era-bg: #26221F; --era-accent: #CAA774; }
-body[data-theme="dark"] .era-card[data-era="modern"] { --era-bg: #1E2331; --era-accent: #84AFDF; }
-.quiz-wrap[data-era="roaring"] .qcard { border-color: #D4AF37; }
+body[data-theme="dark"] :is(.era-card, .quiz-wrap)[data-era="frontier"] { --era-bg: #262028; --era-accent: #D98E73; }
+body[data-theme="dark"] :is(.era-card, .quiz-wrap)[data-era="gilded-spa"] { --era-bg: #282224; --era-accent: #E59F67; }
+body[data-theme="dark"] :is(.era-card, .quiz-wrap)[data-era="roaring"] { --era-bg: #27231E; --era-accent: #E3BE57; }
+body[data-theme="dark"] :is(.era-card, .quiz-wrap)[data-era="midcentury"] { --era-bg: #1D252E; --era-accent: #67BCD9; }
+body[data-theme="dark"] :is(.era-card, .quiz-wrap)[data-era="revival"] { --era-bg: #26221F; --era-accent: #CAA774; }
+body[data-theme="dark"] :is(.era-card, .quiz-wrap)[data-era="modern"] { --era-bg: #1E2331; --era-accent: #84AFDF; }
+.quiz-wrap[data-era]:not([data-era="any"]) .quiz-top { border-color: var(--era-accent); border-left-width: 7px; }
+.quiz-wrap[data-era]:not([data-era="any"]) .qcard { border-inline-color: var(--era-accent); border-bottom-color: var(--era-accent); }
+.quiz-wrap[data-era]:not([data-era="any"]) .qcard.has-art { border-top: 2px solid var(--era-accent); }
+.quiz-wrap[data-era]:not([data-era="any"]) > .mfoot { border-inline-color: var(--era-accent); border-bottom-color: var(--era-accent); }
 .rc-head { position: relative; min-height: 96px; margin: 4px 0 6px; }
 .rc-head .pc-greet { margin-right: 96px; }
 .rc-tier { font-weight: 700; color: var(--color-muted); margin: 0; font-size: 1.05rem; }

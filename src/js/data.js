@@ -21,17 +21,6 @@ export const CAT = Object.fromEntries(CATS.map((c) => [c.id, c]));
 
 export const ERAS = TIMELINE.eras;
 export const ERA = Object.fromEntries(ERAS.map((e) => [e.id, e]));
-// Era palette defaults from shared/design/tokens.js ERA_PALETTE (bg / accent / ink).
-export const ERA_TINT = {
-  ancient: ['#1F3324', '#5C7A3A', '#EDEAE2'],
-  frontier: ['#C9D3D6', '#8E3B2B', '#2A2420'],
-  'gilded-spa': ['#E6D7B5', '#A9432C', '#1F2A24'],
-  roaring: ['#14121F', '#D4AF37', '#D8CFBD'],
-  midcentury: ['#8FD0E8', '#E2553D', '#222222'],
-  revival: ['#3E3528', '#8C6A3F', '#EDE3C8'],
-  modern: ['#1E4E79', '#3FA7A0', '#F6F3EC'],
-  any: ['#F3E9D2', '#1F2F5C', '#1F2F5C'],
-};
 
 export const DIFFS = ['easy', 'medium', 'hard'];
 export const DIFF_WEIGHT = { easy: 1, medium: 1.4, hard: 1.8 };
