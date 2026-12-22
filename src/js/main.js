@@ -132,7 +132,9 @@ function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, 
   if (snap && afterAnswer) {
     // Saved right after an answer scores: store the state endTurn will reach (the next player's turn), so that reloading
     // neither re-asks the question nor undoes the result. A missed Summit question sends the token to the trailhead.
-    if (G.state.question && G.state.question.purpose === 'summit') snap.players[snap.turn].node = TRAILHEAD;
+    const curSnap = snap.players[snap.turn];
+    if (G.state.question && G.state.question.purpose === 'summit') { curSnap.node = TRAILHEAD; curSnap.ascentSteep = false; curSnap.ascentPrep = false; }
+    else if (G.state.question && G.state.question.purpose === 'steepClimb' && G.state.question.correct && curSnap.node === 63) curSnap.node = 64;
     snap.turn = (snap.turn + 1) % snap.players.length;
     if (snap.turn === 0) snap.round++;
   }
@@ -1350,7 +1352,7 @@ function publicState() {
     scene: st.scene, mode: st.mode, settings: st.settings, asked: st.asked,
     trail: t ? { target: t.target, qdiff: Game.qdiffOf(t), timerStart: t.timerStart ?? null, timerMixed: t.timerMixed === true, timer: Game.trailTimer(t), round: t.round, turn: t.turn, phase: t.phase, roll: t.roll, rollSeq: t.rollSeq || 0, rerolled: t.rerolled, sel: t.sel,
       dests: t.dests.map((d) => d.node), destPaths: t.dests.map((d) => d.path),
-      players: t.players.map(({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap }) => ({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap: lap | 0 })),
+      players: t.players.map(({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap, ascentSteep, ascentPrep }) => ({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap: lap | 0, ascentSteep: !!ascentSteep, ascentPrep: !!ascentPrep })),
       pending: t.pending, winner: t.winner, runId: G.lastRecord?.runId, finishSnapshot: G.lastRecord?.snapshot || null, lapBell: !!t.lapBell, final: t.final || null, log: t.log.slice(0, 6) } : null,
     question: st.question, quiz: st.quiz,
     board: { nodes: NODES.length, start: START, tower: TOWER, trailhead: TRAILHEAD, spurEntry: SPUR_ENTRY, trolleys: TROLLEYS, landmarks: LANDMARK, vents: VENT_PAIRS,

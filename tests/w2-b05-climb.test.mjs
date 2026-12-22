@@ -63,16 +63,21 @@ export const tests = [
       t.expect(r63.full !== r66.full, 'accessible button labels for 63 and 66 differ before committing');
       await maybeShot(t, 'w2b05-fork62-roll2');
 
-      // 3. Choose 63 via UI (keyboard/click) -> landing announces 3 remaining + roll 1 returns, no extra ticket, then roll 1 forces retreat to 62 only.
+      // 3. Choose 63 via UI (keyboard/click) -> W6-S3-02 opens capped Hard steepClimb check; missing stays put on 63 with 0 extra tickets, then roll 1 forces retreat to 62 only.
       const tixBefore = (await t.state()).trail.players[0].tickets;
       const btn63 = t.page.locator('#panel .dest[data-arg="63"]');
       if (t.viewport === 'mobile') await btn63.tap();
       else { await waitFor(t, (x) => x.ui.keyGuard === 0, 2000, 'keyGuard clear'); await btn63.focus(); await t.page.keyboard.press('Enter'); }
+      const q63 = await phase(t, 'question');
+      t.equal(q63.question.purpose, 'steepClimb', 'first landing on Short Cut 63 opens steepClimb question');
+      t.equal(q63.question.difficulty, 'hard', 'steepClimb question is hard');
+      await t.game('act', 'answer', 'wrong');
+      await phase(t, 'feedback');
+      await t.game('act', 'continue');
       await waitFor(t, (x) => x.trail.phase === 'roll' && x.trail.players[0].node === 63, 4000, 'settled on 63');
       const after63 = await t.state();
-      t.equal(after63.trail.players[0].tickets, tixBefore, 'no farmable bonus on Short Cut landing');
-      t.expect(/3 movement points/i.test(after63.trail.log[0]) && /Roll 1 returns/i.test(after63.trail.log[0]),
-        'landing log retains progress and next-roll rule after handoff: ' + after63.trail.log[0]);
+      t.equal(after63.trail.players[0].tickets, tixBefore, 'no farmable bonus on Short Cut miss');
+      t.equal(after63.trail.players[0].ascentSteep, true, 'steepClimb cap marked spent for this ascent');
 
       await t.game('act', 'roll', 1);
       const s63r1 = await phase(t, 'choose');
@@ -80,16 +85,21 @@ export const tests = [
       const rows63 = await destRows(t);
       t.expect(/Return/i.test(rows63[0].note) && /5 movement points/.test(rows63[0].note), '63->62 shows Return + 5 movement points: ' + rows63[0].full);
 
-      // 4. Separate trial: choose 66 from fork 62 on roll 2 -> roll 1 offers 65 (Return, 4 left) and 67 (Uphill, 2 left).
-      await t.game('setState', { trail: { phase: 'roll', roll: null, dests: [], rerolled: false, players: [{ node: 62, stamps: ALL.slice(0, 4), tickets: 5 }] } });
+      // 4. Separate trial: choose 66 from fork 62 on roll 2 -> opens capped once-per-ascent spurPrep check, then 67 settles directly without re-asking.
+      await t.game('setState', { trail: { phase: 'roll', roll: null, dests: [], rerolled: false, players: [{ node: 62, stamps: ALL.slice(0, 4), tickets: 5, ascentPrep: false, ascentSteep: false }] } });
       await t.game('act', 'roll', 2);
       await phase(t, 'choose');
       const btn66 = t.page.locator('#panel .dest[data-arg="66"]');
       if (t.viewport === 'mobile') await btn66.tap(); else await btn66.click();
+      const q66 = await phase(t, 'question');
+      t.equal(q66.question.purpose, 'spurPrep', 'first landing on Peak Trail 66 opens capped spurPrep check');
+      await t.game('act', 'answer', 'wrong');
+      await phase(t, 'feedback');
+      await t.game('act', 'continue');
       await waitFor(t, (x) => x.trail.phase === 'roll' && x.trail.players[0].node === 66, 4000, 'settled on 66');
       const after66 = await t.state();
-      t.equal(after66.trail.players[0].tickets, 5, 'no farmable bonus on Peak Trail landing');
-      t.expect(/3 movement points/i.test(after66.trail.log[0]), 'Peak Trail 66 landing logs 3 movement points: ' + after66.trail.log[0]);
+      t.equal(after66.trail.players[0].tickets, 5, 'zero knockback and no bonus on spurPrep miss');
+      t.equal(after66.trail.players[0].ascentPrep, true, 'spurPrep cap marked spent for this ascent');
 
       await t.game('act', 'roll', 1);
       const s66r1 = await phase(t, 'choose');
@@ -102,7 +112,7 @@ export const tests = [
       t.expect(r65.name === r67.name && r65.full !== r67.full, 'repeated Peak Trail names distinguished without color');
       await maybeShot(t, 'w2b05-peak66-roll1');
 
-      // 5. Advance to 67 and roll 1 -> 66 (Return, 3 left) and 68 (Uphill, 1 left).
+      // 5. Advance to 67 (ascentPrep already spent -> quick climb step without second question) and roll 1 -> 66 (Return, 3 left) and 68 (Uphill, 1 left).
       const btn67 = t.page.locator('#panel .dest[data-arg="67"]');
       if (t.viewport === 'mobile') await btn67.tap(); else await btn67.click();
       await waitFor(t, (x) => x.trail.phase === 'roll' && x.trail.players[0].node === 67, 4000, 'settled on 67');
@@ -178,15 +188,19 @@ export const tests = [
         await t.waitForStable(4000);
       }
 
-      // Roll 3 from trailhead 6 -> choose fork 62 -> roll 1 -> compare 65 (4 left) vs 61 (6 left).
+      // Roll 3 from trailhead 6 -> choose fork 62 -> Summit miss reset ascentPrep so fork 62 opens capped spurPrep -> roll 1 -> 65 settles directly.
       await t.game('act', 'roll', 3);
       await phase(t, 'choose');
       const r62 = (await destRows(t)).find((r) => r.id === 62);
       t.expect(r62 && /5 movement points/.test(r62.note), 'fork 62 shows 5 movement points from trailhead: ' + r62?.full);
       await t.game('act', 'choose', 62);
+      const q62 = await phase(t, 'question');
+      t.equal(q62.question.purpose, 'spurPrep', 'Summit miss reset ascentPrep so fork 62 opens capped spurPrep check');
+      await t.game('act', 'answer', 'wrong');
+      await phase(t, 'feedback');
+      await t.game('act', 'continue');
       await waitFor(t, (x) => x.trail.phase === 'roll' && x.trail.players[0].node === 62, 4000, 'landed at 62');
-      t.equal((await t.state()).trail.players[0].tickets, 5, 'still 5 tickets after fork landing');
-      t.expect(/5 movement points/i.test((await t.state()).trail.log[0]), 'fork landing logs 5 movement points');
+      t.equal((await t.state()).trail.players[0].tickets, 5, 'still 5 tickets after fork spurPrep miss');
 
       await t.game('act', 'roll', 1);
       await phase(t, 'choose');
@@ -198,7 +212,7 @@ export const tests = [
       await t.game('act', 'choose', 65);
       await waitFor(t, (x) => x.trail.phase === 'roll' && x.trail.players[0].node === 65, 4000, 'landed at 65');
       const s65 = await t.state();
-      t.equal([s65.trail.players[0].tickets, s65.trail.winner], [5, null], 'no extra ticket or automatic win on 65');
+      t.equal([s65.trail.players[0].tickets, s65.trail.winner], [5, null], 'no extra ticket or automatic win on 65 (ascentPrep already spent)');
       t.expect(/4 movement points/i.test(s65.trail.log[0]), '65 landing announces 4 movement points: ' + s65.trail.log[0]);
 
       // Multiplayer Final Lap regression guard: first qualifier grants unqualified rival 3 free Express rides.

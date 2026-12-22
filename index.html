@@ -2932,7 +2932,7 @@ players: seats.map((s, i) => {
 const name = (s.name || '').trim() || defaults[i];
 const persona = s.kind === 'ai' ? (s.persona && AI_PERSONAS[s.persona] ? s.persona : defaults[i]) : undefined;
 return { id: i, name, persona, kind: s.kind === 'ai' ? 'ai' : 'human', level: s.level || 'medium', shape: TOKEN_SHAPES[i], color: TOKEN_COLORS[i],
-node: START, stamps: [], tickets: ECON.START_TICKETS, rerolls: 0, skill: 0.35, skip: false, correct: 0, answered: 0, catStats: {}, streak: 0 };
+node: START, stamps: [], tickets: ECON.START_TICKETS, rerolls: 0, skill: 0.35, skip: false, correct: 0, answered: 0, catStats: {}, streak: 0, ascentSteep: false, ascentPrep: false };
 }),
 pending: null, log: [], winner: null, lastTurnAt: Date.now(),
 };
@@ -3023,6 +3023,12 @@ t.pending = { kind: 'postcard', ev }; t.phase = 'postcard'; log(`${p.name} found
 }
 case 'jury': t.pending = { kind: 'jury' }; t.phase = 'jury'; sfx('gavel'); break;
 case 'tower': t.pending = { kind: 'summit', cat: CATS[G.rng.int(CATS.length)].id }; t.phase = 'summit'; sfx('bell'); log(`${p.name} reached the Mountain Tower! Summit question time.`); if (p.kind === 'human') events = [trailEvent(t, p, { ev: 'summit' })]; break;
+case 'trail': {
+if (eligible(p) && n.spur) {
+if (n.steep && !p.ascentSteep) return ask(CATS[G.rng.int(CATS.length)].id, 'steepClimb');
+if (!n.steep && !p.ascentPrep) return ask(CATS[G.rng.int(CATS.length)].id, 'spurPrep');
+}
+}
 default: {
 if (eligible(p) && (n.spur || p.node === TRAILHEAD)) {
 const ci = climbInfo(p.node, p.node);
@@ -3047,9 +3053,9 @@ G.hooks.update(); aiMaybe();
 function ask(category, purpose, extra = {}, events = null) {
 clearTimers();
 const t = T(); const p = cur();
-const forceDiff = purpose === 'summit' || (purpose === 'expressLandmark' && ECON.EXPRESS_HARD) ? 'hard' : undefined;
+const forceDiff = (purpose === 'summit' || purpose === 'steepClimb' || (purpose === 'expressLandmark' && ECON.EXPRESS_HARD)) ? 'hard' : undefined;
 const landmark = ['landmark', 'warpLandmark', 'expressLandmark'].includes(purpose) ? DISTRICTS.find((x) => x.cat === category) : null;
-const q = pickQuestion(G.rng, G.state.asked, { category, skill: questionSkill(p), difficulty: forceDiff, strict: purpose === 'summit', place: landmark && landmark.key });
+const q = pickQuestion(G.rng, G.state.asked, { category, skill: questionSkill(p), difficulty: forceDiff, strict: purpose === 'summit' || purpose === 'steepClimb', place: landmark && landmark.key });
 G.hooks.seen();
 G.state.question = makeQuestion(q, G.rng, purpose);
 Object.assign(G.state.question, { hadStamp: p.stamps.includes(category) }, extra);
@@ -3169,6 +3175,18 @@ p.tickets -= lost;
 out.push(`${lost ? '−1 ticket' : 'No ticket lost'} · Back to Grand Promenade (6)`);
 }
 break;
+case 'steepClimb':
+p.ascentSteep = true;
+if (q.correct) {
+if (p.node === 63) out.push('Footing held! +1 uphill stride to Short Cut (1 pt to Tower)');
+else { p.tickets += 1; out.push('Footing steady · +1 ticket for the Summit'); }
+} else out.push('No retreat · keep climbing');
+break;
+case 'spurPrep':
+p.ascentPrep = true;
+if (q.correct) { p.tickets += 1; out.push('+1 ticket · Summit prep'); }
+else out.push('No knockback · keep climbing');
+break;
 default:
 }
 if (q.correct && out.length === 0) out.push('Well done');
@@ -3208,11 +3226,22 @@ if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t)
 G.state.question = null; t.phase = 'moving'; G.hooks.update();
 G.hooks.moveToken(p, [p.node, TRAILHEAD], () => {
 p.node = TRAILHEAD;
+p.ascentSteep = false;
+p.ascentPrep = false;
 const rem = hops(TRAILHEAD, TOWER, true);
 const sc = stampCount(p);
 log(`${p.name} returns to ${NODES[TRAILHEAD].name} — ${rem} movement points to the Mountain Tower (${sc} ${sc === 1 ? 'stamp' : 'stamps'}, ${p.tickets} ${p.tickets === 1 ? 'ticket' : 'tickets'}).`);
 endTurn();
 }, 'summitReturn');
+return;
+}
+if (q && q.purpose === 'steepClimb' && q.correct && p.node === 63) {
+G.state.question = null; t.phase = 'moving'; G.hooks.update();
+G.hooks.moveToken(p, [63, 64], () => {
+p.node = 64;
+log(`${p.name} strides uphill to ${NODES[64].name} — 1 movement point to the Mountain Tower. Any roll reaches the Tower.`);
+endTurn();
+});
 return;
 }
 G.state.question = null; return endTurn();
@@ -3402,7 +3431,7 @@ const el = eligible(p);
 if (node === TOWER) return el ? 1000 : -5;
 let s = 0;
 if (n.type === 'landmark') s = !el && !p.stamps.includes(n.cat) ? 120 : (el ? 14 : 18);
-else if (n.spur) s = el ? 200 - hops(node, TOWER, el) * 10 : 0;
+else if (n.spur) s = el ? 200 - hops(node, TOWER, el) * 10 + (node === 63 ? (p.ascentSteep ? -4 : 4) : 0) : 0;
 else if (n.type === 'warp') {
 if (!el) s = 60;
 else {
@@ -5517,7 +5546,8 @@ const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const validPlayer = (p) => object(p) && int(p.node, 0, NODES.length - 1) && (p.kind === 'human' || p.kind === 'ai') && typeof p.name === 'string'
 && Array.isArray(p.stamps) && p.stamps.every(isLandmarkCat)
-&& num(p.tickets) && num(p.skill) && num(p.correct) && num(p.answered) && num(p.streak) && object(p.catStats) && (p.kind !== 'ai' || ['easy', 'medium', 'hard'].includes(p.level));
+&& num(p.tickets) && num(p.skill) && num(p.correct) && num(p.answered) && num(p.streak) && object(p.catStats) && (p.kind !== 'ai' || ['easy', 'medium', 'hard'].includes(p.level))
+&& (!own(p, 'ascentSteep') || typeof p.ascentSteep === 'boolean') && (!own(p, 'ascentPrep') || typeof p.ascentPrep === 'boolean');
 const validTrail = (t) => object(t) && TARGET_SIZES.includes(t.target) && int(t.round, 1, 1e6) && Array.isArray(t.players) && t.players.length >= 1 && t.players.length <= 6
 && t.players.every((p, i) => validPlayer(p) && p.id === i && new Set(p.stamps).size === p.stamps.length
 && (!own(p, 'rerolls') || int(p.rerolls, 0, 1e6))) && int(t.turn, 0, t.players.length - 1) && PHASES.has(t.phase) && Array.isArray(t.log) && Array.isArray(t.dests)
@@ -5585,6 +5615,14 @@ break;
 case 'landmark': case 'expressLandmark': case 'warpLandmark':
 if (at.type !== 'landmark' || at.cat !== bank.category || (q.landmarkCat && q.landmarkCat !== at.cat)) return null;
 if (q.purpose !== 'landmark') extra.landmarkCat = at.cat;
+t.pending = null;
+break;
+case 'steepClimb':
+if (!at.spur || !at.steep || stampCount(p) < t.target || p.ascentSteep || bank.difficulty !== 'hard') return null;
+t.pending = null;
+break;
+case 'spurPrep':
+if (!at.spur || at.steep || at.type !== 'trail' || stampCount(p) < t.target || p.ascentPrep) return null;
 t.pending = null;
 break;
 default: return null;
@@ -6705,7 +6743,8 @@ const nextWord = ci.onlyRetreatOn1
 : ci.dir === 'up' && (p.node === TRAIL_FORK || id === 65 || id === 66) && ci.canAdvanceOn1
 ? ' · roll 1 can advance'
 : '';
-return `${dirWord ? dirWord + ' · ' : ''}${remWord} · ${costWord}${nextWord}`;
+const steepCue = ci.steep && !p.ascentSteep ? (id === 63 ? ' · Hard check: +1 stride' : ' · Hard check: +1 ticket') : '';
+return `${dirWord ? dirWord + ' · ' : ''}${remWord} · ${costWord}${nextWord}${steepCue}`;
 }
 return `${dirWord ? dirWord + ' · ' : ''}${remWord}`;
 }
@@ -6968,6 +7007,10 @@ warpLandmark: () => `<strong>Time-warp landmark!</strong> Answer to win the <str
 wager: () => `<strong>Post Time</strong> · wager: ${plural(q.wager || 0, 'ticket')}${q.chosen === null ? ` reserved · ${Game.freeTickets(p, q)} free` : ''}${q.difficulty === 'hard' ? ' · hard question pays double' : ''}`,
 jury: () => '<strong>Grand Jury</strong> · miss it and you sit out your next turn',
 summit: () => '<strong>Summit question</strong> · answer correctly to win the game!',
+steepClimb: () => p.node === 63
+? '<strong>Short Cut steep climb</strong> · hard question: right strides 1 space uphill; miss holds position'
+: '<strong>Short Cut steep climb</strong> · hard question: right earns +1 ticket; miss holds position',
+spurPrep: () => `<strong>Summit prep</strong> · ${esc(n.name)} · right earns +1 ticket; miss holds position`,
 }[q.purpose] || (() => ''))();
 const said = ai && q.chosen !== null && G.say && G.say.pid === p.id ? `<p class="ai-banner ai-quote">${esc(p.name)}: “${esc(G.say.text)}”</p>` : '';
 const intro = ai && q.chosen === null ? `<p class="ai-banner">${esc(p.name)} is answering…</p>` : '';
@@ -7490,7 +7533,7 @@ update();
 }
 function helpHTML() {
 const legend = CATS.map((c) => { const d = DISTRICTS.find((x) => x.cat === c.id); return `<li>${ico(c.icon, c.color, c.ink, 30)}<span><strong>${esc(c.id)}</strong><small>${esc(d.name)} · stamp: ${esc(d.stamp)}</small></span></li>`; }).join('');
-const sp = [['landmark', 'landmark', 'Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'], ['start', 'star', 'Start (Arlington Lawn): starting star and trolley stop'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to an unstamped landmark (or to the Grand Promenade trailhead once you hold your stamp target)'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', 'Grand Jury: miss a Legends question and lose a turn'], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Peak Trail costs 1 movement point per space, Short Cut costs 2 (both branches cost 5 from the Trail fork), and extra movement stops at the Mountain Tower']];
+const sp = [['landmark', 'landmark', 'Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'], ['start', 'star', 'Start (Arlington Lawn): starting star and trolley stop'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to an unstamped landmark (or to the Grand Promenade trailhead once you hold your stamp target)'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', 'Grand Jury: miss a Legends question and lose a turn'], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Peak Trail costs 1 movement point per space (one Summit-prep check per climb for +1 ticket), Short Cut costs 2 (one Hard steep-grade check per climb for a +1 uphill stride from lower Short Cut; both branches cost 5 from the Trail fork), and extra movement stops at the Mountain Tower']];
 return `<div class="page-card help-card"><h2>How to play</h2>
     <p><strong>Goal:</strong> collect your stamp target (4, 6 or 8 district stamps), climb from the Grand Promenade trailhead to the Mountain Tower, and answer the Summit question.</p>
     <ol class="rules"><li>Roll the steam gauge (1–6) and spend your movement along a path without doubling back — only the Mountain Tower absorbs extra movement. Highlighted spaces show where you can stop.</li>
@@ -7673,7 +7716,9 @@ function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, 
 const t = G.state.trail; if (!t) return;
 const snap = terminal || t.phase === 'over' ? null : JSON.parse(JSON.stringify(inQuestion ? { ...t, question: G.state.question } : decision ? t : { ...t, phase: 'roll', roll: null, dests: [], pending: null }));
 if (snap && afterAnswer) {
-if (G.state.question && G.state.question.purpose === 'summit') snap.players[snap.turn].node = TRAILHEAD;
+const curSnap = snap.players[snap.turn];
+if (G.state.question && G.state.question.purpose === 'summit') { curSnap.node = TRAILHEAD; curSnap.ascentSteep = false; curSnap.ascentPrep = false; }
+else if (G.state.question && G.state.question.purpose === 'steepClimb' && G.state.question.correct && curSnap.node === 63) curSnap.node = 64;
 snap.turn = (snap.turn + 1) % snap.players.length;
 if (snap.turn === 0) snap.round++;
 }
@@ -8805,7 +8850,7 @@ return JSON.parse(JSON.stringify({
 scene: st.scene, mode: st.mode, settings: st.settings, asked: st.asked,
 trail: t ? { target: t.target, qdiff: Game.qdiffOf(t), timerStart: t.timerStart ?? null, timerMixed: t.timerMixed === true, timer: Game.trailTimer(t), round: t.round, turn: t.turn, phase: t.phase, roll: t.roll, rollSeq: t.rollSeq || 0, rerolled: t.rerolled, sel: t.sel,
 dests: t.dests.map((d) => d.node), destPaths: t.dests.map((d) => d.path),
-players: t.players.map(({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap }) => ({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap: lap | 0 })),
+players: t.players.map(({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap, ascentSteep, ascentPrep }) => ({ id, name, persona, kind, level, node, stamps, tickets, rerolls, skill, skip, correct, answered, shape, color, lap: lap | 0, ascentSteep: !!ascentSteep, ascentPrep: !!ascentPrep })),
 pending: t.pending, winner: t.winner, runId: G.lastRecord?.runId, finishSnapshot: G.lastRecord?.snapshot || null, lapBell: !!t.lapBell, final: t.final || null, log: t.log.slice(0, 6) } : null,
 question: st.question, quiz: st.quiz,
 board: { nodes: NODES.length, start: START, tower: TOWER, trailhead: TRAILHEAD, spurEntry: SPUR_ENTRY, trolleys: TROLLEYS, landmarks: LANDMARK, vents: VENT_PAIRS,

@@ -27,7 +27,8 @@ const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const validPlayer = (p) => object(p) && int(p.node, 0, NODES.length - 1) && (p.kind === 'human' || p.kind === 'ai') && typeof p.name === 'string'
   && Array.isArray(p.stamps) && p.stamps.every(isLandmarkCat)
-  && num(p.tickets) && num(p.skill) && num(p.correct) && num(p.answered) && num(p.streak) && object(p.catStats) && (p.kind !== 'ai' || ['easy', 'medium', 'hard'].includes(p.level));
+  && num(p.tickets) && num(p.skill) && num(p.correct) && num(p.answered) && num(p.streak) && object(p.catStats) && (p.kind !== 'ai' || ['easy', 'medium', 'hard'].includes(p.level))
+  && (!own(p, 'ascentSteep') || typeof p.ascentSteep === 'boolean') && (!own(p, 'ascentPrep') || typeof p.ascentPrep === 'boolean');
 export const validTrail = (t) => object(t) && TARGET_SIZES.includes(t.target) && int(t.round, 1, 1e6) && Array.isArray(t.players) && t.players.length >= 1 && t.players.length <= 6
   && t.players.every((p, i) => validPlayer(p) && p.id === i && new Set(p.stamps).size === p.stamps.length
     && (!own(p, 'rerolls') || int(p.rerolls, 0, 1e6))) && int(t.turn, 0, t.players.length - 1) && PHASES.has(t.phase) && Array.isArray(t.log) && Array.isArray(t.dests)
@@ -100,6 +101,14 @@ export function restoreDecision(t, rules) {
     case 'landmark': case 'expressLandmark': case 'warpLandmark':
       if (at.type !== 'landmark' || at.cat !== bank.category || (q.landmarkCat && q.landmarkCat !== at.cat)) return null;
       if (q.purpose !== 'landmark') extra.landmarkCat = at.cat;
+      t.pending = null;
+      break;
+    case 'steepClimb':
+      if (!at.spur || !at.steep || stampCount(p) < t.target || p.ascentSteep || bank.difficulty !== 'hard') return null;
+      t.pending = null;
+      break;
+    case 'spurPrep':
+      if (!at.spur || at.steep || at.type !== 'trail' || stampCount(p) < t.target || p.ascentPrep) return null;
       t.pending = null;
       break;
     default: return null;

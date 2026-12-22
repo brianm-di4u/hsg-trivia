@@ -593,7 +593,8 @@ function climbNote(p, t, id) {
         : ci.dir === 'up' && (p.node === TRAIL_FORK || id === 65 || id === 66) && ci.canAdvanceOn1
           ? ' · roll 1 can advance'
           : '';
-    return `${dirWord ? dirWord + ' · ' : ''}${remWord} · ${costWord}${nextWord}`;
+    const steepCue = ci.steep && !p.ascentSteep ? (id === 63 ? ' · Hard check: +1 stride' : ' · Hard check: +1 ticket') : '';
+    return `${dirWord ? dirWord + ' · ' : ''}${remWord} · ${costWord}${nextWord}${steepCue}`;
   }
   return `${dirWord ? dirWord + ' · ' : ''}${remWord}`;
 }
@@ -871,6 +872,10 @@ function modalHTML() {
         wager: () => `<strong>Post Time</strong> · wager: ${plural(q.wager || 0, 'ticket')}${q.chosen === null ? ` reserved · ${Game.freeTickets(p, q)} free` : ''}${q.difficulty === 'hard' ? ' · hard question pays double' : ''}`,
         jury: () => '<strong>Grand Jury</strong> · miss it and you sit out your next turn',
         summit: () => '<strong>Summit question</strong> · answer correctly to win the game!',
+        steepClimb: () => p.node === 63
+          ? '<strong>Short Cut steep climb</strong> · hard question: right strides 1 space uphill; miss holds position'
+          : '<strong>Short Cut steep climb</strong> · hard question: right earns +1 ticket; miss holds position',
+        spurPrep: () => `<strong>Summit prep</strong> · ${esc(n.name)} · right earns +1 ticket; miss holds position`,
       }[q.purpose] || (() => ''))();
       const said = ai && q.chosen !== null && G.say && G.say.pid === p.id ? `<p class="ai-banner ai-quote">${esc(p.name)}: “${esc(G.say.text)}”</p>` : '';
       const intro = ai && q.chosen === null ? `<p class="ai-banner">${esc(p.name)} is answering…</p>` : '';
@@ -1444,7 +1449,7 @@ export function coachAction(kind) {
 // ---------- help & settings ----------
 function helpHTML() {
   const legend = CATS.map((c) => { const d = DISTRICTS.find((x) => x.cat === c.id); return `<li>${ico(c.icon, c.color, c.ink, 30)}<span><strong>${esc(c.id)}</strong><small>${esc(d.name)} · stamp: ${esc(d.stamp)}</small></span></li>`; }).join('');
-  const sp = [['landmark', 'landmark', 'Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'], ['start', 'star', 'Start (Arlington Lawn): starting star and trolley stop'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to an unstamped landmark (or to the Grand Promenade trailhead once you hold your stamp target)'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', 'Grand Jury: miss a Legends question and lose a turn'], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Peak Trail costs 1 movement point per space, Short Cut costs 2 (both branches cost 5 from the Trail fork), and extra movement stops at the Mountain Tower']];
+  const sp = [['landmark', 'landmark', 'Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'], ['start', 'star', 'Start (Arlington Lawn): starting star and trolley stop'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to an unstamped landmark (or to the Grand Promenade trailhead once you hold your stamp target)'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', 'Grand Jury: miss a Legends question and lose a turn'], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Peak Trail costs 1 movement point per space (one Summit-prep check per climb for +1 ticket), Short Cut costs 2 (one Hard steep-grade check per climb for a +1 uphill stride from lower Short Cut; both branches cost 5 from the Trail fork), and extra movement stops at the Mountain Tower']];
   return `<div class="page-card help-card"><h2>How to play</h2>
     <p><strong>Goal:</strong> collect your stamp target (4, 6 or 8 district stamps), climb from the Grand Promenade trailhead to the Mountain Tower, and answer the Summit question.</p>
     <ol class="rules"><li>Roll the steam gauge (1–6) and spend your movement along a path without doubling back — only the Mountain Tower absorbs extra movement. Highlighted spaces show where you can stop.</li>

@@ -105,18 +105,26 @@ export const tests = [
       t.expect(/5 pts to Tower/.test(r[0].dist) && /5 pts to Tower/.test(r[1].dist), 'both display 5 pts to Tower');
       t.expect(/Trail fork · 5 movement points/i.test(await t.page.locator('#panel .objective').innerText()), 'objective shows Trail fork · 5 movement points');
 
-      // 2. Traveler A rolls 2 and takes Short Cut 63 (3 pts left) -> A leads B (5 pts left).
+      // 2. Traveler A rolls 2 and takes Short Cut 63 (3 pts left) -> resolve capped steepClimb check (miss keeps A at 63) -> A leads B (5 pts left).
       await t.game('act', 'roll', 2);
       await phase(t, 'choose');
       await t.game('act', 'choose', 63);
+      await phase(t, 'question');
+      await t.game('act', 'answer', 'wrong');
+      await phase(t, 'feedback');
+      await t.game('act', 'continue');
       await waitFor(t, (x) => x.trail.turn === 1 && x.trail.phase === 'roll', 4000, 'B turn after A lands on 63');
       r = await roster(t);
       t.equal(r.map((x) => x.ahead), [true, false], 'A at 63 (3 pts) leads B at 62 (5 pts)');
 
-      // 3. Traveler B rolls 2 and takes Peak Trail 66 (3 pts left) -> tied again (3 vs 3), lead clears!
+      // 3. Traveler B rolls 2 and takes Peak Trail 66 (3 pts left) -> resolve capped spurPrep check -> tied again (3 vs 3), lead clears!
       await t.game('act', 'roll', 2);
       await phase(t, 'choose');
       await t.game('act', 'choose', 66);
+      await phase(t, 'question');
+      await t.game('act', 'answer', 'wrong');
+      await phase(t, 'feedback');
+      await t.game('act', 'continue');
       await waitFor(t, (x) => x.trail.turn === 0 && x.trail.phase === 'roll', 4000, 'A turn after B lands on 66');
       r = await roster(t);
       t.equal(r.map((x) => x.ahead), [false, false], 'A at 63 (3 pts) and B at 66 (3 pts) are tied: no unique lead');
@@ -124,11 +132,15 @@ export const tests = [
         'A objective at 63 warns roll 1 returns to Trail fork');
       await maybeShot(t, 'w2b05-tied-63vs66');
 
-      // 4. A rolls 1 at 63 -> forced retreat to 62 (5 pts left) -> B at 66 (3 pts left) takes the lead!
+      // 4. A rolls 1 at 63 -> forced retreat to 62 (5 pts left) -> resolve A's once-per-ascent spurPrep -> B at 66 (3 pts left) takes the lead!
       await t.game('act', 'roll', 1);
       const s63 = await phase(t, 'choose');
       t.equal(s63.trail.dests, [62], 'A at 63 rolling 1 can only return to 62');
       await t.game('act', 'choose', 62);
+      await phase(t, 'question');
+      await t.game('act', 'answer', 'wrong');
+      await phase(t, 'feedback');
+      await t.game('act', 'continue');
       await waitFor(t, (x) => x.trail.turn === 1 && x.trail.phase === 'roll', 4000, 'B turn after A retreats to 62');
       r = await roster(t);
       t.equal(r.map((x) => x.ahead), [false, true], 'B at 66 (3 pts) now leads A at 62 (5 pts)');

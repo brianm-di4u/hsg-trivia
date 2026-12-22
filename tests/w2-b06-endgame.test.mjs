@@ -164,6 +164,10 @@ export const tests = [
       t.expect((await t.state()).trail.dests.includes(62), 'roll 3 reaches fork 62');
       await t.game('act', 'choose', 62);
       await t.game('act', 'finishAnim');
+      await phase(t, 'question');
+      await t.game('act', 'answer', 'wrong');
+      await phase(t, 'feedback');
+      await t.game('act', 'continue');
       await phase(t, 'roll');
 
       await t.game('act', 'roll', 2);

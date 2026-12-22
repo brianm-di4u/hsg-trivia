@@ -261,7 +261,7 @@ export function newTrail({ players, target = 6, qdiff = 'adaptive' }) {
       const name = (s.name || '').trim() || defaults[i];
       const persona = s.kind === 'ai' ? (s.persona && AI_PERSONAS[s.persona] ? s.persona : defaults[i]) : undefined;
       return { id: i, name, persona, kind: s.kind === 'ai' ? 'ai' : 'human', level: s.level || 'medium', shape: TOKEN_SHAPES[i], color: TOKEN_COLORS[i],
-        node: START, stamps: [], tickets: ECON.START_TICKETS, rerolls: 0, skill: 0.35, skip: false, correct: 0, answered: 0, catStats: {}, streak: 0 };
+        node: START, stamps: [], tickets: ECON.START_TICKETS, rerolls: 0, skill: 0.35, skip: false, correct: 0, answered: 0, catStats: {}, streak: 0, ascentSteep: false, ascentPrep: false };
     }),
     pending: null, log: [], winner: null, lastTurnAt: Date.now(),
   };
@@ -368,6 +368,14 @@ function resolve() {
     }
     case 'jury': t.pending = { kind: 'jury' }; t.phase = 'jury'; sfx('gavel'); break;
     case 'tower': t.pending = { kind: 'summit', cat: CATS[G.rng.int(CATS.length)].id }; t.phase = 'summit'; sfx('bell'); log(`${p.name} reached the Mountain Tower! Summit question time.`); if (p.kind === 'human') events = [trailEvent(t, p, { ev: 'summit' })]; break;
+    case 'trail': {
+      if (eligible(p) && n.spur) {
+        if (n.steep && !p.ascentSteep) return ask(CATS[G.rng.int(CATS.length)].id, 'steepClimb');
+        if (!n.steep && !p.ascentPrep) return ask(CATS[G.rng.int(CATS.length)].id, 'spurPrep');
+      }
+      // Once the per-ascent spur check is spent, resolve as a quick climb step with progress log.
+    }
+    // falls through
     default: {
       if (eligible(p) && (n.spur || p.node === TRAILHEAD)) {
         const ci = climbInfo(p.node, p.node);
@@ -393,9 +401,9 @@ function resolve() {
 function ask(category, purpose, extra = {}, events = null) {
   clearTimers();
   const t = T(); const p = cur();
-  const forceDiff = purpose === 'summit' || (purpose === 'expressLandmark' && ECON.EXPRESS_HARD) ? 'hard' : undefined;
+  const forceDiff = (purpose === 'summit' || purpose === 'steepClimb' || (purpose === 'expressLandmark' && ECON.EXPRESS_HARD)) ? 'hard' : undefined;
   const landmark = ['landmark', 'warpLandmark', 'expressLandmark'].includes(purpose) ? DISTRICTS.find((x) => x.cat === category) : null;
-  const q = pickQuestion(G.rng, G.state.asked, { category, skill: questionSkill(p), difficulty: forceDiff, strict: purpose === 'summit', place: landmark && landmark.key });
+  const q = pickQuestion(G.rng, G.state.asked, { category, skill: questionSkill(p), difficulty: forceDiff, strict: purpose === 'summit' || purpose === 'steepClimb', place: landmark && landmark.key });
   G.hooks.seen();
   G.state.question = makeQuestion(q, G.rng, purpose);
   Object.assign(G.state.question, { hadStamp: p.stamps.includes(category) }, extra);
@@ -528,6 +536,18 @@ export function answer(choice) {
         out.push(`${lost ? '−1 ticket' : 'No ticket lost'} · Back to Grand Promenade (6)`);
       }
       break;
+    case 'steepClimb':
+      p.ascentSteep = true;
+      if (q.correct) {
+        if (p.node === 63) out.push('Footing held! +1 uphill stride to Short Cut (1 pt to Tower)');
+        else { p.tickets += 1; out.push('Footing steady · +1 ticket for the Summit'); }
+      } else out.push('No retreat · keep climbing');
+      break;
+    case 'spurPrep':
+      p.ascentPrep = true;
+      if (q.correct) { p.tickets += 1; out.push('+1 ticket · Summit prep'); }
+      else out.push('No knockback · keep climbing');
+      break;
     default:
   }
   if (q.correct && out.length === 0) out.push('Well done');
@@ -570,11 +590,22 @@ export function proceed() {
       G.state.question = null; t.phase = 'moving'; G.hooks.update();
       G.hooks.moveToken(p, [p.node, TRAILHEAD], () => {
         p.node = TRAILHEAD;
+        p.ascentSteep = false;
+        p.ascentPrep = false;
         const rem = hops(TRAILHEAD, TOWER, true);
         const sc = stampCount(p);
         log(`${p.name} returns to ${NODES[TRAILHEAD].name} — ${rem} movement points to the Mountain Tower (${sc} ${sc === 1 ? 'stamp' : 'stamps'}, ${p.tickets} ${p.tickets === 1 ? 'ticket' : 'tickets'}).`);
         endTurn();
       }, 'summitReturn');
+      return;
+    }
+    if (q && q.purpose === 'steepClimb' && q.correct && p.node === 63) {
+      G.state.question = null; t.phase = 'moving'; G.hooks.update();
+      G.hooks.moveToken(p, [63, 64], () => {
+        p.node = 64;
+        log(`${p.name} strides uphill to ${NODES[64].name} — 1 movement point to the Mountain Tower. Any roll reaches the Tower.`);
+        endTurn();
+      });
       return;
     }
     G.state.question = null; return endTurn();
@@ -782,7 +813,7 @@ export function scoreDest(p, node) {
   if (node === TOWER) return el ? 1000 : -5;
   let s = 0;
   if (n.type === 'landmark') s = !el && !p.stamps.includes(n.cat) ? 120 : (el ? 14 : 18);
-  else if (n.spur) s = el ? 200 - hops(node, TOWER, el) * 10 : 0;
+  else if (n.spur) s = el ? 200 - hops(node, TOWER, el) * 10 + (node === 63 ? (p.ascentSteep ? -4 : 4) : 0) : 0;
   else if (n.type === 'warp') {
     if (!el) s = 60;
     else {
