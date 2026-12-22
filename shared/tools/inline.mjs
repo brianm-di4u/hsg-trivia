@@ -42,6 +42,7 @@ function stripCssComments(css) {
       .replace(/[ \t]*\n[ \t]*/g, '\n')
       .replace(/\n+/g, '\n')
       .replace(/[ \t]*([{};,])[ \t]*/g, '$1')
+      .replace(/([{};])\n/g, '$1')
       .replace(/:[ \t]+/g, ':')
       .replace(/[ \t]{2,}/g, ' ');
     buf = '';
@@ -85,6 +86,34 @@ function skipQuoted(code, i) {
   return code.length;
 }
 
+// Skip a /…/flags regex literal starting at code[i] (respecting escapes and [...] character classes).
+function skipRegex(code, i) {
+  let inClass = false;
+  for (i++; i < code.length; i++) {
+    const c = code[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '[') { inClass = true; continue; }
+    if (c === ']') { inClass = false; continue; }
+    if (!inClass && c === '/') {
+      i++;
+      while (i < code.length && /[a-z]/i.test(code[i])) i++;
+      return i;
+    }
+    if (c === '\n') return -1;
+  }
+  return -1;
+}
+
+// True when a `/` at code[i] starts a regex literal based on the preceding emitted token in `out`.
+const REGEX_PREV_KW = /(?:^|[^\w$])(?:return|case|throw|in|of|typeof|void|delete|new|else|do|yield|await)$/;
+function canStartRegex(out) {
+  const t = out.replace(/[ \t]+$/, '');
+  if (!t) return true;
+  const last = t[t.length - 1];
+  if ('([,=:;!&|?{}+-*~^%<>\n'.includes(last)) return true;
+  return REGEX_PREV_KW.test(t);
+}
+
 // The code with strings, templates and comments blanked (newlines kept), for keyword checks.
 function blankLiterals(code) {
   let out = '';
@@ -101,26 +130,38 @@ function blankLiterals(code) {
   return out;
 }
 
-// Whole-line // comments, blank lines and leading code-line indentation removed from module code.
-// Scans like blankLiterals, so strings, template literals, regexes and inline comments are left alone.
+// JS comments, blank lines and leading code-line indentation removed from module code.
+// Preserves all strings, template literals, and regex literals verbatim.
 function stripLineComments(code) {
   let out = '', lineStart = true;
   for (let i = 0; i < code.length;) {
     const c = code[i];
     if (c === '\n') { if (!lineStart) out += c; lineStart = true; i++; continue; }
     if (lineStart && (c === ' ' || c === '\t')) { i++; continue; }
-    if (lineStart && c === '/' && code[i + 1] === '/') {
+    if (c === '/' && code[i + 1] === '/') {
       const nl = code.indexOf('\n', i);
-      i = nl < 0 ? code.length : nl + 1;
+      if (lineStart) { i = nl < 0 ? code.length : nl + 1; continue; }
+      while (out.length && (out[out.length - 1] === ' ' || out[out.length - 1] === '\t')) out = out.slice(0, -1);
+      i = nl < 0 ? code.length : nl;
+      continue;
+    }
+    if (c === '/' && code[i + 1] === '*') {
+      const end = code.indexOf('*/', i + 2);
+      const next = end < 0 ? code.length : end + 2;
+      if (!lineStart && out.length && /[\w$]/.test(out[out.length - 1]) && next < code.length && /[\w$]/.test(code[next])) out += ' ';
+      i = next;
       continue;
     }
     lineStart = false;
-    let end = -1;
-    if (c === '"' || c === "'" || c === '`') end = skipQuoted(code, i);
-    else if (c === '/' && code[i + 1] === '/') { end = code.indexOf('\n', i); if (end < 0) end = code.length; }
-    else if (c === '/' && code[i + 1] === '*') { end = code.indexOf('*/', i + 2); end = end < 0 ? code.length : end + 2; }
-    if (end < 0) { out += c; i++; continue; }
-    out += code.slice(i, end); i = end;
+    if (c === '"' || c === "'" || c === '`') {
+      const end = skipQuoted(code, i);
+      out += code.slice(i, end); i = end; continue;
+    }
+    if (c === '/' && canStartRegex(out)) {
+      const end = skipRegex(code, i);
+      if (end > 0) { out += code.slice(i, end); i = end; continue; }
+    }
+    out += c; i++;
   }
   return out;
 }

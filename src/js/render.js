@@ -585,12 +585,19 @@ function drawSpaces(g, T, grade = 0, art = true) {
     // a cream ring inside the ink edge; special spaces keep their coloured ring
     g.strokeStyle = face ? '#fbf3dd' : ring; g.lineWidth = face ? 1.5 : 2.2; ell(g, n.x, n.y, r - 2.3); g.stroke();
     if (n.type === 'landmark') {
-      // Four breaks in the permanent directional brass rim. Legal choices use ink and ivory only.
+      // Static high-contrast outer silhouette collar + four-notched brass rim so uncollected landmarks stand out
+      // against warm roads, yellow Sports medallions, and Night streets at whole-map fit scale (W6-S2-09).
       g.save();
       g.translate(n.x, n.y); g.scale(1, SQ);
-      drawLandmarkRim(g, 0, 0, r - 2.5, { outerW: 4.5, innerW: 3, notch: 0.10, dark });
-      g.strokeStyle = '#fbf3dd'; g.lineWidth = 1;
-      g.beginPath(); g.arc(0, 0, r - 4.8, 0, Math.PI * 2); g.stroke();
+      if (dark) {
+        g.strokeStyle = 'rgba(245,217,138,0.85)'; g.lineWidth = 1.2;
+        g.beginPath(); g.arc(0, 0, r + 2.5, 0, Math.PI * 2); g.stroke();
+      }
+      g.strokeStyle = '#132039'; g.lineWidth = 2.8;
+      g.beginPath(); g.arc(0, 0, r + 1.0, 0, Math.PI * 2); g.stroke();
+      drawLandmarkRim(g, 0, 0, r - 2.4, { outerW: 5.0, innerW: 3.4, notch: 0.10, dark });
+      g.strokeStyle = '#fbf3dd'; g.lineWidth = 1.1;
+      g.beginPath(); g.arc(0, 0, r - 4.9, 0, Math.PI * 2); g.stroke();
       g.restore();
     } else {
       // Subtle lower-right light-facing bevel catch-light on non-landmark medallions.
@@ -1222,11 +1229,14 @@ function markSlot(x, y, rx, size, boxes) {
 function drawTravelMarks(ctx, trail, active, s) {
   const ids = destIds(trail);
   view.offsetTickets = [];
-  view.travelMarks = { tickets: [], checks: [] };
-  const earned = active ? distinctStamps(active.stamps)
-    .map(cat => NODES[LANDMARK[cat]])
-    .filter(n => n && Number.isFinite(n.x) && Number.isFinite(n.y)) : [];
-  if (!ids.length && !earned.length) return;
+  view.travelMarks = { tickets: [], checks: [], uncollected: [] };
+  const earnedCats = active ? new Set(distinctStamps(active.stamps)) : new Set();
+  const landmarks = Object.entries(LANDMARK)
+    .map(([cat, id]) => ({ cat, n: NODES[id] }))
+    .filter(({ n }) => n && Number.isFinite(n.x) && Number.isFinite(n.y));
+  const earned = active ? landmarks.filter(({ cat }) => earnedCats.has(cat)).map(({ n }) => n) : [];
+  const uncollected = active ? landmarks.filter(({ cat }) => !earnedCats.has(cat)).map(({ n }) => n) : [];
+  if (!ids.length && !earned.length && !uncollected.length) return;
   const boxes = tokenLayout(trail).map(it => {
     const [x, y] = worldToScreen(it.x, it.y);
     const k = s * TOK.r * it.scale / TOK.unit;
@@ -1241,7 +1251,10 @@ function drawTravelMarks(ctx, trail, active, s) {
     boxes.push({ l: pl - 2, r: pr + 2, t: pt - 2, b: pb2 + 2, weight: 25, plate: true });
   }
   const targets = ids.map(id => NODES[id]).filter(n => n && Number.isFinite(n.x) && Number.isFinite(n.y));
-  for (const n of [...targets, ...earned]) {
+  const seenSpace = new Set();
+  for (const n of [...targets, ...earned, ...uncollected]) {
+    if (seenSpace.has(n.id)) continue;
+    seenSpace.add(n.id);
     const [x, y] = worldToScreen(n.x, n.y), r = spaceR(n) * s;
     boxes.push({ l: x - r, r: x + r, t: y - r * SQ, b: y + r * SQ, weight: 1 });
   }
@@ -1276,6 +1289,20 @@ function drawTravelMarks(ctx, trail, active, s) {
     ctx.fillStyle = '#205537'; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 7); ctx.fill();
     ctx.strokeStyle = CHOICE_PAPER; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 3.5, y); ctx.lineTo(x - 0.6, y + 2.4); ctx.lineTo(x + 3.2, y - 2.6); ctx.stroke();
+  }
+  // Static non-pulsing stamp-star pip on uncollected landmarks (LEGACY-CD-WF2-03, W6-S2-09); clears when earned.
+  for (const n of uncollected) {
+    const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 8, boxes);
+    view.travelMarks.uncollected.push({ id: n.id, cat: n.cat, x, y, r: 7.5 });
+    ctx.fillStyle = CHOICE_INK; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = CHOICE_PAPER; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#F4C852'; ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? 1.85 : 4.2;
+      if (k) ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      else ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill();
   }
   ctx.restore();
 }
