@@ -308,7 +308,12 @@ function leaveQuiz() {
 }
 function goto(name) {
   const from = underlyingScene();
-  if (name === 'title' && from === 'game') saveOnLeave();
+  if (name === 'title' && from === 'game') {
+    saveOnLeave();
+    G.state.trail = null;
+    G.state.question = null;
+    G.state.mode = null;
+  }
   if (name === 'title' && from === 'quiz') return leaveQuiz();
   let ret = null;
   if (from === 'record' && name === recordCaller()) {
@@ -770,7 +775,12 @@ function wireInput() {
         for (const row of list.querySelectorAll('[data-act=route]')) {
           row.setAttribute('aria-current', String(row === e.target));
         }
-        R.markDirty();
+        if (e.target.matches('[data-act=route]') && G.state.trail?.phase === 'warp') {
+          const id = Number(e.target.dataset.arg);
+          UI.previewTravelStop(id, { pan: id !== ui.travelPreview });
+        } else {
+          R.markDirty();
+        }
       }
     }
     if (!e.target.matches('.dest:enabled')) return;
@@ -786,7 +796,7 @@ function wireInput() {
     if (e.pointerType !== 'mouse') return;
     if (lastMouse && lastMouse[0] === e.clientX && lastMouse[1] === e.clientY) return;
     lastMouse = [e.clientX, e.clientY];
-    const b = e.target.closest('#modal .map-list [data-act="trolley"], #modal .map-list [data-act="warp"]');
+    const b = e.target.closest('#modal .map-list [data-act="trolley"], #modal .map-list [data-act="warp"], #modal .map-list [data-act="route"]');
     if (b && !b.disabled && Number(b.dataset.arg) !== ui.travelPreview) UI.previewTravelStop(Number(b.dataset.arg));
   });
   document.addEventListener('click', e => {

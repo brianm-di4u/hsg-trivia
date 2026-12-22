@@ -198,7 +198,7 @@ function activeTravelOffer(t) {
     const options = Game.trolleyOptions(p);
     return options.length ? { kind: 'trolley', from: p.node, options } : null;
   }
-  if (!ui.modal && t.phase === 'warp' && t.pending?.options?.length) {
+  if ((!ui.modal || ui.modal === 'routes') && t.phase === 'warp' && t.pending?.options?.length) {
     return { kind: 'warp', from: p.node, options: t.pending.options };
   }
   return null;
@@ -1486,7 +1486,7 @@ function settingsHTML() {
   const s = G.state.settings;
   const SEG_LABEL = { sound: 'Sound', effects: 'Sound effects', music: 'Music', ambience: 'Ambience', softSteam: 'Steam sound', haptics: 'Vibration', timer: 'Answer timer', motion: 'Motion', textScale: 'Text size', theme: 'Theme', passScreen: 'Hot-seat pass screen', aiSpeed: 'AI speed' };
   const seg = (key, opts) => `<div class="seg" role="radiogroup" aria-label="${SEG_LABEL[key] || key}">${opts.map(([v, l], i) => `<button class="seg-b${String(s[key]) === String(v) ? ' on' : ''}" role="radio" aria-checked="${String(s[key]) === String(v)}" tabindex="${stop(String(s[key]) === String(v), i, opts.some(([w]) => String(s[key]) === String(w)))}" data-act="set" data-arg="${key}=${v}" data-key="set-${key}-${v}">${l}</button>`).join('')}</div>`;
-  const activeQuiz = G.state.mode !== 'trail' && G.state.quiz && !G.state.quiz.done ? G.state.quiz : null;
+  const activeQuiz = G.state.mode && G.state.mode !== 'trail' && G.state.quiz && !G.state.quiz.done ? G.state.quiz : null;
   const activeTrail = G.state.mode === 'trail' && G.state.trail && G.state.trail.phase !== 'over' ? G.state.trail : null;
   const timerNote = activeQuiz
     ? (s.timer !== activeQuiz.timer
