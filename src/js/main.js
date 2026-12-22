@@ -692,6 +692,13 @@ const ACTIONS = {
     UI.update();
   },
   'journal-facts': (a) => { ui.journalFacts[a] = !ui.journalFacts[a]; sfx('page'); UI.update(); },
+  'record-jump': (a) => {
+    const target = document.getElementById(a);
+    if (!target) return;
+    sfx('click');
+    target.scrollIntoView({ behavior: G.view?.reduced ? 'auto' : 'smooth', block: 'start' });
+    target.focus({ preventScroll: true });
+  },
   'badge-note': (a) => { ui.badgeNotes[a] = !ui.badgeNotes[a]; sfx('click'); UI.update(); },
   'review-row': (a) => { ui.reviewOpen[a] = !ui.reviewOpen[a]; sfx('page'); UI.update(); },
   'summit-redraw': () => { if (Game.cur().kind === 'human') Game.summitRedraw(); },

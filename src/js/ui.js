@@ -1006,17 +1006,31 @@ function modalHTML() {
   }
 }
 
+// The facts of an opened journal page sit behind a disclosure that starts closed; open state stays for this visit only (C4-06).
+function factsHTML(x) {
+  const n = (x.facts || []).length; if (!n) return '';
+  const open = !!ui.journalFacts[x.key], id = 'jfacts-' + x.key;
+  return `<button type="button" class="btn ghost small jfacts-btn" data-act="journal-facts" data-arg="${x.key}" data-key="jfacts-${x.key}" aria-expanded="${open}" aria-controls="${id}">${open ? 'Hide' : 'Show'} ${plural(n, 'fact')}</button>`
+    + (open ? `<ol class="jfacts" id="${id}" aria-label="${esc(x.name)}: ${plural(n, 'fact')}">${x.facts.map((f) => `<li>${esc(f.text)}<span class="src">Source: ${esc(f.source)}</span></li>`).join('')}</ol>` : '');
+}
+
 function passportHTML() {
   const t = Game.T(); const p = Game.cur();
-  const rec = G.save.data; const cv = p.kind === 'human' ? coverOf(rec) : COVERS[0]; const worn = p.kind === 'human' ? titleName(rec.profile.title) : null;
-  // The journal spans trips. A stamp count alone never proves a page opened.
-  const pages = DISTRICTS.filter(d => rec.journal?.[d.key]).length;
-  const stamps = DISTRICTS.map((d) => { const have = p.stamps.includes(d.cat); const cs = p.catStats[d.cat] || [0, 0];
-    return `<li class="stamp${have ? ' have' : ''}">${stampImg(d, have)}
-      <div><strong>${esc(d.name)}</strong><small>${esc(d.cat)} · ${have ? 'stamped' : 'not yet'}</small><small>${d.name !== d.stamp ? esc(d.stamp) + ' · ' : ''}${esc(d.blurb)}</small><small>${cs[1] ? `${cs[0]}/${cs[1]} right` : 'no questions yet'}</small></div></li>`; }).join('');
+  const rec = G.save.data; const human = p.kind === 'human';
+  const cv = human ? coverOf(rec) : COVERS[0]; const worn = human ? titleName(rec.profile.title) : null;
+  // The journal spans trips and belongs to the human player only. Never backfill from p.stamps or expose on AI turns (LEGACY-CD-WF0-08 / CD-WF6-17).
+  const jr = rec.journal || {};
+  const pages = human ? DISTRICTS.filter((d) => jr[d.key]).length : 0;
+  const stamps = DISTRICTS.map((d) => {
+    const have = p.stamps.includes(d.cat); const cs = p.catStats[d.cat] || [0, 0];
+    const unlocked = human && Boolean(jr[d.key]);
+    const open = unlocked && !!ui.journalFacts[d.key];
+    return `<li class="stamp${have ? ' have' : ''}${open ? ' open' : ''}">${stampImg(d, have)}
+      <div><strong>${esc(d.name)}</strong><small>${esc(d.cat)} · ${have ? 'stamped' : 'not yet'}</small><small>${d.name !== d.stamp ? esc(d.stamp) + ' · ' : ''}${esc(d.blurb)}</small><small>${cs[1] ? `${cs[0]}/${cs[1]} right` : 'no questions yet'}</small>${unlocked ? factsHTML(d) : ''}</div></li>`;
+  }).join('');
   return `<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${esc(p.name)}’s passport</h2><span class="pp-sub">${worn ? esc(worn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>
     <p>${stampCount(p)} of ${t.target} stamps needed · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>
-    ${pages ? `<p class="pp-journal">Read ${plural(pages, 'earned page')} in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>` : ''}
+    ${pages ? `<p class="pp-journal">Read ${plural(pages, 'earned page')} below or in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>` : ''}
     <ul class="stamps">${stamps}</ul>
     <p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${Game.eligible(p)
       ? (p.node === TOWER
@@ -1235,13 +1249,6 @@ function recordHTML() {
   const opened = DISTRICTS.filter((x) => jr[x.key]).length;
   const ceremony = ui.journalCeremony && opened === DISTRICTS.length; // the eighth page opened in this visit: the journal marks it once (C4-04)
   const jfacts = ui.journalFacts;
-  // The facts of an opened page sit behind a disclosure that starts closed; which pages are open is kept for this visit only (C4-06).
-  const factsHTML = (x) => {
-    const n = (x.facts || []).length; if (!n) return '';
-    const open = !!jfacts[x.key], id = 'jfacts-' + x.key;
-    return `<button type="button" class="btn ghost small jfacts-btn" data-act="journal-facts" data-arg="${x.key}" data-key="jfacts-${x.key}" aria-expanded="${open}" aria-controls="${id}">${open ? 'Hide' : 'Show'} ${plural(n, 'fact')}</button>`
-      + (open ? `<ol class="jfacts" id="${id}" aria-label="${esc(x.name)}: ${plural(n, 'fact')}">${x.facts.map((f) => `<li>${esc(f.text)}<span class="src">Source: ${esc(f.source)}</span></li>`).join('')}</ol>` : '');
-  };
   const pages = DISTRICTS.map((x, i) => {
     const got = !!jr[x.key]; const key = 'land-' + x.key; const src = got ? readyArtSrc(key) : null;
     return got
@@ -1257,23 +1264,25 @@ function recordHTML() {
   const covers = COVERS.map((c) => `<span class="cover-opt"><i class="cover-sw" style="background:linear-gradient(180deg,${c.from},${c.to})" aria-hidden="true"></i>${wear('cover', c.id, c.name, coverUnlocked(d, c), c.need ? ACH[c.need].text : '', coverOf(d).id === c.id)}</span>`).join('');
   const backTo = ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : 'title';
   const boardAction = highScores();
+  const jump = (id, label) => `<button type="button" class="btn ghost small" data-act="record-jump" data-arg="${id}" data-key="jump-${id}">${label}</button>`;
   return `<div class="page-card record-card"><p class="eyebrow">${d.profile.title ? esc(titleName(d.profile.title)) : 'Valley of Vapors'}</p><h2>Trail record</h2>${saveWarn()}
     <p class="hint">Kept in this browser. Trail statistics count trips with a human traveler.</p>
+    <nav class="rec-jump" aria-label="Jump to section">${jump('rec-accuracy', 'Accuracy')}${jump('rec-journal', `Journal (${opened}/${DISTRICTS.length})`)}${jump('rec-ach', `Achievements (${earned.length}/${ACHIEVEMENTS.length})`)}${jump('rec-covers', 'Covers')}</nav>
     ${boardAction ? `<div class="record-scores">${boardAction}</div>` : ''}
     <ul class="rec-tiles">${tiles}</ul>
     <h3>Against the computer</h3><table class="rec-table"><thead><tr><th scope="col">Level</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th></tr></thead><tbody>${levels}</tbody></table>
     <h3>Fastest wins</h3><ul class="rec-list">${fastest}</ul>
     <h3>Summit stars</h3><table class="rec-table stars"><thead><tr><th scope="col">Trip</th>${LEVELS.map((l) => `<th scope="col">vs ${LEVEL_NAMES[l]}</th>`).join('')}</tr></thead><tbody>${stars}</tbody></table>
-    <h3>Accuracy by category</h3>
+    <h3 id="rec-accuracy" tabindex="-1">Accuracy by category</h3>
     <div class="rec-scope" role="group" aria-label="Accuracy by category">${scope}</div>
     ${ui.allModes ? '<p class="hint">Includes completed quizzes since tracking began. Practice is excluded.</p>' : ''}
     <ul class="rec-cats">${cats}</ul>
     <h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><strong>${d.best.quick || '—'}</strong></li><li><span>Era Express chapters scored</span><strong>${eraBest} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, today)}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>
     ${dailyCalendarHTML(dh)}
-    <h3>Passport journal <small>${opened} of ${DISTRICTS.length} pages</small></h3>${opened === DISTRICTS.length ? `<p class="journal-done${ceremony ? ' ceremony' : ''}" role="status">All eight pages are open. Your passport journal is complete.</p>` : ''}<ul class="journal${ceremony ? ' ceremony' : ''}">${pages}</ul>
-    <h3>Achievements <small>${earned.length} of ${ACHIEVEMENTS.length}</small></h3><ul class="ach-list">${ach}</ul>
+    <h3 id="rec-journal" tabindex="-1">Passport journal <small>${opened} of ${DISTRICTS.length} pages</small></h3>${opened === DISTRICTS.length ? `<p class="journal-done${ceremony ? ' ceremony' : ''}" role="status">All eight pages are open. Your passport journal is complete.</p>` : ''}<ul class="journal${ceremony ? ' ceremony' : ''}">${pages}</ul>
+    <h3 id="rec-ach" tabindex="-1">Achievements <small>${earned.length} of ${ACHIEVEMENTS.length}</small></h3><ul class="ach-list">${ach}</ul>
     <h3>Titles</h3><div class="wear-row" role="group" aria-label="Title">${titles}</div>
-    <h3>Passport covers</h3><div class="wear-row" role="group" aria-label="Passport cover">${covers}</div>
+    <h3 id="rec-covers" tabindex="-1">Passport covers</h3><div class="wear-row" role="group" aria-label="Passport cover">${covers}</div>
     <div class="row">${btn('goto', 'Back', { arg: backTo, cls: 'primary', auto: true })}</div></div>`;
 }
 
