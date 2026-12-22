@@ -7086,7 +7086,22 @@ action = `<p class="status">${who} stops at ${esc(landedNode.name)}${climbTail}.
 break;
 }
 case 'over': action = `<p class="status">${who} wins!</p>`; break;
-default: action = `<p class="status">${who} ${ai ? 'is thinking…' : ['question', 'feedback'].includes(t.phase) ? 'answers at ' + esc(NODES[p.node].name) : '— your move'}</p>`;
+default: {
+const statusText = ai ? 'is thinking…' : ({
+question: 'answers at ' + esc(NODES[p.node].name),
+feedback: 'answers at ' + esc(NODES[p.node].name),
+vent: isColdSpring(p.node) ? 'is at the cold spring' : 'is at the steam vent',
+wager: 'is at Post Time',
+order: 'is at Time Warp',
+orderResult: 'is at Time Warp',
+warp: 'is at Time Warp — choosing a stop',
+postcard: 'reads a postcard',
+jury: 'is before the Grand Jury',
+summit: 'is at the Mountain Tower',
+pass: 'is up next',
+}[t.phase] || '— your move');
+action = `<p class="status">${who} ${statusText}</p>`;
+}
 }
 const leader = leaderOf(t);
 const climbers = t.players.filter((q) => stampCount(q) >= t.target);
