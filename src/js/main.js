@@ -411,17 +411,20 @@ const TRANSIT_CUE = {
   warp: 'warp',
   summitReturn: 'descent',
 };
-// Each hop of a walk steps up the pentatonic scale and sounds from where the token is on screen.
+// Each hop of a walk steps up the pentatonic scale on grounded contact; special transits fire once at visual departure.
 G.hooks.moveToken = (p, path, done, kind = 'walk') => {
   let step = 0;
   const mode = kind === 'walk' ? 'walk' : 'jump';
-  R.moveAlong(p, path, () => { done(); }, { mode, kind, speed: p.kind === 'ai' ? Game.hopScale() : 1, onHop: () => {
+  const cue = TRANSIT_CUE[kind];
+  const panNow = () => {
     const tp = R.tokenPos(p); const sx = R.worldToScreen(tp.x, tp.y)[0];
-    const pan = Math.max(-0.6, Math.min(0.6, (sx / (R.view.w || 1) * 2 - 1) * 0.6));
-    const cue = TRANSIT_CUE[kind];
-    if (cue) return sfx(cue, { pan, kind });
-    sfx('hop', { i: step++, pan });
-  } });
+    return Math.max(-0.6, Math.min(0.6, (sx / (R.view.w || 1) * 2 - 1) * 0.6));
+  };
+  R.moveAlong(p, path, () => { done(); }, {
+    mode, kind, speed: p.kind === 'ai' ? Game.hopScale() : 1,
+    onLaunch: cue ? () => sfx(cue, { pan: panNow(), kind }) : undefined,
+    onHop: cue ? undefined : () => sfx('hop', { i: step++, pan: panNow() }),
+  });
 };
 // A short pulse of the phone's motor on a wrong answer, a stamp and the win (S4-23): where the browser can vibrate, when the Vibration setting is on
 // (it is, by default) and not when the player has asked for reduced motion. A person with a touch screen sees the switch in Settings.

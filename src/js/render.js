@@ -753,7 +753,7 @@ const TRANSIT_PROFILE = {
   summitReturn: { dur: 620, height: 46, lean: 0.18, settleSq: 0.42 },
 };
 // Hop along the baked route (following each edge's curve), or one distinct transit matched to its cause.
-export function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, speed = 1 } = {}) {
+export function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, onLaunch, speed = 1 } = {}) {
   const tp = tokenPos(p);
   cancelActorAnims(p.id);
   const seq = (tp.poseSeq = (tp.poseSeq | 0) + 1);
@@ -762,7 +762,12 @@ export function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, sp
   tp.travelKind = kind;
   plant(tp, NODES[path[0]]);
   const steps = mode === 'jump' ? [path[path.length - 1]] : path.slice(1);
-  let i = 0, prev = path[0], landed = -1;
+  let i = 0, prev = path[0], landed = -1, launched = false;
+  function launch() {
+    if (launched || !steps.length) return;
+    launched = true;
+    onLaunch?.(steps[0]);
+  }
   function contact(index) {
     if (landed === index) return;
     landed = index;
@@ -784,6 +789,7 @@ export function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, sp
       if (tp.poseSeq === seq) { tp.owner = null; tp.travelKind = null; }
       plant(tp, NODES[path[path.length - 1]]);
       if (skipped) retireObsolete(journeyTag, steps.length - 1);
+      launch();
       if (steps.length) contact(steps.length - 1);
       done();
     },
@@ -791,6 +797,7 @@ export function moveAlong(p, path, done, { mode = 'walk', kind = mode, onHop, sp
   if (view.reduced) return journey.finish();
   if (kind === 'warp') ring(tp.x, tp.y, 'rgba(91,74,139,0.92)', journeyTag, -1);
   else if (kind === 'coldSpring') rippleBurst(tp.x, tp.y, journeyTag, -1);
+  launch();
   const hop = () => {
     if (i >= steps.length) return journey.finish();
     const to = steps[i]; const from = { x: tp.x, y: tp.y };
