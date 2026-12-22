@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TOKEN_SHAPES, TOKEN_COLORS, TOKEN_NAMES } from '../src/js/art.js';
+import { TOKEN_SHAPES, TOKEN_COLORS, TOKEN_NAMES, TOKEN_ART_NAMES } from '../src/js/art.js';
 import { soloGame, waitFor, phase } from './helpers.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -364,7 +364,7 @@ export const tests = [
         const pass0 = await inspectPassCard();
         t.equal(pass0.name, 'Ada', `${tag}: pass card 0 name`);
         t.equal(pass0.shapeAttr, TOKEN_SHAPES[0], `${tag}: pass card 0 data-shape`);
-        t.equal(pass0.shapeName, TOKEN_NAMES[0], `${tag}: pass card 0 shape name`);
+        t.equal(pass0.shapeName, art ? TOKEN_ART_NAMES[0] : TOKEN_NAMES[0], `${tag}: pass card 0 shape name`);
         t.equal(pass0.tokShape, TOKEN_SHAPES[0], `${tag}: pass card 0 token shape`);
         t.equal(pass0.tokColor, TOKEN_COLORS[0], `${tag}: pass card 0 token color`);
         if (art) {
@@ -437,7 +437,7 @@ export const tests = [
         const pass2 = await inspectPassCard();
         t.equal(pass2.name, 'Clara', `${tag}: resumed pass card 2 name`);
         t.equal(pass2.shapeAttr, TOKEN_SHAPES[2], `${tag}: resumed pass card 2 data-shape`);
-        t.equal(pass2.shapeName, TOKEN_NAMES[2], `${tag}: resumed pass card 2 shape name`);
+        t.equal(pass2.shapeName, art ? TOKEN_ART_NAMES[2] : TOKEN_NAMES[2], `${tag}: resumed pass card 2 shape name`);
         t.equal(pass2.tokShape, TOKEN_SHAPES[2], `${tag}: resumed pass card 2 token shape`);
         t.equal(pass2.tokColor, TOKEN_COLORS[2], `${tag}: resumed pass card 2 token color`);
 

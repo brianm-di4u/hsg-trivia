@@ -3,7 +3,7 @@
 import { esc, hash32, canVibrate } from './util.js';
 import { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } from './data.js';
 import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TRAIL_FORK, TOWER, hops, climbInfo, stampCount, ventPartner, isColdSpring } from './board.js';
-import { drawIcon, drawLandmarkRim, drawStamp, tokenPath, tokenFootOffset, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
+import { drawIcon, drawLandmarkRim, drawStamp, tokenPath, tokenFootOffset, THEMES, TOKEN_NAMES, TOKEN_ART_NAMES, TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import * as Game from './game.js';
 import { G, ECON } from './game.js';
 import * as Quiz from './quiz.js';
@@ -28,7 +28,11 @@ const tokenShape = (p) => {
   if (TOKEN_SHAPES.includes(p?.shape)) return p.shape;
   return TOKEN_SHAPES[(Number.isInteger(p?.id) && p.id >= 0 ? p.id : 0) % TOKEN_SHAPES.length];
 };
-const shapeLabel = (p) => TOKEN_NAMES[TOKEN_SHAPES.indexOf(tokenShape(p))];
+const shapeLabel = (p) => {
+  const shape = tokenShape(p);
+  const idx = TOKEN_SHAPES.indexOf(shape);
+  return Assets.has('pawn-' + shape) ? TOKEN_ART_NAMES[idx] : TOKEN_NAMES[idx];
+};
 const tokenIco = (p, size = 22) => {
   const shape = tokenShape(p);
   const idx = TOKEN_SHAPES.indexOf(shape);
@@ -136,6 +140,8 @@ function replaceImgWithFallback(im) {
     cv.dataset.tcolor = im.dataset.tcolor || TOKEN_COLORS[0];
     cv.setAttribute('aria-hidden', 'true');
     im.replaceWith(cv);
+    const shapeEl = parent.closest('.pass-who')?.querySelector('.pass-shape');
+    if (shapeEl) shapeEl.textContent = shapeLabel({ shape: cv.dataset.shape });
     paintCanvases(parent);
     return;
   }
@@ -515,7 +521,7 @@ function setupHTML() {
   const names = Game.defaultNames(su.seats);
   const rows = su.seats.map((s, i) => `<li class="seat">
       ${tokenIco({ id: i, shape: TOKEN_SHAPES[i], color: TOKEN_COLORS[i] }, 26)}
-      <label class="sr-only" for="seat-name-${i}">Seat ${i + 1} name (${TOKEN_NAMES[i]} token)</label>
+      <label class="sr-only" for="seat-name-${i}">Seat ${i + 1} name (${shapeLabel({ shape: TOKEN_SHAPES[i] })} token)</label>
       <input id="seat-name-${i}" data-key="name${i}" data-seat="${i}" class="seat-name" maxlength="16" placeholder="${esc(names[i])}" value="${esc(s.name)}">
       <label class="sr-only" for="seat-kind-${i}">Seat ${i + 1} player type</label>
       <select id="seat-kind-${i}" data-key="kind${i}" data-seatkind="${i}">

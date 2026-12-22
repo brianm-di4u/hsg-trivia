@@ -66,7 +66,7 @@ async function runPassFlow(t, { fallback = false } = {}) {
   t.equal(m0.cardShape, 'circle', 'Seat 0 pass card marks circle');
   t.equal(m0.tokTag, fallback ? 'CANVAS' : 'IMG', `Seat 0 renders ${fallback ? 'CANVAS' : 'IMG'} in shared .pass-tok`);
   t.equal(m0.tokShape, 'circle', 'Seat 0 token shape is circle');
-  t.equal(m0.shapeText, 'Red circle', 'Seat 0 shows non-color shape label');
+  t.equal(m0.shapeText, fallback ? 'Red circle' : 'Bathhouse dome · Red circle', 'Seat 0 shows non-color finial/shape label');
   t.expect(m0.nameText.includes('Ada'), 'Seat 0 name shown in shared slot');
   t.expect(Math.abs(m0.wr.cx - m0.cr.cx) <= 2.5, `Seat 0 .pass-who centered in card (dx=${(m0.wr.cx - m0.cr.cx).toFixed(1)} px)`);
   t.expect(m0.sr.right <= m0.nr.left + 2 && m0.nr.left - m0.sr.right <= 24, `Seat 0 token sits beside name (gap=${(m0.nr.left - m0.sr.right).toFixed(1)} px)`);
@@ -123,7 +123,7 @@ async function runPassFlow(t, { fallback = false } = {}) {
   t.equal(m1.cardShape, 'square', 'Seat 1 pass card marks square');
   t.equal(m1.tokTag, fallback ? 'CANVAS' : 'IMG', `Seat 1 renders ${fallback ? 'CANVAS' : 'IMG'} in shared .pass-tok`);
   t.equal(m1.tokShape, 'square', 'Seat 1 token shape is square');
-  t.equal(m1.shapeText, 'Blue square', 'Seat 1 shows non-color shape label');
+  t.equal(m1.shapeText, fallback ? 'Blue square' : 'Parasol · Blue square', 'Seat 1 shows non-color finial/shape label');
   t.expect(m1.nameText.includes('Bartholomew West'), 'Seat 1 full long name shown beside token');
   t.expect(Math.abs(m1.wr.cx - m1.cr.cx) <= 2.5, `Seat 1 .pass-who centered in card (dx=${(m1.wr.cx - m1.cr.cx).toFixed(1)} px)`);
   t.expect(m1.sr.right <= m1.nr.left + 2 && m1.nr.left - m1.sr.right <= 24, `Seat 1 token sits beside long name (gap=${(m1.nr.left - m1.sr.right).toFixed(1)} px)`);

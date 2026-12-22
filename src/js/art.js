@@ -24,6 +24,7 @@ export const THEMES = {
 export const TOKEN_SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'hexagon'];
 export const TOKEN_COLORS = ['#D7263D', '#1D5BD6', '#14904A', '#F2A90C', '#8A43C4', '#F4F1EA'];
 export const TOKEN_NAMES = ['Red circle', 'Blue square', 'Green triangle', 'Gold diamond', 'Purple star', 'White hexagon'];
+export const TOKEN_ART_NAMES = ['Bathhouse dome · Red circle', 'Parasol · Blue square', 'Trail signpost · Green triangle', 'Horseshoe · Gold diamond', 'Mountain Tower · Purple star', 'Trolley bell · White hexagon'];
 
 // ---------- primitive helpers ----------
 export function roundRect(ctx, x, y, w, h, r) {

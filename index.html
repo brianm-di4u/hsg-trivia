@@ -1462,6 +1462,7 @@ space: '#2A2638', spaceInk: '#D8CFBD', shadow: 'rgba(0,0,0,0.5)', steam: 'rgba(2
 const TOKEN_SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'hexagon'];
 const TOKEN_COLORS = ['#D7263D', '#1D5BD6', '#14904A', '#F2A90C', '#8A43C4', '#F4F1EA'];
 const TOKEN_NAMES = ['Red circle', 'Blue square', 'Green triangle', 'Gold diamond', 'Purple star', 'White hexagon'];
+const TOKEN_ART_NAMES = ['Bathhouse dome · Red circle', 'Parasol · Blue square', 'Trail signpost · Green triangle', 'Horseshoe · Gold diamond', 'Mountain Tower · Purple star', 'Trolley bell · White hexagon'];
 function roundRect(ctx, x, y, w, h, r) {
 ctx.beginPath();
 ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
@@ -1663,7 +1664,7 @@ ctx.fillText(district.stamp.toUpperCase(), 0, r * 0.48, r * 1.3); // maxWidth ke
 ctx.restore();
 }
 
-return { THEMES, TOKEN_SHAPES, TOKEN_COLORS, TOKEN_NAMES, SPECIAL_ICON, roundRect, drawIcon, drawLandmarkRim, tokenPath, tokenFootOffset, drawToken, shade, drawStamp };
+return { THEMES, TOKEN_SHAPES, TOKEN_COLORS, TOKEN_NAMES, TOKEN_ART_NAMES, SPECIAL_ICON, roundRect, drawIcon, drawLandmarkRim, tokenPath, tokenFootOffset, drawToken, shade, drawStamp };
 })();
 
 // ── js/audiokit.js
@@ -6446,7 +6447,7 @@ const __m15 = (() => {
 const { esc, hash32, canVibrate } = __m0;
 const { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } = __m1;
 const { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TRAIL_FORK, TOWER, hops, climbInfo, stampCount, ventPartner, isColdSpring } = __m2;
-const { drawIcon, drawLandmarkRim, drawStamp, tokenPath, tokenFootOffset, THEMES, TOKEN_NAMES, TOKEN_SHAPES, TOKEN_COLORS } = __m3;
+const { drawIcon, drawLandmarkRim, drawStamp, tokenPath, tokenFootOffset, THEMES, TOKEN_NAMES, TOKEN_ART_NAMES, TOKEN_SHAPES, TOKEN_COLORS } = __m3;
 const Game = __m8;
 const { G, ECON } = __m8;
 const Quiz = __m9;
@@ -6467,7 +6468,11 @@ const tokenShape = (p) => {
 if (TOKEN_SHAPES.includes(p?.shape)) return p.shape;
 return TOKEN_SHAPES[(Number.isInteger(p?.id) && p.id >= 0 ? p.id : 0) % TOKEN_SHAPES.length];
 };
-const shapeLabel = (p) => TOKEN_NAMES[TOKEN_SHAPES.indexOf(tokenShape(p))];
+const shapeLabel = (p) => {
+const shape = tokenShape(p);
+const idx = TOKEN_SHAPES.indexOf(shape);
+return Assets.has('pawn-' + shape) ? TOKEN_ART_NAMES[idx] : TOKEN_NAMES[idx];
+};
 const tokenIco = (p, size = 22) => {
 const shape = tokenShape(p);
 const idx = TOKEN_SHAPES.indexOf(shape);
@@ -6567,6 +6572,8 @@ cv.dataset.shape = im.dataset.shape || TOKEN_SHAPES[0];
 cv.dataset.tcolor = im.dataset.tcolor || TOKEN_COLORS[0];
 cv.setAttribute('aria-hidden', 'true');
 im.replaceWith(cv);
+const shapeEl = parent.closest('.pass-who')?.querySelector('.pass-shape');
+if (shapeEl) shapeEl.textContent = shapeLabel({ shape: cv.dataset.shape });
 paintCanvases(parent);
 return;
 }
@@ -6913,7 +6920,7 @@ const su = ui.setup || (ui.setup = defaultSetup());
 const names = Game.defaultNames(su.seats);
 const rows = su.seats.map((s, i) => `<li class="seat">
       ${tokenIco({ id: i, shape: TOKEN_SHAPES[i], color: TOKEN_COLORS[i] }, 26)}
-      <label class="sr-only" for="seat-name-${i}">Seat ${i + 1} name (${TOKEN_NAMES[i]} token)</label>
+      <label class="sr-only" for="seat-name-${i}">Seat ${i + 1} name (${shapeLabel({ shape: TOKEN_SHAPES[i] })} token)</label>
       <input id="seat-name-${i}" data-key="name${i}" data-seat="${i}" class="seat-name" maxlength="16" placeholder="${esc(names[i])}" value="${esc(s.name)}">
       <label class="sr-only" for="seat-kind-${i}">Seat ${i + 1} player type</label>
       <select id="seat-kind-${i}" data-key="kind${i}" data-seatkind="${i}">
