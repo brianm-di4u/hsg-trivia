@@ -861,7 +861,8 @@ function modalHTML() {
   if (ui.modal === 'passport') return passportHTML();
   if (ui.modal === 'trolley') return trolleyHTML();
   const p = Game.cur(); const ai = p.kind === 'ai'; const q = G.state.question; const pd = t.pending;
-  const cont = (label = 'Continue') => ai ? `<p class="hint ai-note">${esc(p.name)} will continue… Tap or press a key to skip.</p>` + btn('proceed', label + ' now', { cls: 'ghost small', hint: 'Enter' }) : btn('proceed', label, { cls: 'primary', hint: 'Enter', auto: true });
+  const humanLost = ai && t.players.some((x) => x.kind === 'human');
+  const cont = (label = 'Continue', plain = false) => ai ? `<p class="hint ai-note">${esc(p.name)} will continue… Tap or press a key to skip.</p>` + btn('proceed', plain ? label : label + ' now', { cls: 'ghost small', hint: 'Enter' }) : btn('proceed', label, { cls: 'primary', hint: 'Enter', auto: true });
   switch (t.phase) {
     case 'pass': {
       const pShape = tokenShape(p);
@@ -877,7 +878,9 @@ function modalHTML() {
         warpLandmark: () => `<strong>Time-warp landmark!</strong> Answer to win the <strong>${esc(stampOf())}</strong> stamp`,
         wager: () => `<strong>Post Time</strong> · wager: ${plural(q.wager || 0, 'ticket')}${q.chosen === null ? ` reserved · ${Game.freeTickets(p, q)} free` : ''}${q.difficulty === 'hard' ? ' · hard question pays double' : ''}`,
         jury: () => '<strong>Grand Jury</strong> · miss it and you sit out your next turn',
-        summit: () => '<strong>Summit question</strong> · answer correctly to win the game!',
+        summit: () => humanLost
+          ? `<strong>Summit question</strong> · ${esc(p.name)} wins if right`
+          : '<strong>Summit question</strong> · answer correctly to win the game!',
         steepClimb: () => p.node === 63
           ? '<strong>Short Cut steep climb</strong> · hard question: right strides 1 space uphill; miss holds position'
           : '<strong>Short Cut steep climb</strong> · hard question: right earns +1 ticket; miss holds position',
@@ -887,7 +890,8 @@ function modalHTML() {
       const intro = ai && q.chosen === null ? `<p class="ai-banner">${esc(p.name)} is answering…</p>` : '';
       const card = questionCardHTML(q, { purposeLine: purpose, intro, notes: said + coachHTML('modal'),
         allowLifeline: !ai, tickets: Game.freeTickets(p, q), canAnswer: !ai });
-      return `${card}${q.chosen !== null ? `<div class="mfoot">${cont(q.purpose === 'summit' && q.correct ? 'Celebrate' : 'Continue')}</div>` : ''}`;
+      const foot = q.purpose === 'summit' && q.correct ? (humanLost ? cont('See results', true) : cont('Celebrate')) : cont('Continue');
+      return `${card}${q.chosen !== null ? `<div class="mfoot">${foot}</div>` : ''}`;
     }
     case 'vent': {
       const to = NODES[pd.to];

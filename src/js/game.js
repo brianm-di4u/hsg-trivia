@@ -534,8 +534,11 @@ export function answer(choice) {
       if (!q.correct) { p.skip = true; out.push('Sit out your next turn'); } else out.push('Case dismissed!');
       break;
     case 'summit':
-      if (q.correct) { t.winner = p.id; out.push('You conquered the Mountain Tower!'); }
-      else {
+      if (q.correct) {
+        t.winner = p.id;
+        const humanLost = p.kind === 'ai' && t.players.some((x) => x.kind === 'human');
+        out.push(humanLost ? `${p.name} reached the Mountain Tower first!` : 'You conquered the Mountain Tower!');
+      } else {
         const lost = Math.min(1, p.tickets);
         p.tickets -= lost;
         out.push(`${lost ? '−1 ticket' : 'No ticket lost'} · Back to Grand Promenade (6)`);
@@ -591,7 +594,19 @@ export function proceed() {
     clearTimers();
     G.hooks.cancelAnswer?.();
     if (q && q.purpose === 'summit') {
-      if (q.correct) { t.phase = 'over'; G.state.question = null; t.final = closing(t); G.hooks.effect('win', p); sfx('win', { tier: 2, group: 'result' }, () => T() === t && t.phase === 'over'); G.hooks.resultCadence?.({ scene: 'win', kind: 'win', tier: 2 }); G.hooks.scene('win'); G.hooks.update(); return; }
+      if (q.correct) {
+        const humanLost = p.kind === 'ai' && t.players.some((x) => x.kind === 'human');
+        t.phase = 'over'; G.state.question = null; t.final = closing(t);
+        if (humanLost) {
+          sfx('consolation', { group: 'result' }, () => T() === t && t.phase === 'over');
+          G.hooks.resultCadence?.({ scene: 'win', kind: 'consolation', tier: 0 });
+        } else {
+          G.hooks.effect('win', p);
+          sfx('win', { tier: 2, group: 'result' }, () => T() === t && t.phase === 'over');
+          G.hooks.resultCadence?.({ scene: 'win', kind: 'win', tier: 2 });
+        }
+        G.hooks.scene('win'); G.hooks.update(); return;
+      }
       G.state.question = null; t.phase = 'moving'; G.hooks.update();
       G.hooks.moveToken(p, [p.node, TRAILHEAD], () => {
         p.node = TRAILHEAD;
