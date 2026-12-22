@@ -7,6 +7,8 @@
   "scripts": {
     "setup": "cd shared/test-harness && npm install && npx playwright install chromium",
     "build": "node shared/tools/inline.mjs .",
+    "build:check": "node tools/check-build.mjs",
+    "check:file-url": "node tools/check-file-url.mjs",
     "test": "node shared/test-harness/run.mjs .",
     "sim": "node tools/econ-sim.mjs 200 1,6,8 --check && node tools/lead-sim.mjs 400 2p --check"
   }

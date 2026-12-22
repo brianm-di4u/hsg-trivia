@@ -22,7 +22,6 @@ export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(poi
 function readyArtSrc(name) {
   return Assets.has(name) ? `assets/${name}.webp` : null;
 }
-const waitArtAttr = () => '';
 const ico = (icon, color, ink, size = 28, cls = '', landmark = false) => `<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}"${landmark ? ' data-landmark="1"' : ''} aria-hidden="true"></canvas>`;
 const tokenShape = (p) => {
   if (TOKEN_SHAPES.includes(p?.shape)) return p.shape;
@@ -495,7 +494,7 @@ function titleHTML() {
   const practice = !!(daily || taken);
   ui.dailyOffer = { date: offerDate, practice };
   const hero = readyArtSrc('land-row');
-  return `<div class="page-card title-card"${waitArtAttr('land-row', 'title-art')}>
+  return `<div class="page-card title-card">
     ${hero ? `<div class="title-art"><img data-art="land-row" src="${hero}" alt="" aria-hidden="true"></div>` : ''}
     <p class="eyebrow">Hot Springs, Arkansas</p>
     <h1 class="logo">Valley of Vapors<span>Trivia Trail</span></h1>
@@ -815,7 +814,7 @@ function panelHTML() {
   const hkey = hd ? 'land-' + hd.key : here.district === 'mountain' ? 'land-tower' : 'land-row';
   const hsrc = readyArtSrc(hkey);
   const hname = hd ? hd.name : here.district === 'mountain' ? 'Hot Springs Mountain' : 'Downtown';
-  const herecard = `<figure class="here${hsrc ? '' : ' no-art'}"${waitArtAttr(hkey, 'here')}>${hsrc ? `<img data-art="${hkey}" src="${hsrc}" alt="" aria-hidden="true">` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
+  const herecard = `<figure class="here${hsrc ? '' : ' no-art'}">${hsrc ? `<img data-art="${hkey}" src="${hsrc}" alt="" aria-hidden="true">` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
   const sharedNote = mates.length ? ` · <span class="shared-count">${plural(mates.length, 'other')} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map((m) => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>` : '';
   return `<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sharedNote}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
     ${saveWarn()}<p class="lastline" aria-hidden="true">${esc(t.log[0] || '')}</p>
@@ -891,7 +890,7 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
       <p class="expl">${esc(q.explanation)}</p>
       <p class="src">${badge} Source: ${esc(q.source)}</p>${badgeNote}</div>` : '';
   const restored = answered && q.removed.length ? `<p class="retired">Ruled out by the hint: ${q.removed.slice().sort().map(i => `<strong>${'ABCD'[i]}</strong> ${esc(q.choices[i])}`).join(' · ')}</p>` : '';
-  return `<div tabindex="0" role="region" aria-labelledby="${prefix}mtitle" class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}"${art ? waitArtAttr(art.key, 'qbanner', ` data-art-cap="${esc(art.name)}"`) : ''} style="--cat:${c.color};--catink:${c.ink}">
+  return `<div tabindex="0" role="region" aria-labelledby="${prefix}mtitle" class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">
     ${fb}
     ${q.timeMax && !answered ? `<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" aria-hidden="true">${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>` : ''}
     ${intro}
@@ -1035,7 +1034,7 @@ function modalHTML() {
       const c = CAT[pd.cat];
       const tw = readyArtSrc('land-tower');
       return `<div class="mcard center summit">
-        <div class="vane-copy" tabindex="0" role="region" aria-labelledby="mtitle"${waitArtAttr('land-tower', 'mbanner')}>
+        <div class="vane-copy" tabindex="0" role="region" aria-labelledby="mtitle">
           <div class="mhead">${ico('tower', '#8C877C', '#FFFFFF', 44)}<h2 id="mtitle">The Summit question</h2></div>
           <p class="vane${(pd.redraws | 0) > 0 ? ' vane-flip' : ''}">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">Win with a hard question in this category. Miss and you return to the Grand Promenade trailhead (${plural(hops(TRAILHEAD, TOWER, true), 'movement point')} to the Tower), losing up to one ticket. You keep your stamps.</p>
           <p>You climbed to the 216-ft Mountain Tower. The weather vane swings to…</p>${tw ? `<div class="mbanner"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}
@@ -1206,7 +1205,7 @@ function winHTML() {
   const line = winLine(t, order);
   const tw = readyArtSrc('land-tower');
   const podium = order.slice(0, 3).map((p, i) => `<li class="pod p${i + 1}"><span class="place">${['1st', '2nd', '3rd'][i]}</span>${tokenIco(p, 30)}<strong>${esc(p.name)}<span class="sr-only"> (${esc(shapeLabel(p))})</span></strong>${stampPips(p)}<small>${plural(stampCount(p), 'stamp')} · ${plural(p.tickets, 'ticket')}</small></li>`).join('');
-  return `<div class="page-card win-card"${waitArtAttr('land-tower', 'win-art')}>${saveWarn()}${tw ? `<div class="win-art"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}<p class="eyebrow">Summit reached · round ${t.round}</p><div class="plinth" data-shape="${wShape}" aria-hidden="true"><span class="plinth-top"></span><span class="plinth-shadow"></span><span class="plinth-slot">${tokenIco(w, 96)}</span></div><div class="win-stamps" aria-hidden="true">${DISTRICTS.filter((d) => w.stamps.includes(d.cat)).map((d, i) => `<span style="--i:${i}">${stampImg(d, true, 46)}</span>`).join('')}</div><h2>${esc(w.name)} ${w.kind === 'ai' && t.players.some((x) => x.kind === 'human') ? 'reached the Mountain Tower first!' : 'conquered the Mountain Tower!'}</h2>
+  return `<div class="page-card win-card">${saveWarn()}${tw ? `<div class="win-art"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}<p class="eyebrow">Summit reached · round ${t.round}</p><div class="plinth" data-shape="${wShape}" aria-hidden="true"><span class="plinth-top"></span><span class="plinth-shadow"></span><span class="plinth-slot">${tokenIco(w, 96)}</span></div><div class="win-stamps" aria-hidden="true">${DISTRICTS.filter((d) => w.stamps.includes(d.cat)).map((d, i) => `<span style="--i:${i}">${stampImg(d, true, 46)}</span>`).join('')}</div><h2>${esc(w.name)} ${w.kind === 'ai' && t.players.some((x) => x.kind === 'human') ? 'reached the Mountain Tower first!' : 'conquered the Mountain Tower!'}</h2>
     ${line ? `<p class="win-line">${esc(line)}</p>` : ''}
     <p>Three towers have stood on Hot Springs Mountain since 1877; today’s rises 216 feet.</p>
     <ol class="podium">${podium}</ol>
@@ -1293,7 +1292,7 @@ function recordHTML() {
   const pages = DISTRICTS.map((x, i) => {
     const got = !!jr[x.key]; const key = 'land-' + x.key; const src = got ? readyArtSrc(key) : null;
     return got
-      ? `<li class="jpage got${jfacts[x.key] ? ' open' : ''}"${ceremony ? ` style="--i:${i}"` : ''}${waitArtAttr(key, 'jpage')}>${src ? `<img data-art="${key}" src="${src}" alt="" aria-hidden="true">` : ''}<span><strong>${esc(x.name)}</strong><small>${esc(x.stamp)} stamp · ${jr[x.key] === JOURNAL_BEFORE ? 'won before the journal was kept' : 'won ' + esc(jr[x.key])}</small><em>${esc(x.blurb)}</em>${factsHTML(x)}</span></li>`
+      ? `<li class="jpage got${jfacts[x.key] ? ' open' : ''}"${ceremony ? ` style="--i:${i}"` : ''}>${src ? `<img data-art="${key}" src="${src}" alt="" aria-hidden="true">` : ''}<span><strong>${esc(x.name)}</strong><small>${esc(x.stamp)} stamp · ${jr[x.key] === JOURNAL_BEFORE ? 'won before the journal was kept' : 'won ' + esc(jr[x.key])}</small><em>${esc(x.blurb)}</em>${factsHTML(x)}</span></li>`
       : `<li class="jpage lock"><span><strong>${esc(x.name)}</strong><small>Win the ${esc(x.stamp)} stamp to open this page.</small></span></li>`;
   }).join('');
   const eraBest = Object.values(d.best.era || {}).filter((v) => v > 0).length;

@@ -395,7 +395,7 @@ const PRESETS = {
   },
   stamp: () => { tone({ type: 'sine', f: 140, f2: 60, d: 0.18, v: 0.6 }); noise({ d: 0.12, v: 0.3, type: 'lowpass', f: 900 }); noise({ t: 0.08, d: 0.25, v: 0.1, f: 3500, qv: 0.6 }); },
   // K-02: the Steam sound setting. 'Classic' (the default) is the band-passed sweep it always was. 'Softer' (o.soft) is a low-passed noise fill: no resonant peak, a slower
-  // sweep that stays under 2.4 kHz, a longer swell; its trim is set so that its peak matches the classic one at the default volume and at full volume (measured in tests/council-w4-k.test.mjs).
+  // sweep that stays under 2.4 kHz, a longer swell; its trim is set so that its peak matches the classic one at the default volume and at full volume (measured in tests/council-w4b-a.test.mjs).
   steam: (o) => {
     const pan = o.pan !== undefined ? o.pan : rand(-0.3, 0.3);
     if (o.soft) { trim *= STEAM_SOFT_TRIM; noise({ d: 1.1, v: 0.26, type: 'lowpass', f: 500, f2: 2200, qv: 0.3, pan }); return; }
