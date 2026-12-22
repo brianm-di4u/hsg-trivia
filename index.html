@@ -2760,9 +2760,13 @@ WAGER_ALL_IN_TARGET: 8, // S3-14: on a trip of this many stamps (the Grand Tour)
 SUMMIT_REDRAWS: 1, // S3-07: how many times a human may spin the Summit vane again for another category (0 turns the button off)
 FINAL_LAP_EXPRESS: 3, // S3-03: when the first traveler holds every stamp, the bell rings and each of the others may ride this many free Expresses (0 turns the Final Lap off; before wave 3 there was none)
 AI_EASY_RANDOM_MOVE: 0.1, // how often an Easy computer picks its destination at random instead of the best-scored one (S3-09: was 0.6)
-AI_REROLL_KEEP: 3, // a Hard AI re-rolls only if it keeps this many tickets after paying (was: tickets >= 4 at a price of 1)
-AI_EXPRESS_CHANCE: { easy: 0, medium: 0, hard: 1 }, // how readily each level buys an Express ticket when it can (only The Professor does)
-AI_HINT_SCOPE: { easy: 'any', medium: 'any', hard: 'landmark-hard' }, // which questions each level pays to 50/50: any, or only hard landmark questions (the Summit question always)
+AI_REROLL_KEEP: 3, // minimum tickets Hard keeps after re-rolling (Medium keeps +AI_MEDIUM_REROLL_EXTRA_KEEP)
+AI_REROLL_CHANCE: { easy: 0, medium: 0.2, hard: 1 }, // bounded landmark-pursuit re-rolls for Medium; Hard stays 1
+AI_MEDIUM_REROLL_EXTRA_KEEP: 3, // extra ticket reserve Medium keeps when re-rolling
+AI_EXPRESS_CHANCE: { easy: 0, medium: 0.4, hard: 1 }, // how readily each level buys an Express ticket when it can
+AI_EXPRESS_KEEP: { easy: 0, medium: 0, hard: 0 }, // excess tickets kept after buying paid Express
+AI_EXPRESS_MIN_HOPS: { easy: 0, medium: 4, hard: 0 }, // minimum weighted hops to missing landmark before Medium buys paid Express
+AI_HINT_SCOPE: { easy: 'key', medium: 'key', hard: 'landmark-hard' }, // which questions each level pays to 50/50 (Summit always; never routine 1-ticket easy districts)
 AI_HINT_KEEP: { easy: 4, medium: 4, hard: 0 }, // tickets an AI keeps after buying a 50/50 or Summit hint
 AI_PERSONA_SWING: 0.1, // S3-04: a named computer traveler is this much more likely to answer right in its strong categories and as much less in its weak ones (0 turns the personalities off; before wave 3 there were none)
 AI_PERSONA_STEER: 6, // S3-04: and its destination score gets this much for an ordinary space of a strong category (0 for none)
@@ -3466,20 +3470,39 @@ if (!plan) return;
 aiPlan = plan;
 later(aiDelay(plan.delay), () => { if (ctxOk(plan)) plan.run(); }, plan);
 }
+function aiHintAllowed(level, q) {
+if (q.purpose === 'summit') return true;
+const scope = ECON.AI_HINT_SCOPE[level];
+if (scope === 'any') return true;
+const lm = ['landmark', 'warpLandmark', 'expressLandmark'].includes(q.purpose);
+if (scope === 'landmark-hard') return lm && q.difficulty === 'hard';
+if (scope === 'landmark') return lm;
+if (scope === 'key') return lm || ['wager', 'jury', 'steepClimb'].includes(q.purpose) || q.difficulty === 'hard';
+if (scope === 'non-easy') return lm || ['wager', 'jury', 'steepClimb'].includes(q.purpose) || q.difficulty !== 'easy';
+return false;
+}
 function decideAI(t, p) {
 const base = { trip: t, round: t.round, turn: t.turn, actor: p, phase: t.phase, rollSeq: t.rollSeq || 0, question: t.phase === 'question' ? G.state.question : null };
 const mk = (kind, delay, run, ex) => ({ ...base, kind, delay, run, ...ex });
 switch (t.phase) {
 case 'roll': {
 if (p.lap > 0 && canExpress(p)) return mk('express', 800, () => express());
-if (canExpress(p) && p.tickets >= ECON.EXPRESS_COST && G.rng.next() < ECON.AI_EXPRESS_CHANCE[p.level]) return mk('express', 800, () => express());
+const expChance = ECON.AI_EXPRESS_CHANCE[p.level] || 0;
+const expKeep = (ECON.AI_EXPRESS_KEEP && ECON.AI_EXPRESS_KEEP[p.level]) || 0;
+const expMinHops = (ECON.AI_EXPRESS_MIN_HOPS && ECON.AI_EXPRESS_MIN_HOPS[p.level]) || 0;
+if (expChance > 0 && canExpress(p) && p.tickets >= ECON.EXPRESS_COST + expKeep
+&& (!expMinHops || goalHops(p, p.node) >= expMinHops)
+&& (expChance >= 1 || G.rng.next() < expChance)) return mk('express', 800, () => express());
 if (canTrolley(p)) {
 const opts = trolleyOptions(p);
 const best = pickTravelStop(p, opts, false);
+const gain = goalHops(p, p.node) - goalHops(p, best);
 if (eligible(p)) {
-if (goalHops(p, best) < goalHops(p, p.node) && p.tickets >= (p.level === 'easy' ? 5 : ECON.TROLLEY_COST)) {
+if (gain > 0 && p.tickets >= (p.level === 'easy' ? 5 : ECON.TROLLEY_COST)) {
 return mk('trolley', 800, () => trolley(best), { target: best });
 }
+} else if (gain >= 3 && p.tickets >= ECON.TROLLEY_COST + (p.level === 'easy' ? 2 : 0)) {
+return mk('trolley', 800, () => trolley(best), { target: best });
 } else if (p.tickets >= 5 && G.rng.next() < 0.3) {
 const target = p.level === 'easy' && G.rng.next() < ECON.AI_EASY_RANDOM_MOVE ? opts[G.rng.int(opts.length)] : best;
 return mk('trolley', 800, () => trolley(target), { target });
@@ -3488,7 +3511,11 @@ return mk('trolley', 800, () => trolley(target), { target });
 return mk('roll', 800, () => roll());
 }
 case 'choose': {
-if (!t.rerolled && p.level === 'hard' && p.tickets >= rerollCost(p) + ECON.AI_REROLL_KEEP && scoreDest(p, t.dests[0].node) < 15) return mk('reroll', 700, () => reroll());
+const rrChance = ECON.AI_REROLL_CHANCE ? (ECON.AI_REROLL_CHANCE[p.level] || 0) : (p.level === 'hard' ? 1 : 0);
+const rrKeep = ECON.AI_REROLL_KEEP + (p.level === 'medium' ? (ECON.AI_MEDIUM_REROLL_EXTRA_KEEP ?? 2) : 0);
+if (!t.rerolled && rrChance > 0 && p.tickets >= rerollCost(p) + rrKeep
+&& (p.level === 'hard' || !eligible(p)) && scoreDest(p, t.dests[0].node) < 15
+&& (rrChance >= 1 || G.rng.next() < rrChance)) return mk('reroll', 700, () => reroll());
 const idx = aiChooseIndex(p), target = t.dests[idx]?.node;
 return mk('choose', 900, () => {
 t.sel = idx; G.hooks.update();
@@ -3499,9 +3526,8 @@ case 'question': {
 const q = G.state.question;
 const pickWrong = () => { const w = [0, 1, 2, 3].filter((k) => k !== q.correctIndex && !q.removed.includes(k)); return w[G.rng.int(w.length)]; };
 const reply = () => { const acc = aiChance(p, q.difficulty, q.category) * (q.purpose === 'summit' ? 0.9 : 1); const a = q.removed.length ? acc + (1 - acc) / 2 : acc; answer(G.rng.next() < a ? q.correctIndex : pickWrong()); };
-const lm = ['landmark', 'warpLandmark', 'expressLandmark'].includes(q.purpose); const hard = q.difficulty === 'hard';
 const wantsHint = !q.removed.length && freeTickets(p, q) >= lifelineCost(q) + ECON.AI_HINT_KEEP[p.level]
-&& (q.purpose === 'summit' || ECON.AI_HINT_SCOPE[p.level] === 'any' || (lm && hard));
+&& aiHintAllowed(p.level, q);
 if (wantsHint) return mk('question-hint', 700, () => { lifeline(); schedulePlan(mk('question-reply', 800, reply, { stage: 'reply' })); }, { stage: 'hint' });
 return mk('question-reply', 1400, reply, { stage: 'reply' });
 }
