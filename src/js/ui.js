@@ -15,7 +15,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSeen: false, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
 
 // ---------- small render helpers ----------
 // Painted art (assets/), tracked through Assets.observe() for single-settlement decode/failure fallback.
@@ -559,8 +559,11 @@ function stampPips(p, target = null) {
 // The Express ticket, shown from the roll until the stamp target is met: where it goes and what it costs, before anything is spent.
 function expressOffer(p) {
   const to = !Game.eligible(p) && Game.expressTarget(p); if (to === null || to === false) return '';
-  const free = Game.expressCost(p) === 0; // the Final Lap bell (S3-03 / W2-P-N02)
-  return btn('express', `Express to ${esc(NODES[to].name)} · ${free ? `free, Final Lap · ${p.lap} left<span class="sr-only"> (${plural(p.lap, 'free ride')})</span>` : plural(ECON.EXPRESS_COST, 'ticket')} · landmark question`, { cls: free ? '' : 'ghost', hint: 'E', dis: p.tickets < Game.expressCost(p) });
+  const cost = Game.expressCost(p), free = cost === 0, locked = p.tickets < cost; // the Final Lap bell (S3-03 / W2-P-N02)
+  const tail = locked
+    ? `${plural(ECON.EXPRESS_COST, 'ticket')}<span class="sr-only"> · landmark question</span>`
+    : `${free ? `free, Final Lap · ${p.lap} left<span class="sr-only"> (${plural(p.lap, 'free ride')})</span>` : plural(ECON.EXPRESS_COST, 'ticket')} · landmark question`;
+  return btn('express', `Express to ${esc(NODES[to].name)} · ${tail}`, { cls: free ? '' : locked ? 'ghost compact-offer' : 'ghost', hint: locked ? '' : 'E', dis: locked });
 }
 
 // What a space is, and where: the destination list's second line, and the name label on the board (S1-07).
@@ -695,14 +698,20 @@ function panelHTML() {
   const p = Game.cur(); const ai = p.kind === 'ai';
   let action = '';
   const who = `<strong>${esc(p.name)}</strong>`;
+  const panelCoach = coachHTML('panel');
+  let coachPlaced = false;
   if (t.phase !== 'choose') ui.listSig = '';
   switch (t.phase) {
-    case 'roll':
+    case 'roll': {
+      const exp = expressOffer(p);
+      const expLocked = p.tickets < Game.expressCost(p);
+      if (!ai && panelCoach) coachPlaced = true;
       action = ai ? `<p class="status">${who} is getting ready…</p>` :
         `${btn('roll', 'Roll the steam gauge', { cls: 'primary big', hint: 'Space', auto: true })}
          ${Game.canTrolley(p) ? btn('trolley-open', `Ride the trolley · ${plural(ECON.TROLLEY_COST, 'ticket')}`, { cls: 'ghost', hint: 'T' }) : ''}
-         ${expressOffer(p)}${nearestLine(p)}`;
+         ${expLocked ? `${panelCoach}${exp}` : `${exp}${panelCoach}`}${nearestLine(p)}`;
       break;
+    }
     case 'choose': {
       // The list is new when its places, the turn, the roll or the re-roll differ, and always after any other phase (C4-12): the same list twice running is held twice.
       const sig = [t.round, t.turn, t.rollSeq || 0, t.roll, t.rerolled ? 1 : 0, ...t.dests.map((d) => d.node)].join(','); if (ui.listSig !== sig) { ui.listSig = sig; ui.listAt = performance.now(); } // (S1-04: when the list of places appeared)
@@ -721,8 +730,9 @@ function panelHTML() {
           <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24, '', n.type === 'landmark') : ico(spIcon, '', 'currentColor', 24)}
           <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${stampTag}${specialTag}${cn ? `<strong class="dsub climb-note">${esc(cn)}</strong>` : ''}</span></button></li>`;
       }).join('');
+      if (!ai && panelCoach) coachPlaced = true;
       action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} ${t.rerolled ? 're-rolled' : 'rolled'} <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
-        <ol class="dests" aria-label="Destinations">${list}</ol>
+        <ol class="dests" aria-label="Destinations">${list}</ol>${!ai ? panelCoach : ''}
         ${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${chooseStampPlanHTML(t, p)}`;
       break;
     }
@@ -769,7 +779,7 @@ function panelHTML() {
   return `<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sharedNote}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
     ${saveWarn()}<p class="lastline" aria-hidden="true">${esc(t.log[0] || '')}</p>
     <div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>
-    ${coachHTML('panel')}<p class="objective">${esc(objective(t))}</p>
+    ${coachPlaced ? '' : panelCoach}<p class="objective">${esc(objective(t))}</p>
     ${herecard}
     <ol class="players" aria-label="Travelers">${players}</ol>
     <div class="tools">${btn('passport', 'Passport', { cls: 'ghost small', hint: 'P' })}${btn('menu', 'Menu', { cls: 'ghost small', hint: 'Esc' })}${t.players.some((q) => q.kind === 'ai') ? btn('ai-speed', `AI speed: ${AI_SPEED_LABEL[G.state.settings.aiSpeed] || 'Brisk'}`, { cls: 'ghost small' }) : ''}</div>
@@ -1438,16 +1448,31 @@ export const objective = (t) => {
 };
 // Moves the tips along with the game and returns the one to show now (or null). A tip that was shown is over once its moment has passed;
 // one that never came is passed over if the next one's moment is here.
+function coachInView(id) {
+  if (typeof document === 'undefined') return false;
+  const el = document.querySelector(`.coach[data-tip="${id}"]`);
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return false;
+  const host = el.closest('#panel, .qcard, .sheet');
+  const hr = host ? host.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+  const top = Math.max(0, hr.top), bot = Math.min(innerHeight, hr.bottom);
+  return r.bottom > top + 8 && r.top < bot - 8;
+}
 function coachNow() {
   const t = G.state.trail;
   if (G.state.settings.seenCoach !== false || G.state.mode !== 'trail' || G.state.scene !== 'game' || !t || t.phase === 'over' || Game.cur().kind !== 'human') return null;
   const ph = t.phase; let i = ui.coachStep | 0;
   for (let guard = 0; guard < 5 && i < COACH.length; guard++) {
+    if (!ui.coachSeen && coachInView(COACH[i].id)) ui.coachSeen = true;
     if (COACH[i].due(ph)) {
+      if (!ui.coachSeen) break;
       if (!ui.coachAt) ui.coachAt = Date.now();
       if (Date.now() - ui.coachAt <= COACH_WAIT_MS) break;
-    } else if (!ui.coachAt && !(i + 1 < COACH.length && COACH[i + 1].due(ph))) break;
-    i++; ui.coachAt = 0;
+    } else if (!ui.coachSeen) {
+      if (!(COACH[i].at === 'modal' && i + 1 < COACH.length && COACH[i + 1].due(ph))) break;
+    }
+    i++; ui.coachAt = 0; ui.coachSeen = false;
   }
   ui.coachStep = i;
   if (i >= COACH.length) { ui.coachDone = true; return null; }
@@ -1460,14 +1485,14 @@ function coachHTML(where) {
 // Called every frame by main.js: says a new tip once to screen readers, redraws when a tip comes or goes, and reports the end of the tips.
 export function coachTick() {
   const c = coachNow();
-  if (ui.coachDone) { ui.coachDone = false; ui.coachStep = 0; ui.coachAt = 0; ui.coachSaid = ''; ui.finishCoach(); return; }
+  if (ui.coachDone) { ui.coachDone = false; ui.coachStep = 0; ui.coachAt = 0; ui.coachSeen = false; ui.coachSaid = ''; ui.finishCoach(); return; }
   const id = c ? c.id : '';
   // (not while saving has failed: that notice is read out and a tip must not replace it)
   if (id !== ui.coachSaid) { ui.coachSaid = id; if (c && G.save.ok) announce(c.text(G.state.trail)); update(); }
 }
 export function coachAction(kind) {
-  if (kind === 'next') { ui.coachStep = (ui.coachStep | 0) + 1; ui.coachAt = 0; }
-  else { ui.coachStep = 0; ui.coachAt = 0; ui.coachSaid = ''; }
+  if (kind === 'next') { ui.coachStep = (ui.coachStep | 0) + 1; ui.coachAt = 0; ui.coachSeen = false; }
+  else { ui.coachStep = 0; ui.coachAt = 0; ui.coachSeen = false; ui.coachSaid = ''; }
   update();
 }
 

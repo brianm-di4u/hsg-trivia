@@ -630,17 +630,31 @@ body[data-theme="dark"] .plinth-top { background: radial-gradient(ellipse at 65%
 .seat input { border-radius: var(--radius-pill); }
 @media (max-width: 760px) { .seat select { padding: 6px 22px 6px 10px; background-position: right 7px center; } }
 .dest.sel .num { border-radius: 4px; }
+.btn.compact-offer { font-size: 0.84rem; padding: 5px 10px; line-height: 1.15; }
 @media (max-width: 430px) {
   body.scene-game #panel { padding-top: 8px; gap: 7px; }
-  body.scene-game #panel:has(.rolled) { padding-top: 6px; gap: 5px; }
+  body.scene-game #panel:has(.rolled), body.scene-game #panel:has(.coach) { padding-top: 6px; gap: 5px; }
   #panel .lastline { -webkit-line-clamp: 1; }
-  #panel:has(.rolled) .turn { padding-block: 2px; }
+  #panel:has(.rolled) .turn, #panel:has(.coach) .turn { padding-block: 2px; }
+  #panel:has(.coach) .turn { line-height: 1.08; gap: 4px; }
+  #panel:has(.coach) .turn img.tok.pawn { height: 34px; width: auto; margin: -2px 0; }
+  #panel:has(.coach) .turn canvas.tok { width: 34px !important; height: 34px !important; }
+  #panel:has(.coach) .tname { font-size: .92rem; }
+  #panel:has(.coach) .tsub { font-size: .74rem; }
+  #panel:has(.coach) .lastline { font-size: .76rem; line-height: 1.1; margin: -2px 2px; }
+  #panel:has(.coach) .action { gap: 4px; }
   #panel .action .btn.big { padding: 9px 14px; font-size: 1.05rem; }
+  #panel:has(.coach) .action .btn.big { padding: 6px 12px; font-size: .98rem; }
+  #panel:has(.coach) .action > .btn { padding: 4px 10px; font-size: .88rem; }
+  #panel .coach { padding: 4px 8px; gap: 3px 6px; }
+  #panel .coach p { font-size: .8rem; line-height: 1.15; flex: 1 1 150px; }
+  #panel .coach-btns .btn { padding: 4px 8px; font-size: .8rem; line-height: 1.1; }
   .status.rolled { line-height: 1.15; }
   .status.rolled .gauge { width: 42px; height: 42px; }
 }
 @media (max-width: 760px) {
   .dests { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  #panel:has(.rolled):has(.coach) .dests { max-height: max(70px, 4.3rem, calc(var(--panel-h) - 210px)); overflow-y: auto; }
   .dest { padding: 6px 8px; min-height: 52px; }
   .dest .dtext { overflow-wrap: anywhere; }
   .dest .dsub { font-size: 0.74rem; }
@@ -6323,7 +6337,7 @@ const { scores } = __m14;
 const { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES, TARGET_SIZES, TARGET_NAMES, coverOf, coverUnlocked, titleName } = __m12;
 const $ = (s) => document.querySelector(s);
 const last = {};
-const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
+const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachSeen: false, coachSaid: '', finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
 function readyArtSrc(name) {
 return Assets.has(name) ? `assets/${name}.webp` : null;
 }
@@ -6818,8 +6832,11 @@ return `<span class="pips" role="group" aria-label="${held.length} of ${target} 
 }
 function expressOffer(p) {
 const to = !Game.eligible(p) && Game.expressTarget(p); if (to === null || to === false) return '';
-const free = Game.expressCost(p) === 0; // the Final Lap bell (S3-03 / W2-P-N02)
-return btn('express', `Express to ${esc(NODES[to].name)} · ${free ? `free, Final Lap · ${p.lap} left<span class="sr-only"> (${plural(p.lap, 'free ride')})</span>` : plural(ECON.EXPRESS_COST, 'ticket')} · landmark question`, { cls: free ? '' : 'ghost', hint: 'E', dis: p.tickets < Game.expressCost(p) });
+const cost = Game.expressCost(p), free = cost === 0, locked = p.tickets < cost; // the Final Lap bell (S3-03 / W2-P-N02)
+const tail = locked
+? `${plural(ECON.EXPRESS_COST, 'ticket')}<span class="sr-only"> · landmark question</span>`
+: `${free ? `free, Final Lap · ${p.lap} left<span class="sr-only"> (${plural(p.lap, 'free ride')})</span>` : plural(ECON.EXPRESS_COST, 'ticket')} · landmark question`;
+return btn('express', `Express to ${esc(NODES[to].name)} · ${tail}`, { cls: free ? '' : locked ? 'ghost compact-offer' : 'ghost', hint: locked ? '' : 'E', dis: locked });
 }
 function spaceKind(n) {
 if (n.type === 'vent') {
@@ -6944,14 +6961,20 @@ const t = Game.T(); if (!t) return '';
 const p = Game.cur(); const ai = p.kind === 'ai';
 let action = '';
 const who = `<strong>${esc(p.name)}</strong>`;
+const panelCoach = coachHTML('panel');
+let coachPlaced = false;
 if (t.phase !== 'choose') ui.listSig = '';
 switch (t.phase) {
-case 'roll':
+case 'roll': {
+const exp = expressOffer(p);
+const expLocked = p.tickets < Game.expressCost(p);
+if (!ai && panelCoach) coachPlaced = true;
 action = ai ? `<p class="status">${who} is getting ready…</p>` :
 `${btn('roll', 'Roll the steam gauge', { cls: 'primary big', hint: 'Space', auto: true })}
          ${Game.canTrolley(p) ? btn('trolley-open', `Ride the trolley · ${plural(ECON.TROLLEY_COST, 'ticket')}`, { cls: 'ghost', hint: 'T' }) : ''}
-         ${expressOffer(p)}${nearestLine(p)}`;
+         ${expLocked ? `${panelCoach}${exp}` : `${exp}${panelCoach}`}${nearestLine(p)}`;
 break;
+}
 case 'choose': {
 const sig = [t.round, t.turn, t.rollSeq || 0, t.roll, t.rerolled ? 1 : 0, ...t.dests.map((d) => d.node)].join(','); if (ui.listSig !== sig) { ui.listSig = sig; ui.listAt = performance.now(); } // (S1-04: when the list of places appeared)
 const list = t.dests.map((d, i) => {
@@ -6969,8 +6992,9 @@ return `<li><button class="dest${i === t.sel ? ' sel' : ''}${n.type === 'landmar
           <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24, '', n.type === 'landmark') : ico(spIcon, '', 'currentColor', 24)}
           <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${stampTag}${specialTag}${cn ? `<strong class="dsub climb-note">${esc(cn)}</strong>` : ''}</span></button></li>`;
 }).join('');
+if (!ai && panelCoach) coachPlaced = true;
 action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} ${t.rerolled ? 're-rolled' : 'rolled'} <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
-        <ol class="dests" aria-label="Destinations">${list}</ol>
+        <ol class="dests" aria-label="Destinations">${list}</ol>${!ai ? panelCoach : ''}
         ${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${chooseStampPlanHTML(t, p)}`;
 break;
 }
@@ -7016,7 +7040,7 @@ const sharedNote = mates.length ? ` · <span class="shared-count">+${mates.lengt
 return `<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sharedNote}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
     ${saveWarn()}<p class="lastline" aria-hidden="true">${esc(t.log[0] || '')}</p>
     <div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>
-    ${coachHTML('panel')}<p class="objective">${esc(objective(t))}</p>
+    ${coachPlaced ? '' : panelCoach}<p class="objective">${esc(objective(t))}</p>
     ${herecard}
     <ol class="players" aria-label="Travelers">${players}</ol>
     <div class="tools">${btn('passport', 'Passport', { cls: 'ghost small', hint: 'P' })}${btn('menu', 'Menu', { cls: 'ghost small', hint: 'Esc' })}${t.players.some((q) => q.kind === 'ai') ? btn('ai-speed', `AI speed: ${AI_SPEED_LABEL[G.state.settings.aiSpeed] || 'Brisk'}`, { cls: 'ghost small' }) : ''}</div>
@@ -7631,16 +7655,31 @@ return `Trail open · ${plural(rem, 'movement point')} to the Mountain Tower (${
 }
 return `Collect ${t.target} stamps, then climb to the Mountain Tower.`;
 };
+function coachInView(id) {
+if (typeof document === 'undefined') return false;
+const el = document.querySelector(`.coach[data-tip="${id}"]`);
+if (!el) return false;
+const r = el.getBoundingClientRect();
+if (r.width <= 0 || r.height <= 0) return false;
+const host = el.closest('#panel, .qcard, .sheet');
+const hr = host ? host.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+const top = Math.max(0, hr.top), bot = Math.min(innerHeight, hr.bottom);
+return r.bottom > top + 8 && r.top < bot - 8;
+}
 function coachNow() {
 const t = G.state.trail;
 if (G.state.settings.seenCoach !== false || G.state.mode !== 'trail' || G.state.scene !== 'game' || !t || t.phase === 'over' || Game.cur().kind !== 'human') return null;
 const ph = t.phase; let i = ui.coachStep | 0;
 for (let guard = 0; guard < 5 && i < COACH.length; guard++) {
+if (!ui.coachSeen && coachInView(COACH[i].id)) ui.coachSeen = true;
 if (COACH[i].due(ph)) {
+if (!ui.coachSeen) break;
 if (!ui.coachAt) ui.coachAt = Date.now();
 if (Date.now() - ui.coachAt <= COACH_WAIT_MS) break;
-} else if (!ui.coachAt && !(i + 1 < COACH.length && COACH[i + 1].due(ph))) break;
-i++; ui.coachAt = 0;
+} else if (!ui.coachSeen) {
+if (!(COACH[i].at === 'modal' && i + 1 < COACH.length && COACH[i + 1].due(ph))) break;
+}
+i++; ui.coachAt = 0; ui.coachSeen = false;
 }
 ui.coachStep = i;
 if (i >= COACH.length) { ui.coachDone = true; return null; }
@@ -7652,13 +7691,13 @@ return `<div class="coach" role="note" data-tip="${c.id}"><p>${esc(c.text(G.stat
 }
 function coachTick() {
 const c = coachNow();
-if (ui.coachDone) { ui.coachDone = false; ui.coachStep = 0; ui.coachAt = 0; ui.coachSaid = ''; ui.finishCoach(); return; }
+if (ui.coachDone) { ui.coachDone = false; ui.coachStep = 0; ui.coachAt = 0; ui.coachSeen = false; ui.coachSaid = ''; ui.finishCoach(); return; }
 const id = c ? c.id : '';
 if (id !== ui.coachSaid) { ui.coachSaid = id; if (c && G.save.ok) announce(c.text(G.state.trail)); update(); }
 }
 function coachAction(kind) {
-if (kind === 'next') { ui.coachStep = (ui.coachStep | 0) + 1; ui.coachAt = 0; }
-else { ui.coachStep = 0; ui.coachAt = 0; ui.coachSaid = ''; }
+if (kind === 'next') { ui.coachStep = (ui.coachStep | 0) + 1; ui.coachAt = 0; ui.coachSeen = false; }
+else { ui.coachStep = 0; ui.coachAt = 0; ui.coachSeen = false; ui.coachSaid = ''; }
 update();
 }
 function helpHTML() {
