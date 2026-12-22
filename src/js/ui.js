@@ -605,11 +605,24 @@ function climbNote(p, t, id) {
   return `${dirWord ? dirWord + ' · ' : ''}${remWord}`;
 }
 
+function specialCue(n) {
+  return {
+    jury: 'Risk: miss = skip turn',
+    warp: 'Order 3 events → warp',
+    postcard: 'History card · +1 ticket',
+    wager: 'Wager tickets on a question',
+    trolley: 'Next turn: 2-ticket ride',
+    start: 'Next turn: 2-ticket ride',
+  }[n.type] || '';
+}
+
 export const spaceLabel = (id) => {
   const n = NODES[id]; const k = kindOf(n);
   const base = k ? `${n.name} · ${k}` : n.name;
+  const cue = specialCue(n);
+  const labeled = cue ? `${base} · ${cue}` : base;
   const t = Game.T();
-  if (!t) return base;
+  if (!t) return labeled;
   const p = Game.cur();
   if (id === TRAILHEAD) {
     return Game.eligible(p)
@@ -625,7 +638,7 @@ export const spaceLabel = (id) => {
   if (n.type === 'landmark') {
     return `${base} · ${p.stamps.includes(n.cat) ? 'Stamp already held' : 'New stamp available'}`;
   }
-  return base;
+  return labeled;
 };
 
 // Where a person stands in the hunt: the nearest landmark with no stamp yet and how far it is (S3-19). Nothing once the stamps needed are held.
@@ -698,13 +711,15 @@ function panelHTML() {
         const kind = kindOf(n); const dn = spaceDistrict(n);
         const spIcon = n.type === 'vent' && isColdSpring(n.id) ? 'ripple' : n.type === 'tower' ? 'tower' : n.type === 'trail' ? 'trailhead' : ({ start: 'star' }[n.type] || n.type);
         const cn = climbNote(p, t, d.node);
+        const sc = specialCue(n);
+        const specialTag = sc ? `<strong class="dsub special-cue">${esc(sc)}</strong>` : '';
         const stampHeld = n.type === 'landmark' && p.stamps.includes(n.cat);
         const stampTag = n.type === 'landmark'
           ? `<strong class="dsub stamp-state ${stampHeld ? 'held' : 'avail'}" data-stamp="${stampHeld ? 'held' : 'available'}">${stampHeld ? `✔ Stamp held · +${ECON.LANDMARK_PAY} tickets` : `Stamp available · +${ECON.LANDMARK_PAY} tickets`}</strong>`
           : '';
         return `<li><button class="dest${i === t.sel ? ' sel' : ''}${n.type === 'landmark' ? ' lm' : ''}" data-act="choose" data-arg="${d.node}" data-key="dest${d.node}"${ai ? ' disabled' : ''} aria-current="${i === t.sel}">
           <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24, '', n.type === 'landmark') : ico(spIcon, '', 'currentColor', 24)}
-          <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${stampTag}${cn ? `<strong class="dsub climb-note">${esc(cn)}</strong>` : ''}</span></button></li>`;
+          <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${stampTag}${specialTag}${cn ? `<strong class="dsub climb-note">${esc(cn)}</strong>` : ''}</span></button></li>`;
       }).join('');
       action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} ${t.rerolled ? 're-rolled' : 'rolled'} <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
         <ol class="dests" aria-label="Destinations">${list}</ol>
