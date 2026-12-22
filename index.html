@@ -8755,6 +8755,7 @@ const ae = document.activeElement;
 const focusedQBtn = !!(asking && ae && (ae.tagName === 'BUTTON' || ae.tagName === 'A') && !ae.disabled && qRoot?.contains(ae) && !ae.closest('#topbar') && !ae.closest('[inert]'));
 const nonAnsQ = focusedQBtn && !ae.matches('[data-act="answer"]');
 const now = performance.now();
+const inPlay = (st.scene === 'game' || st.scene === 'quiz') && !ui.crash && !ui.saveConflict;
 if (asking && i <= 3 && !(i === 0 && (padSteppedQ === q || nonAnsQ)) && now - ui.revealAt < keyGuardMs()) return;
 if (!over && i === 0 && st.scene === 'game' && st.trail && st.trail.phase === 'choose' && now - ui.listAt < keyGuardMs()) return;
 if (asking && i === 0 && focusedQBtn && (padSteppedQ === q || nonAnsQ)) return ae.click();
@@ -8771,7 +8772,13 @@ if (asking) padSteppedQ = q;
 }
 return;
 }
-if (i === 0 && ae && (ae.tagName === 'BUTTON' || ae.tagName === 'A') && !ae.disabled && (menuLike || !ae.closest('#topbar'))) return ae.click();
+if (i === 0 && ae && (ae.tagName === 'BUTTON' || ae.tagName === 'A') && !ae.disabled && (menuLike || !ae.closest('#topbar'))) {
+if (inPlay) {
+if (keyGuardLeft() > 0) return;
+lastActKey = now;
+}
+return ae.click();
+}
 if (PAD_KEYS[i]) onKey({ key: PAD_KEYS[i], preventDefault() {} });
 }
 const $modalEl = () => document.querySelector('#modal');

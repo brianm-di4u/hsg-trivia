@@ -1112,6 +1112,7 @@ function padPress(i) {
   // C4-14: the same moment the keys wait (S1-04) holds a face button back: an A that confirmed a place must not also answer the question it opened,
   // and a second A must not pick the first place of a list that has just appeared.
   const now = performance.now();
+  const inPlay = (st.scene === 'game' || st.scene === 'quiz') && !ui.crash && !ui.saveConflict;
   if (asking && i <= 3 && !(i === 0 && (padSteppedQ === q || nonAnsQ)) && now - ui.revealAt < keyGuardMs()) return;
   if (!over && i === 0 && st.scene === 'game' && st.trail && st.trail.phase === 'choose' && now - ui.listAt < keyGuardMs()) return;
   if (asking && i === 0 && focusedQBtn && (padSteppedQ === q || nonAnsQ)) return ae.click();
@@ -1128,7 +1129,13 @@ function padPress(i) {
     }
     return;
   }
-  if (i === 0 && ae && (ae.tagName === 'BUTTON' || ae.tagName === 'A') && !ae.disabled && (menuLike || !ae.closest('#topbar'))) return ae.click();
+  if (i === 0 && ae && (ae.tagName === 'BUTTON' || ae.tagName === 'A') && !ae.disabled && (menuLike || !ae.closest('#topbar'))) {
+    if (inPlay) {
+      if (keyGuardLeft() > 0) return;
+      lastActKey = now;
+    }
+    return ae.click();
+  }
   if (PAD_KEYS[i]) onKey({ key: PAD_KEYS[i], preventDefault() {} });
 }
 const $modalEl = () => document.querySelector('#modal');
