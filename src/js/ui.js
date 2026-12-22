@@ -397,6 +397,7 @@ export function update() {
     if (changed) {
       if (sheet.querySelector('.qcard, .map-list, .summit')) sheet.scrollTop = 0;
       if (sheet.querySelector('.qcard')) fitChoices();
+      else if (sheet.querySelector('.mcard.passport')) syncScrollCue();
       if (!modal.contains(document.activeElement) && !(sheet.querySelector('.map-list') && document.activeElement?.id === 'btn-zoom')) focusFirst(modal);
       if (document.activeElement.matches('.ev:enabled, .events + .order-key + .mfoot button')) revealControl(document.activeElement);
       if (st.question?.removed.length && document.activeElement.matches('.ans:enabled')) revealControl(document.activeElement);
@@ -425,15 +426,34 @@ export function revealControl(el) {
   el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
+export function syncScrollCue(target) {
+  if (typeof document === 'undefined') return;
+  const qcards = target?.classList?.contains('qcard') ? [target] : [...document.querySelectorAll('.qcard')];
+  for (const el of qcards) el.classList.toggle('has-more', el.clientHeight > 0 && el.scrollHeight - el.clientHeight - el.scrollTop > 2);
+  const pp = target?.classList?.contains('sheet') ? target.querySelector('.mcard.passport') : document.querySelector('#modal .mcard.passport');
+  if (pp) {
+    const sc = pp.closest('.sheet');
+    pp.classList.toggle('has-more', !!sc && sc.clientHeight > 0 && sc.scrollHeight - sc.clientHeight - sc.scrollTop > 2);
+  }
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('scroll', (e) => {
+    const t = e.target;
+    if (t instanceof Element && (t.classList.contains('qcard') || t.classList.contains('sheet'))) syncScrollCue(t);
+  }, { capture: true, passive: true });
+}
+
 // Measure the labels in the actual typeface and available columns. A word
 // that cannot fit intact, or a third line, puts the whole set in one column.
 export function fitChoices() {
   const grid = document.querySelector('.qcard .answers');
-  if (!grid || !grid.clientWidth) return;
-  grid.classList.add('pairs');
-  const fits = [...grid.querySelectorAll('.atext')].every(el =>
-    el.scrollWidth <= el.clientWidth && el.clientHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1);
-  grid.classList.toggle('pairs', fits);
+  if (grid && grid.clientWidth) {
+    grid.classList.add('pairs');
+    const fits = [...grid.querySelectorAll('.atext')].every(el =>
+      el.scrollWidth <= el.clientWidth && el.clientHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1);
+    grid.classList.toggle('pairs', fits);
+  }
+  syncScrollCue();
 }
 
 function focusFirst(root) {
