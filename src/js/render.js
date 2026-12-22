@@ -983,8 +983,25 @@ function draw(st, dt, held = false) {
   drawSteam(ctx);
   stepParticles(held ? 0 : dt);
   if (trail) {
+    const grade = view.theme === 'dark' ? 1 : view.duskOn ? view.duskStep : 0;
+    const chooseOpen = trail.phase === 'choose' && !view.travelOffer;
+    const chooseAlpha = chooseOpen ? syncDestAlpha(trail) : 0;
+    if (!chooseOpen) { view.destSig = ''; view.ringFirst = null; view.ringAlpha = 0; }
+    const offerAlpha = view.travelOffer || (trail.phase === 'warp' && trail.pending) ? 1 : chooseAlpha;
+    const scrimAlpha = grade < 0.35 && offerAlpha > 0 ? +(0.14 * offerAlpha).toFixed(4) : 0;
+    view.choiceScrim = scrimAlpha;
+    if (scrimAlpha > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(PRINT_INSET, PRINT_INSET, BW - PRINT_INSET * 2, BH - PRINT_INSET * 2);
+      for (const pb of view.plateBoxes || []) ctx.rect(pb.x - pb.w / 2, pb.y - pb.h / 2, pb.w, pb.h);
+      ctx.clip('evenodd');
+      ctx.fillStyle = `rgba(28,22,14,${scrimAlpha})`;
+      ctx.fillRect(PRINT_INSET, PRINT_INSET, BW - PRINT_INSET * 2, BH - PRINT_INSET * 2);
+      ctx.restore();
+    }
     drawTrailGate(ctx, !!el);
-    if (trail.phase === 'choose' && !view.travelOffer) drawDests(ctx, trail); else { view.destSig = ''; view.ringFirst = null; }
+    if (chooseOpen) drawDests(ctx, trail, chooseAlpha);
     if (view.travelOffer) drawTravelOffer(ctx, view.travelOffer, active);
     else if (trail.phase === 'warp' && trail.pending) drawTargets(ctx, trail.pending.options);
     if (view.nudge) { if (nudgeValid(view.nudge, trail)) drawNudge(ctx); else view.nudge = null; }
@@ -993,6 +1010,7 @@ function draw(st, dt, held = false) {
     drawParticleLayer(ctx, 'air');
     drawTravelMarks(ctx, trail, active, s);
   } else {
+    view.choiceScrim = 0; view.ringAlpha = 0; view.destSig = ''; view.ringFirst = null;
     view.nudge = null; view.trailGate = null;
     drawParticleLayer(ctx, 'ground');
     drawParticleLayer(ctx, 'air');
@@ -1091,12 +1109,15 @@ function strokePath(ctx, path) {
 // and not with reduced motion. (Was: the rings were there in the same frame as the roll.)
 export const DEST_DELAY_S = 0.25, DEST_FADE_S = 0.15;
 export const destAlpha = (age) => Math.max(0, Math.min(1, (age - DEST_DELAY_S) / DEST_FADE_S));
-function drawDests(ctx, trail) {
+function syncDestAlpha(trail) {
   const sig = [trail.round, trail.turn, trail.rollSeq || 0, trail.roll, trail.rerolled ? 1 : 0, ...trail.dests.map((d) => d.node)].join(',');
   if (view.destSig !== sig) { view.destSig = sig; view.destAt = view.time; view.ringFirst = null; }
   const waits = !view.reduced && trail.players[trail.turn].kind === 'human';
   const alpha = waits ? destAlpha(view.time - view.destAt) : 1;
   view.ringAlpha = alpha; if (view.ringFirst === null) view.ringFirst = alpha;
+  return alpha;
+}
+function drawDests(ctx, trail, alpha = syncDestAlpha(trail)) {
   if (alpha <= 0) return;
   ctx.save(); ctx.globalAlpha *= alpha;
   drawDestRings(ctx, trail);
