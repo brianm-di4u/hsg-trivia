@@ -975,6 +975,13 @@ display:block;height:max(112px,7rem);margin:6px 0 0;border-radius:8px;
 #modal.dock .qcard.has-art .qhead .ico{width:26px !important;height:26px !important;}
 #modal.dock .qtext{margin-block:5px;}
 }
+@media (max-width:760px) and (max-height:640px){
+.mcard.summit{padding:10px 12px;}
+.summit .mhead,.summit .vane{margin:0 0 3px;}
+.summit p{margin-block:3px;font-size:.88rem;line-height:1.15;}
+.summit .mbanner{margin-top:4px;height:70px;}
+.summit .mfoot{margin-top:6px;gap:6px;}
+}
 @media (max-width:760px) and (max-height:680px){
 body.scene-game #modal.dock{padding-top:4px;padding-bottom:calc(4px + var(--sab));}
 #modal.dock .qcard{border-top-width:5px;padding:0 10px 6px;}
@@ -6416,7 +6423,7 @@ const { scores } = __m14;
 const { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES, TARGET_SIZES, TARGET_NAMES, coverOf, coverUnlocked, titleName } = __m12;
 const $ = (s) => document.querySelector(s);
 const last = {};
-const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachElapsed: 0, coachSeen: false, coachSaid: '', pageHidden: false, finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
+const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachElapsed: 0, coachSeen: false, coachSaid: '', pageHidden: false, blocked: false, finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
 function readyArtSrc(name) {
 return Assets.has(name) ? `assets/${name}.webp` : null;
 }
@@ -7624,12 +7631,19 @@ return `<div class="page-card record-card"><p class="eyebrow">${d.profile.title 
     <div class="row">${btn('goto', 'Back', { arg: backTo, cls: 'primary', auto: true })}</div></div>`;
 }
 let toastQueue = [], toastBusy = false, toastExiting = false, toastTimer = 0, toastDelayTimer = 0, toastNow = null, toastShownAt = 0;
+function docHidden() {
+return typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden');
+}
 function pageHidden() {
-return !!(ui.pageHidden || (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')));
+return !!(ui.pageHidden || docHidden());
 }
 function toastProtected() {
-const st = G.state, sc = st.scene, ph = st.trail?.phase;
 if (pageHidden() || G.paused) return true;
+return toastOverlayBlocked();
+}
+function toastOverlayBlocked() {
+const st = G.state, sc = st.scene, ph = st.trail?.phase;
+if (docHidden() || ui.blocked) return true;
 if (ui.crash || ui.saveConflict || ui.confirm || ui.menuOpen) return true;
 if (ui.modal === 'passport' || ui.modal === 'trolley' || ui.modal === 'routes') return true;
 if (sc === 'quiz' || sc === 'record' || sc === 'settings' || sc === 'help') return true;
@@ -7717,9 +7731,9 @@ function notice(text, ms = 3200) {
 clearTimeout(toastTimer); toastTimer = 0;
 clearTimeout(toastDelayTimer); toastDelayTimer = 0;
 if (toastNow && toastNow.kind === 'achievement' && !toastExiting) {
-const elapsed = performance.now() - toastShownAt;
+const elapsed = toastNow.paused ? 0 : (performance.now() - toastShownAt);
 const rem = Math.max(1200, (toastNow.ms || 4200) - elapsed);
-toastQueue.unshift({ ...toastNow, ms: rem, delayLeft: 0, readyAt: 0 });
+toastQueue.unshift({ ...toastNow, ms: rem, paused: false, delayLeft: 0, readyAt: 0 });
 } else if (toastNow && toastNow.kind === 'departure' && !toastExiting && departureAllowed()) {
 toastQueue.unshift(toastNow);
 }
@@ -7753,15 +7767,21 @@ clearTimeout(toastTimer); toastTimer = 0;
 clearToastEl();
 toastBusy = false; toastExiting = false; toastNow = null;
 } else if (toastNow && toastNow.kind === 'achievement') {
+if (toastOverlayBlocked()) {
 clearTimeout(toastTimer); toastTimer = 0;
-const elapsed = now - toastShownAt;
-if (elapsed < (toastNow.ms || 4200) - 400) {
-const rem = Math.max(1200, (toastNow.ms || 4200) - elapsed);
-toastQueue.unshift({ ...toastNow, ms: rem, delayLeft: 0, readyAt: 0 });
+const elapsed = toastNow.paused ? 0 : (now - toastShownAt);
+const rem = (toastNow.ms || 4200) - elapsed;
+if (rem > 400) {
+toastQueue.unshift({ ...toastNow, ms: Math.max(1200, rem), paused: false, delayLeft: 0, readyAt: 0 });
 }
 clearToastEl();
 toastBusy = false; toastNow = null;
 nextToast();
+} else if (!toastNow.paused) {
+clearTimeout(toastTimer); toastTimer = 0;
+toastNow.ms = Math.max(1200, (toastNow.ms || 4200) - (now - toastShownAt));
+toastNow.paused = true;
+}
 } else if (toastNow && toastNow.kind === 'notice' && pageHidden() && !toastNow.paused) {
 clearTimeout(toastTimer); toastTimer = 0;
 toastNow.ms = Math.max(800, (toastNow.ms || 3200) - (now - toastShownAt));
@@ -7871,8 +7891,9 @@ if (kind === 'next') { ui.coachStep = (ui.coachStep | 0) + 1; ui.coachAt = 0; ui
 else { ui.coachStep = 0; ui.coachAt = 0; ui.coachElapsed = 0; ui.coachSeen = false; ui.coachSaid = ''; }
 update();
 }
-function syncLifecycle(paused, hidden) {
+function syncLifecycle(paused, hidden, blocked = false) {
 ui.pageHidden = !!hidden;
+ui.blocked = !!blocked;
 if (paused || hidden) {
 if (ui.coachAt) {
 ui.coachElapsed += Math.max(0, Date.now() - ui.coachAt);
@@ -9105,7 +9126,7 @@ if (G.paused !== on) lastT = null;
 Game.setPaused(on);
 setAudioPaused(localBlocked);
 setAudioHostHold(hostHeld);
-UI.syncLifecycle(on, hidden());
+UI.syncLifecycle(on, hidden(), blocked);
 if (!ui.crash) syncSoundscape();
 }
 const SPUR_MAX_HOPS = Math.max(1, hops(SPUR_ENTRY, TOWER, true));

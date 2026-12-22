@@ -15,7 +15,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachElapsed: 0, coachSeen: false, coachSaid: '', pageHidden: false, finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachElapsed: 0, coachSeen: false, coachSaid: '', pageHidden: false, blocked: false, finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
 
 // ---------- small render helpers ----------
 // Painted art (assets/), tracked through Assets.observe() for single-settlement decode/failure fallback.
@@ -1329,12 +1329,19 @@ function recordHTML() {
 // and play one synchronized sound + live announcement on first display.
 let toastQueue = [], toastBusy = false, toastExiting = false, toastTimer = 0, toastDelayTimer = 0, toastNow = null, toastShownAt = 0;
 
+function docHidden() {
+  return typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden');
+}
 function pageHidden() {
-  return !!(ui.pageHidden || (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')));
+  return !!(ui.pageHidden || docHidden());
 }
 function toastProtected() {
-  const st = G.state, sc = st.scene, ph = st.trail?.phase;
   if (pageHidden() || G.paused) return true;
+  return toastOverlayBlocked();
+}
+function toastOverlayBlocked() {
+  const st = G.state, sc = st.scene, ph = st.trail?.phase;
+  if (docHidden() || ui.blocked) return true;
   if (ui.crash || ui.saveConflict || ui.confirm || ui.menuOpen) return true;
   if (ui.modal === 'passport' || ui.modal === 'trolley' || ui.modal === 'routes') return true;
   if (sc === 'quiz' || sc === 'record' || sc === 'settings' || sc === 'help') return true;
@@ -1424,9 +1431,9 @@ export function notice(text, ms = 3200) {
   clearTimeout(toastTimer); toastTimer = 0;
   clearTimeout(toastDelayTimer); toastDelayTimer = 0;
   if (toastNow && toastNow.kind === 'achievement' && !toastExiting) {
-    const elapsed = performance.now() - toastShownAt;
+    const elapsed = toastNow.paused ? 0 : (performance.now() - toastShownAt);
     const rem = Math.max(1200, (toastNow.ms || 4200) - elapsed);
-    toastQueue.unshift({ ...toastNow, ms: rem, delayLeft: 0, readyAt: 0 });
+    toastQueue.unshift({ ...toastNow, ms: rem, paused: false, delayLeft: 0, readyAt: 0 });
   } else if (toastNow && toastNow.kind === 'departure' && !toastExiting && departureAllowed()) {
     toastQueue.unshift(toastNow);
   }
@@ -1461,15 +1468,21 @@ export function syncToast() {
       clearToastEl();
       toastBusy = false; toastExiting = false; toastNow = null;
     } else if (toastNow && toastNow.kind === 'achievement') {
-      clearTimeout(toastTimer); toastTimer = 0;
-      const elapsed = now - toastShownAt;
-      if (elapsed < (toastNow.ms || 4200) - 400) {
-        const rem = Math.max(1200, (toastNow.ms || 4200) - elapsed);
-        toastQueue.unshift({ ...toastNow, ms: rem, delayLeft: 0, readyAt: 0 });
+      if (toastOverlayBlocked()) {
+        clearTimeout(toastTimer); toastTimer = 0;
+        const elapsed = toastNow.paused ? 0 : (now - toastShownAt);
+        const rem = (toastNow.ms || 4200) - elapsed;
+        if (rem > 400) {
+          toastQueue.unshift({ ...toastNow, ms: Math.max(1200, rem), paused: false, delayLeft: 0, readyAt: 0 });
+        }
+        clearToastEl();
+        toastBusy = false; toastNow = null;
+        nextToast();
+      } else if (!toastNow.paused) {
+        clearTimeout(toastTimer); toastTimer = 0;
+        toastNow.ms = Math.max(1200, (toastNow.ms || 4200) - (now - toastShownAt));
+        toastNow.paused = true;
       }
-      clearToastEl();
-      toastBusy = false; toastNow = null;
-      nextToast();
     } else if (toastNow && toastNow.kind === 'notice' && pageHidden() && !toastNow.paused) {
       clearTimeout(toastTimer); toastTimer = 0;
       toastNow.ms = Math.max(800, (toastNow.ms || 3200) - (now - toastShownAt));
@@ -1589,8 +1602,9 @@ export function coachAction(kind) {
   else { ui.coachStep = 0; ui.coachAt = 0; ui.coachElapsed = 0; ui.coachSeen = false; ui.coachSaid = ''; }
   update();
 }
-export function syncLifecycle(paused, hidden) {
+export function syncLifecycle(paused, hidden, blocked = false) {
   ui.pageHidden = !!hidden;
+  ui.blocked = !!blocked;
   if (paused || hidden) {
     if (ui.coachAt) {
       ui.coachElapsed += Math.max(0, Date.now() - ui.coachAt);

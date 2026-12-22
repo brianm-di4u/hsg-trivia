@@ -437,6 +437,13 @@ body[data-theme="dark"] .mcard.passport.has-more .mfoot { box-shadow: 0 -10px 14
   #modal.dock .qcard.has-art .qhead .ico { width: 26px !important; height: 26px !important; }
   #modal.dock .qtext { margin-block: 5px; }
 }
+@media (max-width: 760px) and (max-height: 640px) {
+  .mcard.summit { padding: 10px 12px; }
+  .summit .mhead, .summit .vane { margin: 0 0 3px; }
+  .summit p { margin-block: 3px; font-size: .88rem; line-height: 1.15; }
+  .summit .mbanner { margin-top: 4px; height: 70px; }
+  .summit .mfoot { margin-top: 6px; gap: 6px; }
+}
 @media (max-width: 760px) and (max-height: 680px) {
   body.scene-game #modal.dock { padding-top: 4px; padding-bottom: calc(4px + var(--sab)); }
   #modal.dock .qcard { border-top-width: 5px; padding: 0 10px 6px; }

@@ -1234,7 +1234,7 @@ function syncPause() {
   Game.setPaused(on);
   setAudioPaused(localBlocked);
   setAudioHostHold(hostHeld);
-  UI.syncLifecycle(on, hidden());
+  UI.syncLifecycle(on, hidden(), blocked);
   if (!ui.crash) syncSoundscape();
 }
 
