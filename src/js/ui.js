@@ -996,7 +996,7 @@ function modalHTML() {
       return `<div class="mcard center summit">
         <div class="vane-copy" tabindex="0" role="region" aria-labelledby="mtitle"${waitArtAttr('land-tower', 'mbanner')}>
           <div class="mhead">${ico('tower', '#8C877C', '#FFFFFF', 44)}<h2 id="mtitle">The Summit question</h2></div>
-          <p class="vane">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">Win with a hard question in this category. Miss and you return to the Grand Promenade trailhead (6), losing up to one ticket. You keep your stamps.</p>
+          <p class="vane">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">Win with a hard question in this category. Miss and you return to the Grand Promenade trailhead (${plural(hops(TRAILHEAD, TOWER, true), 'movement point')} to the Tower), losing up to one ticket. You keep your stamps.</p>
           <p>You climbed to the 216-ft Mountain Tower. The weather vane swings to…</p>${tw ? `<div class="mbanner"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}
         </div>
         <div class="mfoot">${!ai && Game.canRedraw() ? btn('summit-redraw', 'Spin the vane again · once', { cls: 'ghost small', hint: 'S' }) : ''}${cont('Take the question')}</div>

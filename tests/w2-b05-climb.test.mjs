@@ -149,7 +149,7 @@ export const tests = [
       await t.game('act', 'finishAnim');
       await phase(t, 'summit');
       const vaneText = await t.page.locator('.summit').innerText();
-      t.expect(/trailhead \(6\)/i.test(vaneText) && /up to one ticket/i.test(vaneText) && /keep your stamps/i.test(vaneText), 'vane discloses reset & cost: ' + vaneText);
+      t.expect(/Grand Promenade trailhead/i.test(vaneText) && /8 movement points/i.test(vaneText) && !/\(6\)/.test(vaneText) && /up to one ticket/i.test(vaneText) && /keep your stamps/i.test(vaneText), 'vane discloses reset & cost: ' + vaneText);
       await t.game('act', 'continue');
       await phase(t, 'question');
       await t.game('act', 'answer', 'wrong');

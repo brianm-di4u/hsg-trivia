@@ -541,7 +541,7 @@ export function answer(choice) {
       } else {
         const lost = Math.min(1, p.tickets);
         p.tickets -= lost;
-        out.push(`${lost ? '−1 ticket' : 'No ticket lost'} · Back to Grand Promenade (6)`);
+        out.push(`${lost ? '−1 ticket' : 'No ticket lost'} · Back to Grand Promenade trailhead`);
       }
       break;
     case 'steepClimb':
