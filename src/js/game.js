@@ -295,7 +295,7 @@ export function beginTurn() {
   aiMaybe();
 }
 
-export function pass() { if (T().phase === 'pass') { clearTimers(); T().phase = 'roll'; G.hooks.update(); } }
+export function pass() { if (!T() || T().phase !== 'pass') return false; clearTimers(); T().phase = 'roll'; G.hooks.update(); return true; }
 
 // ---------- roll and move ----------
 export function rollOptions(p, face) {
@@ -650,7 +650,7 @@ export function vent(ride) {
   const t = T(); const p = cur(); if (t.phase !== 'vent') return false;
   clearTimers();
   const cold = isColdSpring(p.node);
-  if (!ride) { log(cold ? `${p.name} stays put by the cold spring.` : `${p.name} stays put by the vent.`); return endTurn(); }
+  if (!ride) { log(cold ? `${p.name} stays put by the cold spring.` : `${p.name} stays put by the vent.`); endTurn(); return true; }
   const to = t.pending.to;
   log(cold ? `${p.name} rides the cold spring to ${NODES[to].name} in ${DISTRICT[NODES[to].district].name}.` : `${p.name} rides the steam to ${NODES[to].name} in ${DISTRICT[NODES[to].district].name}.`);
   t.phase = 'moving'; G.hooks.update();
