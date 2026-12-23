@@ -71,7 +71,11 @@ export const tests = [
       for (const n of LOUD_CUES) {
         const r = await render(t, 'cue:' + n, 3, !!WAV_DIR); keep('cue-' + n, r);
         t.log(`${n}: peak ${r.peak}`);
-        t.expect(r.peak >= 0.2 && r.peak <= 0.45, `${n} peak ${r.peak} within 0.2..0.45`);
+        // W6-S5-06 (chartered, tests/w5-b09-page-cue-level.test.mjs) deliberately moved the
+        // page turn into a quiet-UI band 0.10..0.22 (TRIM.page 3.85 in src/js/audio.js), so it
+        // sits above click and below the reward cues. Every other gameplay cue keeps 0.2..0.45.
+        const [lo, hi] = n === 'page' ? [0.10, 0.22] : [0.2, 0.45];
+        t.expect(r.peak >= lo && r.peak <= hi, `${n} peak ${r.peak} within ${lo}..${hi}`);
       }
     },
   },
