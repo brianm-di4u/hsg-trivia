@@ -365,11 +365,19 @@ function drawVectorBoard(g, T, grade = 0) {
 // The painting's own hand: sepia ink, parchment scrolls, Rye display capitals and Kalam lettering (src/styles/fonts.css).
 const INK = '#3a2a1a', DISPLAY = 'Rye, Georgia, serif', HAND = 'Kalam, "Segoe Print", cursive';
 // A parchment scroll with rolled ends: the title in Rye, an optional Kalam sub-line, and a category pip.
-function plate(g, x, y, text, sub, accent, size = 13, pal = platePalette(0)) {
-  g.font = `${size}px ${DISPLAY}`; const tw = g.measureText(text).width;
+function plateSize(g, text, sub, accent, size = 14) {
   const ss = Math.max(8.5, size * 0.66);
+  if (!g || typeof g.measureText !== 'function') {
+    return { w: Math.max(text.length * 9.5 + (accent ? 10 : 0), sub ? sub.length * 4.8 : 0) + 20, h: size + (sub ? ss * 1.15 : 0) + 9, tw: text.length * 9.5, ss };
+  }
+  g.save();
+  g.font = `${size}px ${DISPLAY}`; const tw = g.measureText(text).width;
   g.font = `700 ${ss}px ${HAND}`; const sw = sub ? g.measureText(sub).width : 0;
-  const w = Math.max(tw + (accent ? 10 : 0), sw) + 20, h = size + (sub ? ss * 1.15 : 0) + 9;
+  g.restore();
+  return { w: Math.max(tw + (accent ? 10 : 0), sw) + 20, h: size + (sub ? ss * 1.15 : 0) + 9, tw, ss };
+}
+function plate(g, x, y, text, sub, accent, size = 13, pal = platePalette(0)) {
+  const { w, h, tw, ss } = plateSize(g, text, sub, accent, size);
   const sheet = (dx, dy) => {
     g.beginPath(); g.moveTo(x - w / 2 + dx, y - h / 2 + dy); g.quadraticCurveTo(x + dx, y - h / 2 - 2.4 + dy, x + w / 2 + dx, y - h / 2 + dy);
     g.lineTo(x + w / 2 + dx, y + h / 2 + dy); g.quadraticCurveTo(x + dx, y + h / 2 - 2.4 + dy, x - w / 2 + dx, y + h / 2 + dy); g.closePath();
@@ -398,11 +406,18 @@ function drawPlates(g, T, art, grade = 0) {
   const leaderCol = !art && grade >= 0.45 ? mixRgba([58, 42, 26, 0.85], [210, 206, 198, 0.82], grade) : pal.rule;
   const baked = new Set(art ? GEO.baked || [] : []);
   const boxes = [];
+  const compPos = GEO.slots?.compass || [40, BH - 44];
+  const tt = towerTopY();
+  const placed = [{ x: compPos[0], y: compPos[1], hw: 30, hh: 30 }, { x: BW / 2, y: BH - 21, hw: BW / 2 - 12, hh: 13 }];
+  const addPlaced = (x, y, sz) => placed.push({ x, y, hw: sz.w / 2 + 6, hh: sz.h / 2 + 4 });
+  if (AMB?.title) { const tr = AMB.title; placed.push({ x: (tr[0] + tr[2]) / 2, y: (tr[1] + tr[3]) / 2, hw: (tr[2] - tr[0]) / 2, hh: (tr[3] - tr[1]) / 2 }); }
+  if (tt) addPlaced(tt[0] + 92, Math.max(tt[1], 30) + 26, plateSize(g, '★ Mountain Tower', 'the Summit · Hot Springs Mountain', true, 12.5));
   for (const L of GEO.labels || []) {
     if ((L.kind === 'vignette' || L.kind === 'ring') && L.ring) {   // the insets drawn closer than they are
       g.save(); g.setLineDash([3, 4]); g.lineWidth = 1.3; g.strokeStyle = pal.border;
       g.beginPath(); L.ring.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke(); g.restore();
     }
+    if (L.kind === 'vignette' && L.at && !baked.has(L.kind)) addPlaced(L.at[0], L.at[1], plateSize(g, L.text, L.truth ? `${L.truth} · moved closer` : null, false, 12.5));
   }
   for (const L of GEO.labels || []) {
     if (!L.at || baked.has(L.kind)) continue;
@@ -417,15 +432,18 @@ function drawPlates(g, T, art, grade = 0) {
           const lx1 = r[0] - 59, ly1 = r[1] + 10, lx2 = 566, ly2 = 449;
           g.strokeStyle = leaderCol; g.lineWidth = 1.3; g.beginPath(); g.moveTo(lx1, ly1); g.lineTo(lx2, ly2); g.stroke();
           const sz = plate(g, r[0], r[1], L.text, null, cat ? cat.color : null, 14, pal);
+          addPlaced(r[0], r[1], sz);
           boxes.push({ key: 'row', text: L.text, x: r[0], y: r[1], w: sz.w, h: sz.h, grade, leader: [[lx1, ly1], [lx2, ly2]] });
           continue;
         }
       }
-      if (L.key === 'hollow') y -= 4;
-      if (L.key === 'park') y += 3;
-      if (L.anchor) { g.strokeStyle = leaderCol; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); g.lineTo(L.anchor[0], L.anchor[1]); g.stroke(); }
+      const res = districtPlate(L.key, g, L, !!(cat && cat.color), placed);
+      x = res.x; y = res.y;
+      const leader = res.anchor ? [[x, y], res.anchor] : null;
+      if (leader) { g.strokeStyle = leaderCol; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); g.lineTo(res.anchor[0], res.anchor[1]); g.stroke(); }
       const sz = plate(g, x, y, L.text, L.sub || null, cat ? cat.color : null, 14, pal);
-      boxes.push({ key: L.key, text: L.text, x, y, w: sz.w, h: sz.h, grade });
+      addPlaced(x, y, sz);
+      boxes.push({ key: L.key, text: L.text, x, y, w: sz.w, h: sz.h, grade, ...(leader ? { leader } : {}) });
     } else if (L.kind === 'vignette') {
       const sz = plate(g, x, y, L.text, L.truth ? `${L.truth} · moved closer` : null, null, 12.5, pal);
       boxes.push({ key: L.text, text: L.text, x, y, w: sz.w, h: sz.h, grade });
@@ -442,7 +460,6 @@ function drawPlates(g, T, art, grade = 0) {
     }
   }
   // the goal: a plate on a leader line beside the painted (or vector fallback) Mountain Tower
-  const tt = towerTopY();
   if (tt) {
     const [tx, ty0] = tt; const ty = Math.max(ty0, 30); const px = tx + 92, py = ty + 26;
     g.strokeStyle = leaderCol; g.lineWidth = 1.3; g.beginPath(); g.moveTo(tx + 2, ty - 2); g.lineTo(px - 30, py + 4); g.stroke();
@@ -454,7 +471,6 @@ function drawPlates(g, T, art, grade = 0) {
   // bottom corner the spaces, compass and controls leave clearest
   const CREDITS = ['Downtown true to layout · directions true · far places moved closer · landmarks drawn larger than life',
     'Map data © OpenStreetMap contributors, USGS, US Census · landmarks painted from public-domain photographs'];
-  const compPos = GEO.slots && GEO.slots.compass ? GEO.slots.compass : [40, BH - 44];
   const zb = fitZoomBoardRect();
   const maxW = zb && zb.b > BH - 90 && zb.l > 600 ? Math.min(472, Math.max(260, zb.l - 504)) : 472;
   let fs = 7.6;
@@ -545,51 +561,60 @@ function drawCompass(g, cx, cy, pal = platePalette(0)) {
   g.restore();
 }
 
-// Minimum clearance from a plate rectangle (including rolled ends & cast shadow) to all nodes, road strokes, and other district labels.
-function plateRectClearance(cx, cy, hw, hh) {
+// Clearance from a plate rect (rolled ends & cast shadow) to inset, all 70 nodes (+ choose-ring pad), roads, and placed plates.
+export function plateRectClearance(cx, cy, hw, hh, placed = [], nodePad = 0) {
+  const ptD = (x, y) => Math.hypot(Math.max(0, Math.abs(x - cx) - hw), Math.max(0, Math.abs(y - cy) - hh));
   let minD = Math.min(cx - hw - 12, BW - 12 - (cx + hw), cy - hh - 12, BH - 12 - (cy + hh));
-  for (const n of NODES) {
-    const dx = Math.max(0, Math.abs(n.x - cx) - hw);
-    const dy = Math.max(0, Math.abs(n.y - cy) - hh);
-    minD = Math.min(minD, Math.hypot(dx, dy) - spaceR(n));
-  }
+  for (const n of NODES) minD = Math.min(minD, ptD(n.x, n.y) - (spaceR(n) + nodePad));
   for (const e of GEO.edges || []) {
     const pts = e.pts || [];
     for (let i = 0; i < pts.length; i++) {
       const [px, py] = pts[i];
-      const dx = Math.max(0, Math.abs(px - cx) - hw);
-      const dy = Math.max(0, Math.abs(py - cy) - hh);
-      minD = Math.min(minD, Math.hypot(dx, dy) - 5.5);
+      minD = Math.min(minD, ptD(px, py) - 5.5);
       if (i + 1 < pts.length) {
-        const mx = (px + pts[i + 1][0]) / 2, my = (py + pts[i + 1][1]) / 2;
-        minD = Math.min(minD, Math.hypot(Math.max(0, Math.abs(mx - cx) - hw), Math.max(0, Math.abs(my - cy) - hh)) - 5.5);
+        const [qx, qy] = pts[i + 1];
+        for (const f of [0.25, 0.5, 0.75]) minD = Math.min(minD, ptD(px + (qx - px) * f, py + (qy - py) * f) - 5.5);
       }
     }
   }
+  for (const b of placed) {
+    const dx = Math.abs(b.x - cx) - hw - b.hw, dy = Math.abs(b.y - cy) - hh - b.hh;
+    minD = Math.min(minD, dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy));
+  }
   return minD;
 }
-// Bathhouse Row's plate: selects from measured clear rectangles outside all nodes, road strokes, and paths
-// (W2-S3-03 / W2-P-N04 / wf-2/CONTRACT.md:83), preferring the open hillside anchor (625, 365).
-const ROW_PLATE_CANDIDATES = [[625, 365], [625, 354], [642, 362], [524, 588]];
+const DISTRICT_PLATES = {
+  row: { pts: [[625, 365], [625, 354], [642, 362], [524, 588]] },
+  bridge: { pts: [[856, 447], [858, 443], [862, 434], [860, 422]] },
+  central: { pts: [[452, 578], [444, 586], [438, 600], [164, 440]], anchor: [466.93, 526.15] },
+  oaklawn: { pts: [[786, 580], [782, 580], [778, 586], [904, 442]], anchor: [871.96, 529.4] },
+  lakes: { pts: [[638, 794], [644, 794], [652, 794], [585, 791]] },
+  ballfields: { pts: [[282, 793], [278, 792], [270, 790], [222, 777]] },
+  hollow: { pts: [[136, 368], [136, 372], [140, 372], [132, 358]] },
+  park: { pts: [[160, 410], [162, 414], [156, 404], [164, 438]] },
+};
+export function districtPlate(key, g = null, L = null, accent = true, placed = [], size = 14) {
+  const lbl = L || (GEO.labels || []).find((x) => x.kind === 'district' && x.key === key) || { text: key, at: [BW / 2, BH / 2] };
+  const sz = plateSize(g, lbl.text, lbl.sub || null, accent, size);
+  const hw = sz.w / 2 + 6, hh = sz.h / 2 + 4;
+  const cfg = DISTRICT_PLATES[key];
+  const cands = cfg ? cfg.pts : (lbl.at ? [lbl.at] : []);
+  const want = key === 'row' ? 19 : 3.5;
+  let pick = cands[0] || lbl.at || [BW / 2, BH / 2], bestD = -Infinity;
+  for (const c of cands) {
+    if (plateRectClearance(c[0], c[1], hw, hh, placed, 5) >= want) { pick = c; break; }
+    const d = plateRectClearance(c[0], c[1], hw, hh, placed, 0);
+    if (d > bestD) { bestD = d; pick = c; }
+  }
+  const [x, y] = pick;
+  const da = lbl.anchor ? Math.hypot(lbl.anchor[0] - x, lbl.anchor[1] - y) : Infinity;
+  const anchor = cfg?.anchor && Math.hypot(cfg.anchor[0] - x, cfg.anchor[1] - y) < da ? cfg.anchor : (lbl.anchor || null);
+  return { x, y, w: sz.w, h: sz.h, anchor };
+}
 export function rowPlate(g = null, size = 14, text = 'Bathhouse Row', accent = true) {
-  const row = NODES.filter((n) => n.district === 'row' && n.type !== 'trailhead');
-  if (!row.length) return null;
-  let w = 164, h = 30;
-  if (g && typeof g.measureText === 'function') {
-    g.save();
-    g.font = `${size}px ${DISPLAY}`;
-    w = g.measureText(text).width + (accent ? 10 : 0) + 20;
-    h = size + 9;
-    g.restore();
-  }
-  const hw = w / 2 + 6, hh = h / 2 + 4; // includes rolled ends (+/-4.2), stroke, and upper-left cast shadow
-  let best = ROW_PLATE_CANDIDATES[0], bestD = -Infinity;
-  for (const cand of ROW_PLATE_CANDIDATES) {
-    const d = plateRectClearance(cand[0], cand[1], hw, hh);
-    if (d >= 24) return [cand[0], cand[1]];
-    if (d > bestD) { bestD = d; best = cand; }
-  }
-  return [best[0], best[1]];
+  if (!NODES.some((n) => n.district === 'row' && n.type !== 'trailhead')) return null;
+  const r = districtPlate('row', g, { text, sub: null }, accent, [], size);
+  return [r.x, r.y];
 }
 
 // ---------- spaces (static): colour medallions on the painted path's stone seats ----------
