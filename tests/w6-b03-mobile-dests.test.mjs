@@ -47,6 +47,7 @@ async function inspectChoose(t) {
       panelScrollTop: panel?.scrollTop ?? -1,
       destsScrollTop: dests?.scrollTop ?? -1,
       destsOverflowY: dests ? dests.scrollHeight - dests.clientHeight : 0,
+      destsOverflowStyle: dests ? getComputedStyle(dests).overflowY : '',
       hasMore: !!dests?.classList.contains('has-more'),
       destsBg: dests ? getComputedStyle(dests).backgroundImage : '',
       cueVisible,
@@ -54,10 +55,14 @@ async function inspectChoose(t) {
       cueRect: cueVisible ? cueRect : null,
       stage: rect(stage),
       panel: rect(panel),
+      action: rect(document.querySelector('#panel .action')),
+      rolled: rect(document.querySelector('#panel .status.rolled')),
       dests: dr,
       coach: rect(coach),
       coachId: coach?.dataset?.tip || '',
       coachSkip: rect(document.querySelector('#panel .coach [data-act="coach-skip"]')),
+      reroll: rect(document.querySelector('#panel [data-act="reroll"]')),
+      stampPlan: rect(document.querySelector('#panel .stamp-plan')),
       rows,
     };
   });
@@ -232,6 +237,97 @@ export const tests = [
         t.equal(afterDismiss.cueVisible, false, '390x844 non-overflowing .dests hides scroll cue');
       }
       await maybeShot(t, 'w6b03-390-after-coach-dismiss');
+    },
+  },
+  {
+    name: 'W6-S2-01 compact-landscape-choose-zero-overlap: 568x320 & 720x360 landscape choose (including rotation from 320x568) resets portrait fold flex rules with zero overlap across rolled, .dests, .coach, reroll, and stamp-plan',
+    viewports: ['mobile'],
+    async run(t) {
+      // Start in 320x568 portrait choose with COACH[1], reroll, and stamp-plan active, then rotate into compact landscape.
+      await t.page.setViewportSize({ width: 320, height: 568 });
+      await t.game('act', 'ui', 'coach-replay');
+      await soloGame(t, {
+        seed: 603,
+        target: 6,
+        players: [H1],
+        settings: { motion: 'reduced', seenCoach: false, sound: false, timer: 0, theme: 'light' },
+      });
+      await t.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await t.game('act', 'roll', 4);
+      await phase(t, 'choose');
+      await t.waitForStable(4000);
+
+      for (const [vw, vh] of [[568, 320], [720, 360]]) {
+        const tag = `${vw}x${vh}`;
+        await t.page.setViewportSize({ width: vw, height: vh });
+        await t.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        await t.waitForStable(4000);
+
+        const m = await inspectChoose(t);
+        t.log(`landscape ${tag}: ` + JSON.stringify({
+          stage: m.stage ? [Math.round(m.stage.right), Math.round(m.stage.height)] : null,
+          panel: m.panel ? [Math.round(m.panel.left), Math.round(m.panel.height)] : null,
+          actionH: Math.round(m.action?.height || 0),
+          rolled: m.rolled ? [Math.round(m.rolled.top), Math.round(m.rolled.bottom)] : null,
+          dests: m.dests ? [Math.round(m.dests.top), Math.round(m.dests.bottom), Math.round(m.dests.height)] : null,
+          coach: m.coach ? [Math.round(m.coach.top), Math.round(m.coach.bottom)] : null,
+          reroll: m.reroll ? [Math.round(m.reroll.top), Math.round(m.reroll.bottom)] : null,
+          stampPlan: m.stampPlan ? [Math.round(m.stampPlan.top), Math.round(m.stampPlan.bottom)] : null,
+          overflowStyle: m.destsOverflowStyle,
+          hasMore: m.hasMore,
+          cueVisible: m.cueVisible,
+        }));
+
+        t.equal(m.overflowX, false, `${tag}: zero horizontal overflow`);
+        t.expect(m.stage && m.panel && m.stage.right <= m.panel.left + 1 && m.stage.height >= vh * 0.7,
+          `${tag}: board sits beside #panel (stage.right=${m.stage?.right?.toFixed(1)}, panel.left=${m.panel?.left?.toFixed(1)})`);
+        t.equal(m.destsOverflowStyle, 'visible', `${tag}: .dests resets to overflow-y: visible in landscape`);
+        t.equal(m.hasMore, false, `${tag}: .dests clears .has-more in landscape`);
+        t.equal(m.cueVisible, false, `${tag}: .dests-cue stays hidden in landscape`);
+
+        t.expect(m.rolled && m.dests && m.coach && m.reroll && m.stampPlan && m.action,
+          `${tag}: rolled, .dests, .coach, reroll, stamp-plan, and .action all present`);
+        t.expect(m.rows.length === 4 && m.dests.height >= m.rows.length * 44,
+          `${tag}: .dests keeps full intrinsic height for all 4 rows (h=${m.dests?.height?.toFixed(1)})`);
+        t.expect(m.action.height >= m.dests.height + m.rolled.height,
+          `${tag}: .action does not collapse below rolled + .dests (actionH=${m.action?.height?.toFixed(1)})`);
+
+        for (let i = 0; i < m.rows.length; i++) {
+          if (i + 1 < m.rows.length) {
+            t.expect(!overlap(m.rows[i].r, m.rows[i + 1].r) && m.rows[i].r.bottom <= m.rows[i + 1].r.top + 1,
+              `${tag}: destination row ${i + 1} clears row ${i + 2}`);
+          }
+          t.expect(!overlap(m.rows[i].r, m.coach) && !overlap(m.rows[i].r, m.reroll) && !overlap(m.rows[i].r, m.stampPlan),
+            `${tag}: destination row ${i + 1} overlaps none of .coach, reroll, or .stamp-plan`);
+        }
+        t.expect(!overlap(m.rolled, m.dests) && m.rolled.bottom <= m.dests.top + 1,
+          `${tag}: .status.rolled clears .dests`);
+        t.expect(!overlap(m.dests, m.coach) && m.dests.bottom <= m.coach.top + 1,
+          `${tag}: .dests clears .coach (dests.bottom=${m.dests.bottom.toFixed(1)}, coach.top=${m.coach.top.toFixed(1)})`);
+        t.expect(!overlap(m.coach, m.reroll) && m.coach.bottom <= m.reroll.top + 1,
+          `${tag}: .coach clears reroll (coach.bottom=${m.coach.bottom.toFixed(1)}, reroll.top=${m.reroll.top.toFixed(1)})`);
+        t.expect(!overlap(m.dests, m.reroll) && !overlap(m.action, m.reroll) && !overlap(m.rolled, m.reroll),
+          `${tag}: reroll overlaps none of rolled, .dests, or .action`);
+        t.expect(!overlap(m.reroll, m.stampPlan) && m.reroll.bottom <= m.stampPlan.top + 1,
+          `${tag}: reroll clears .stamp-plan (reroll.bottom=${m.reroll.bottom.toFixed(1)}, stampPlan.top=${m.stampPlan.top.toFixed(1)})`);
+        t.expect(!overlap(m.dests, m.stampPlan) && !overlap(m.action, m.stampPlan),
+          `${tag}: .stamp-plan overlaps neither .dests nor .action`);
+
+        if (vw === 568) {
+          await maybeShot(t, 'w6b03-568x320-landscape-choose-top');
+          await t.page.evaluate(() => document.querySelector('#panel [data-act="reroll"]')?.scrollIntoView({ block: 'center' }));
+          await t.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+          const sc = await inspectChoose(t);
+          t.expect(sc.reroll && sc.reroll.top >= sc.panel.top - 1 && sc.reroll.bottom <= sc.panel.bottom + 1 && sc.reroll.height >= 44,
+            `568x320 scrolled: reroll reachable inside #panel (>= 44px)`);
+          t.expect(!overlap(sc.dests, sc.coach) && !overlap(sc.coach, sc.reroll) && !overlap(sc.reroll, sc.stampPlan),
+            `568x320 scrolled: zero overlap after scrolling #panel`);
+          await maybeShot(t, 'w6b03-568x320-landscape-choose-scrolled');
+          await t.page.evaluate(() => { document.querySelector('#panel').scrollTop = 0; });
+        } else {
+          await maybeShot(t, 'w6b03-720x360-landscape-choose-top');
+        }
+      }
     },
   },
 ];

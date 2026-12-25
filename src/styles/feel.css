@@ -246,10 +246,9 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
   body.scene-game #stage { right: var(--sar); bottom: auto; }
   body.scene-game #panel { scroll-padding-bottom: var(--sab); }
   body.scene-game #panel:has(.rolled) { padding-top: 6px; padding-bottom: calc(6px + var(--sab)); gap: 4px; }
-  .panel-fold, .panel-fold > .action { display: flex; flex-direction: column; min-height: 0; }
-  .panel-fold { gap: inherit; max-height: calc(var(--panel-h) - 14px - var(--sab)); }
+  .panel-fold { display: flex; flex-direction: column; min-height: 0; gap: inherit; max-height: calc(var(--panel-h) - 14px - var(--sab)); }
   .panel-fold > *, .panel-fold .action > :is(.rolled, .dests-cue, .coach) { flex: none; }
-  .panel-fold > .action { flex: 1 1 auto; gap: 4px; }
+  .panel-fold > .action { flex: 1 1 auto; min-height: 0; gap: 4px; }
   .panel-fold .dests { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 2px; margin-block: 0; }
   #panel .panel-fold .dest { scroll-margin-block: 2px; }
   .dests.has-more { --df: rgba(31, 42, 36, .34); border-radius: var(--radius-md); box-shadow: inset 0 -12px 12px -8px var(--df); }
@@ -312,7 +311,8 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
   body.scene-game #stage { right: var(--panel-w); bottom: var(--sab); }
   body.scene-game #panel { bottom: var(--sab); padding-bottom: 6px; }
   .panel-fold { display: contents; max-height: none; }
-  .panel-fold .dests { overflow-y: visible; max-height: none; margin-block: -4px; }
+  .panel-fold > .action, .panel-fold .dests { flex: none; min-height: auto; }
+  .panel-fold .dests { overflow-y: visible; max-height: none; margin-block: 0; }
   .dests.has-more + .dests-cue { display: none; }
   #board-tools, html.android #board-tools { top: 6px; right: 6px; bottom: auto; left: auto; }
   html.android body.scene-game #modal.dock { padding-left: 8px; }
