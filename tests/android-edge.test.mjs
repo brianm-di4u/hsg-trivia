@@ -202,9 +202,14 @@ export const tests = [
       t.expect(Math.abs((await t.state()).question.timeLeft - left) < 0.01, 'the timer holds while paused');
       await t.shot('back-caught-paused');
 
-      // Resume (a press, which arms again), open the Passport; Back closes it before anything else, without a notice.
+      // Resume (a press, which arms again). Per W6-P-N01 / CD-WF6-26, Passport stays closed while a Trail question is
+      // unanswered; resolve the question into feedback (matching android-01) before opening Passport so Back closes a sheet without a notice.
       await t.page.click('[data-act="close-modal"]'); await settle(t, 200);
       t.expect((await bg(t)).armed, 'the press on Resume armed the guard again');
+      await t.page.keyboard.press('p'); await settle(t, 200);
+      t.equal((await t.state()).ui.modal, null, 'Passport stays closed during an unanswered question (W6-P-N01)');
+      const q = (await t.state()).question;
+      await t.game('act', 'answer', q.correctIndex); await phase(t, 'feedback'); await settle(t, 200);
       await t.page.evaluate(() => { const el = document.getElementById('toast'); el.textContent = ''; el.classList.remove('on'); });
       await t.page.keyboard.press('p'); await settle(t, 300);
       t.equal((await t.state()).ui.modal, 'passport', 'Passport open');
