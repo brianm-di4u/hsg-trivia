@@ -1908,7 +1908,7 @@ AI_EXPRESS_CHANCE: { easy: 0, medium: 0.4, hard: 1 },
 AI_EXPRESS_KEEP: { easy: 0, medium: 0, hard: 0 },
 AI_EXPRESS_MIN_HOPS: { easy: 0, medium: 4, hard: 0 },
 AI_HINT_SCOPE: { easy: 'key', medium: 'key', hard: 'landmark-hard' },
-AI_HINT_KEEP: { easy: 4, medium: 4, hard: 0 },
+AI_HINT_KEEP: { easy: 3, medium: 4, hard: 0 },
 AI_PERSONA_SWING: 0.1,
 AI_PERSONA_STEER: 6,
 };
@@ -2485,12 +2485,14 @@ t.phase = 'moving'; G.hooks.update();
 G.hooks.moveToken(p, [p.node, to], () => { p.node = to; endTurn(); }, 'trolley');
 return true;
 }
-function expressTarget(p = cur()) {
-const left = DISTRICTS.filter((d) => !p.stamps.includes(d.cat)).map((d) => LANDMARK[d.cat]).filter((id) => id !== p.node);
+function nearestStampFrom(node, p = cur()) {
+const left = DISTRICTS.filter((d) => !p.stamps.includes(d.cat)).map((d) => LANDMARK[d.cat]).filter((id) => id !== node);
 if (!left.length) return null;
-return left.reduce((best, id) => (hops(p.node, id) < hops(p.node, best) ? id : best), left[0]);
+const id = left.reduce((best, x) => (hops(node, x, false) < hops(node, best, false) ? x : best), left[0]);
+return { id, spaces: hops(node, id, false) };
 }
-function nearestStamp(p = cur()) { const id = expressTarget(p); return id === null ? null : { id, spaces: hops(p.node, id) }; }
+function expressTarget(p = cur()) { const n = nearestStampFrom(p.node, p); return n ? n.id : null; }
+function nearestStamp(p = cur()) { return nearestStampFrom(p.node, p); }
 function rollOpportunities(dests, p = cur()) {
 const list = Array.isArray(dests) ? dests : [];
 const available = [];
@@ -2611,7 +2613,11 @@ else if (n.type === 'postcard') s = el ? 14 : 20;
 else if (n.type === 'cat') s = 15 + (!el && personaShift(p, n.cat) > 0 ? ECON.AI_PERSONA_STEER : 0);
 else if (n.type === 'jury') s = -40;
 else if (n.type === 'trailhead') s = el ? 120 : 12;
-else s = 5;
+else if ((n.type === 'trolley' || n.type === 'start') && p.tickets >= ECON.TROLLEY_COST) {
+const best = Math.min(...TROLLEYS.filter((id) => id !== node).map((id) => goalHops(p, id)));
+const gain = goalHops(p, node) - best;
+s = gain >= 3 ? (el ? 15 + gain * 5 : Math.min(48, 22 + gain * 4)) : 5;
+} else s = 5;
 s -= goalHops(p, node) * (el ? 6 : 2);
 return s;
 }
@@ -2654,10 +2660,10 @@ const opts = trolleyOptions(p);
 const best = pickTravelStop(p, opts, false);
 const gain = goalHops(p, p.node) - goalHops(p, best);
 if (eligible(p)) {
-if (gain > 0 && p.tickets >= (p.level === 'easy' ? 5 : ECON.TROLLEY_COST)) {
+if (gain > 0 && p.tickets >= ECON.TROLLEY_COST) {
 return mk('trolley', 800, () => trolley(best), { target: best });
 }
-} else if (gain >= 3 && p.tickets >= ECON.TROLLEY_COST + (p.level === 'easy' ? 2 : 0)) {
+} else if (gain >= 3 && p.tickets >= ECON.TROLLEY_COST) {
 return mk('trolley', 800, () => trolley(best), { target: best });
 } else if (p.tickets >= 5 && G.rng.next() < 0.3) {
 const target = p.level === 'easy' && G.rng.next() < ECON.AI_EASY_RANDOM_MOVE ? opts[G.rng.int(opts.length)] : best;
@@ -2742,7 +2748,7 @@ if (persona) { out.cat = {}; for (const cat of CATS) { let c = 0; for (let i = 0
 return out;
 }
 
-return { STAMP_CONTACT_S, STAMP_REDUCED_S, G, AI_NAMES, AI_ACC, ECON, QDIFF, qdiffOf, questionSkill, AI_PERSONAS, personaShift, personaTrait, AI_PACE, DEFAULT_AI_SPEED, TRIP_ROUNDS, TARGETS, T, cur, voiceKey, isAI, hopScale, VALID_TIMERS, timerDim, nextRollSeq, rerollCost, canRedraw, usualWagerCap, wagerCap, lifelineCost, freeTickets, expressCost, defaultNames, tripMinutes, waits, pendingPlan, skipBeat, trailTimer, noteTrailTimer, trailTable, newTrail, beginTurn, pass, rollOptions, roll, reroll, choose, selectDest, startPendingQuestion, summitRedraw, setWager, lifeline, answer, proceed, vent, orderPick, order, warpOptions, warp, trolleyOptions, canTrolley, trolley, expressTarget, nearestStamp, rollOpportunities, canExpress, express, endTurn, goalHops, scoreDest, aiMaybe, stopAI, setPaused, resume, aiAccuracySample, AI_LINES, eligible, CAT, ERA, EVENTS, getQ, NODES };
+return { STAMP_CONTACT_S, STAMP_REDUCED_S, G, AI_NAMES, AI_ACC, ECON, QDIFF, qdiffOf, questionSkill, AI_PERSONAS, personaShift, personaTrait, AI_PACE, DEFAULT_AI_SPEED, TRIP_ROUNDS, TARGETS, T, cur, voiceKey, isAI, hopScale, VALID_TIMERS, timerDim, nextRollSeq, rerollCost, canRedraw, usualWagerCap, wagerCap, lifelineCost, freeTickets, expressCost, defaultNames, tripMinutes, waits, pendingPlan, skipBeat, trailTimer, noteTrailTimer, trailTable, newTrail, beginTurn, pass, rollOptions, roll, reroll, choose, selectDest, startPendingQuestion, summitRedraw, setWager, lifeline, answer, proceed, vent, orderPick, order, warpOptions, warp, trolleyOptions, canTrolley, trolley, nearestStampFrom, expressTarget, nearestStamp, rollOpportunities, canExpress, express, endTurn, goalHops, scoreDest, aiMaybe, stopAI, setPaused, resume, aiAccuracySample, AI_LINES, eligible, CAT, ERA, EVENTS, getQ, NODES };
 })();
 
 // ── js/quiz.js
@@ -6531,13 +6537,17 @@ return `<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.
     <div class="mfoot">${btn('close-modal', 'Close', { cls: 'primary', hint: 'Esc', auto: true })}</div></div>`;
 }
 function trolleyHTML() {
-const opts = Game.trolleyOptions();
+const p = Game.cur();
+const el = Game.eligible(p);
+const opts = Game.trolleyOptions(p);
 const selId = opts.includes(ui.travelPreview) ? ui.travelPreview : opts[0];
 const list = opts.map((id, i) => {
 const n = NODES[id];
 const on = id === selId;
 const dist = n.district ? DISTRICT[n.district].name : 'Downtown';
-const main = `<button class="btn listb" data-act="trolley" data-arg="${id}" data-key="trolley:${id}" aria-current="${on}"${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${ico('trolley', '', 'currentColor', 22)}<span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub"><small>${esc(dist)}</small> · ${plural(ECON.TROLLEY_COST, 'ticket')} · ends turn</span></span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
+const near = !el ? Game.nearestStampFrom(id, p) : null;
+const goal = near ? `${plural(near.spaces, 'space')} to ${NODES[near.id].name}` : `${plural(hops(id, TOWER, true), 'movement point')} to Tower`;
+const main = `<button class="btn listb" data-act="trolley" data-arg="${id}" data-key="trolley:${id}" aria-current="${on}"${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${ico('trolley', '', 'currentColor', 22)}<span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${esc(goal)}</span><span class="dsub"><small>${esc(dist)}</small> · ${plural(ECON.TROLLEY_COST, 'ticket')} · ends turn</span></span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
 const prev = `<button type="button" class="btn ghost icon preview-btn" data-act="preview-stop" data-arg="${id}" data-key="preview:${id}" aria-label="Preview ${esc(n.name)} on map" aria-pressed="${on}" title="Show on map">${PIN_SVG}</button>`;
 return `<div class="travel-row${on ? ' sel' : ''}">${main}${prev}</div>`;
 }).join('');

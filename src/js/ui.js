@@ -1089,13 +1089,17 @@ function passportHTML() {
 }
 
 function trolleyHTML() {
-  const opts = Game.trolleyOptions();
+  const p = Game.cur();
+  const el = Game.eligible(p);
+  const opts = Game.trolleyOptions(p);
   const selId = opts.includes(ui.travelPreview) ? ui.travelPreview : opts[0];
   const list = opts.map((id, i) => {
     const n = NODES[id];
     const on = id === selId;
     const dist = n.district ? DISTRICT[n.district].name : 'Downtown';
-    const main = `<button class="btn listb" data-act="trolley" data-arg="${id}" data-key="trolley:${id}" aria-current="${on}"${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${ico('trolley', '', 'currentColor', 22)}<span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub"><small>${esc(dist)}</small> · ${plural(ECON.TROLLEY_COST, 'ticket')} · ends turn</span></span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
+    const near = !el ? Game.nearestStampFrom(id, p) : null;
+    const goal = near ? `${plural(near.spaces, 'space')} to ${NODES[near.id].name}` : `${plural(hops(id, TOWER, true), 'movement point')} to Tower`;
+    const main = `<button class="btn listb" data-act="trolley" data-arg="${id}" data-key="trolley:${id}" aria-current="${on}"${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${ico('trolley', '', 'currentColor', 22)}<span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${esc(goal)}</span><span class="dsub"><small>${esc(dist)}</small> · ${plural(ECON.TROLLEY_COST, 'ticket')} · ends turn</span></span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
     const prev = `<button type="button" class="btn ghost icon preview-btn" data-act="preview-stop" data-arg="${id}" data-key="preview:${id}" aria-label="Preview ${esc(n.name)} on map" aria-pressed="${on}" title="Show on map">${PIN_SVG}</button>`;
     return `<div class="travel-row${on ? ' sel' : ''}">${main}${prev}</div>`;
   }).join('');

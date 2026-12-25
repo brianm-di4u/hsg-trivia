@@ -70,7 +70,7 @@ export const ECON = {
   AI_EXPRESS_KEEP: { easy: 0, medium: 0, hard: 0 }, // excess tickets kept after buying paid Express
   AI_EXPRESS_MIN_HOPS: { easy: 0, medium: 4, hard: 0 }, // minimum weighted hops to missing landmark before Medium buys paid Express
   AI_HINT_SCOPE: { easy: 'key', medium: 'key', hard: 'landmark-hard' }, // which questions each level pays to 50/50 (Summit always; never routine 1-ticket easy districts)
-  AI_HINT_KEEP: { easy: 4, medium: 4, hard: 0 }, // tickets an AI keeps after buying a 50/50 or Summit hint
+  AI_HINT_KEEP: { easy: 3, medium: 4, hard: 0 }, // tickets an AI keeps after buying a 50/50 or Summit hint
   AI_PERSONA_SWING: 0.1, // S3-04: a named computer traveler is this much more likely to answer right in its strong categories and as much less in its weak ones (0 turns the personalities off; before wave 3 there were none)
   AI_PERSONA_STEER: 6, // S3-04: and its destination score gets this much for an ordinary space of a strong category (0 for none)
 };
@@ -713,14 +713,17 @@ export function trolley(nodeId) {
   return true;
 }
 
-// Express ticket: from the roll, pay to jump to the nearest landmark with no stamp yet and answer its question.
-export function expressTarget(p = cur()) {
-  const left = DISTRICTS.filter((d) => !p.stamps.includes(d.cat)).map((d) => LANDMARK[d.cat]).filter((id) => id !== p.node);
+// Nearest landmark this traveler still needs a stamp from, starting at `node`: { id, spaces }, or null.
+export function nearestStampFrom(node, p = cur()) {
+  const left = DISTRICTS.filter((d) => !p.stamps.includes(d.cat)).map((d) => LANDMARK[d.cat]).filter((id) => id !== node);
   if (!left.length) return null;
-  return left.reduce((best, id) => (hops(p.node, id) < hops(p.node, best) ? id : best), left[0]);
+  const id = left.reduce((best, x) => (hops(node, x, false) < hops(node, best, false) ? x : best), left[0]);
+  return { id, spaces: hops(node, id, false) };
 }
+// Express ticket: from the roll, pay to jump to the nearest landmark with no stamp yet and answer its question.
+export function expressTarget(p = cur()) { const n = nearestStampFrom(p.node, p); return n ? n.id : null; }
 // How far the nearest landmark this traveler has no stamp for is, in spaces (the same reckoning the Express ticket and the computer travelers use): { id, spaces }, or null.
-export function nearestStamp(p = cur()) { const id = expressTarget(p); return id === null ? null : { id, spaces: hops(p.node, id) }; }
+export function nearestStamp(p = cur()) { return nearestStampFrom(p.node, p); }
 // W2-S5-03: Separate this roll's exact legal stamp opportunities from future nearest-stamp planning.
 export function rollOpportunities(dests, p = cur()) {
   const list = Array.isArray(dests) ? dests : [];
@@ -852,7 +855,11 @@ export function scoreDest(p, node) {
   else if (n.type === 'cat') s = 15 + (!el && personaShift(p, n.cat) > 0 ? ECON.AI_PERSONA_STEER : 0);
   else if (n.type === 'jury') s = -40;
   else if (n.type === 'trailhead') s = el ? 120 : 12;
-  else s = 5;
+  else if ((n.type === 'trolley' || n.type === 'start') && p.tickets >= ECON.TROLLEY_COST) {
+    const best = Math.min(...TROLLEYS.filter((id) => id !== node).map((id) => goalHops(p, id)));
+    const gain = goalHops(p, node) - best;
+    s = gain >= 3 ? (el ? 15 + gain * 5 : Math.min(48, 22 + gain * 4)) : 5;
+  } else s = 5;
   // Prefer ending nearer a missing landmark (or the tower once eligible).
   s -= goalHops(p, node) * (el ? 6 : 2);
   return s;
@@ -899,10 +906,10 @@ function decideAI(t, p) {
         const best = pickTravelStop(p, opts, false);
         const gain = goalHops(p, p.node) - goalHops(p, best);
         if (eligible(p)) {
-          if (gain > 0 && p.tickets >= (p.level === 'easy' ? 5 : ECON.TROLLEY_COST)) {
+          if (gain > 0 && p.tickets >= ECON.TROLLEY_COST) {
             return mk('trolley', 800, () => trolley(best), { target: best });
           }
-        } else if (gain >= 3 && p.tickets >= ECON.TROLLEY_COST + (p.level === 'easy' ? 2 : 0)) {
+        } else if (gain >= 3 && p.tickets >= ECON.TROLLEY_COST) {
           return mk('trolley', 800, () => trolley(best), { target: best });
         } else if (p.tickets >= 5 && G.rng.next() < 0.3) {
           const target = p.level === 'easy' && G.rng.next() < ECON.AI_EASY_RANDOM_MOVE ? opts[G.rng.int(opts.length)] : best;
