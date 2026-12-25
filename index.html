@@ -2491,7 +2491,10 @@ if (!left.length) return null;
 const id = left.reduce((best, x) => (hops(node, x, false) < hops(node, best, false) ? x : best), left[0]);
 return { id, spaces: hops(node, id, false) };
 }
-function expressTarget(p = cur()) { const n = nearestStampFrom(p.node, p); return n ? n.id : null; }
+function expressTarget(p = cur()) {
+if (eligible(p)) return p.lap > 0 && p.node !== TRAILHEAD && !NODES[p.node].spur ? TRAILHEAD : null;
+const n = nearestStampFrom(p.node, p); return n ? n.id : null;
+}
 function nearestStamp(p = cur()) { return nearestStampFrom(p.node, p); }
 function rollOpportunities(dests, p = cur()) {
 const list = Array.isArray(dests) ? dests : [];
@@ -2516,7 +2519,7 @@ const nearestReachable = !!nearest && list.some((d) => (typeof d === 'number' ? 
 return { available, held, hasVent, hasWarp, hasTrolley, nearest, nearestReachable };
 }
 const expressCost = (p = cur()) => (p.lap > 0 ? 0 : ECON.EXPRESS_COST);
-function canExpress(p = cur()) { return T().phase === 'roll' && !eligible(p) && p.tickets >= expressCost(p) && expressTarget(p) !== null; }
+function canExpress(p = cur()) { return T().phase === 'roll' && p.tickets >= expressCost(p) && expressTarget(p) !== null; }
 function finalLap(p) {
 const t = T(); if (!(ECON.FINAL_LAP_EXPRESS > 0) || t.lapBell || !eligible(p)) return '';
 t.lapBell = true;
@@ -2534,7 +2537,11 @@ p.tickets -= cost; sfx(free ? 'pass' : 'debit', free ? { left: p.lap } : { cost 
 const events = p.kind === 'human' ? [trailEvent(t, p, { ev: 'express' })] : null;
 log(free ? `${p.name} rides the free Final Lap Express to ${NODES[to].name} (${p.lap} free ${p.lap === 1 ? 'ride' : 'rides'} left).` : `${p.name} buys an Express ticket (${cost} tickets) to ${NODES[to].name}.`);
 t.phase = 'moving'; G.hooks.update();
-G.hooks.moveToken(p, [p.node, to], () => { p.node = to; ask(NODES[to].cat, 'expressLandmark', { landmarkCat: NODES[to].cat }, events); }, 'express');
+G.hooks.moveToken(p, [p.node, to], () => {
+p.node = to;
+if (NODES[to].type === 'landmark') ask(NODES[to].cat, 'expressLandmark', { landmarkCat: NODES[to].cat }, events);
+else endTurn(events);
+}, 'express');
 return true;
 }
 function finishRecord(t) {
@@ -2549,14 +2556,14 @@ return { kind: 'trail', won: w?.kind === 'human', rankable, target: t.target, ro
 difficulty: qdiffOf(t), table: trailTable(t), timer: trailTimer(t),
 levels: [...new Set(t.players.filter((x) => x.kind === 'ai').map((x) => x.level))], cats, streak: Math.max(...humans.map((h) => Math.max(h.bestStreak | 0, h.streak | 0))) };
 }
-function endTurn() {
+function endTurn(events = null) {
 const t = T(); if (t.phase === 'over') return;
 clearTimers();
 G.state.question = null; t.pending = null;
 t.turn = (t.turn + 1) % t.players.length;
 if (t.turn === 0) t.round++;
 if (t.players.length > 1) sfx('turn', { me: t.players[t.turn].kind === 'human' });
-G.hooks.save();
+G.hooks.save(events?.length ? { events } : undefined);
 beginTurn();
 }
 function goalHops(p, node) {
@@ -2648,11 +2655,15 @@ const base = { trip: t, round: t.round, turn: t.turn, actor: p, phase: t.phase, 
 const mk = (kind, delay, run, ex) => ({ ...base, kind, delay, run, ...ex });
 switch (t.phase) {
 case 'roll': {
-if (p.lap > 0 && canExpress(p)) return mk('express', 800, () => express());
-const expChance = ECON.AI_EXPRESS_CHANCE[p.level] || 0;
+if (p.lap > 0 && canExpress(p) && (!eligible(p) || hops(p.node, TRAILHEAD, true) >= 3)) return mk('express', 800, () => express());
+const maxOther = t.players.reduce((m, o) => (o === p ? m : Math.max(m, stampCount(o))), -1);
+const baseExp = ECON.AI_EXPRESS_CHANCE[p.level] || 0;
+const expChance = p.level === 'medium' && baseExp > 0
+? (maxOther > stampCount(p) ? 0.75 : maxOther >= 0 && stampCount(p) > maxOther ? 0.2 : baseExp)
+: baseExp;
 const expKeep = (ECON.AI_EXPRESS_KEEP && ECON.AI_EXPRESS_KEEP[p.level]) || 0;
 const expMinHops = (ECON.AI_EXPRESS_MIN_HOPS && ECON.AI_EXPRESS_MIN_HOPS[p.level]) || 0;
-if (expChance > 0 && canExpress(p) && p.tickets >= ECON.EXPRESS_COST + expKeep
+if (!p.lap && expChance > 0 && canExpress(p) && p.tickets >= ECON.EXPRESS_COST + expKeep
 && (!expMinHops || goalHops(p, p.node) >= expMinHops)
 && (expChance >= 1 || G.rng.next() < expChance)) return mk('express', 800, () => express());
 if (canTrolley(p)) {
@@ -6060,12 +6071,13 @@ const empty = Array.from({ length: Math.max(0, target - held.length) }, () => '<
 return `<span class="pips" role="group" aria-label="${held.length} of ${target} stamps">${held.concat(empty).join('')}</span>`;
 }
 function expressOffer(p) {
-const to = !Game.eligible(p) && Game.expressTarget(p); if (to === null || to === false) return '';
+const to = Game.expressTarget(p); if (to === null) return '';
 const cost = Game.expressCost(p), free = cost === 0, locked = p.tickets < cost;
+const act = NODES[to].type === 'landmark' ? 'landmark question' : 'ends turn';
 const tail = locked
-? `${plural(ECON.EXPRESS_COST, 'ticket')}<span class="sr-only"> · landmark question</span>`
-: `${free ? `free, Final Lap · ${p.lap} left<span class="sr-only"> (${plural(p.lap, 'free ride')})</span>` : plural(ECON.EXPRESS_COST, 'ticket')} · landmark question`;
-return btn('express', `Express to ${esc(NODES[to].name)} · ${tail}`, { cls: free ? '' : locked ? 'ghost compact-offer' : 'ghost', hint: locked ? '' : 'E', dis: locked });
+? `${plural(ECON.EXPRESS_COST, 'ticket')}<span class="sr-only"> · ${act}</span>`
+: `${free ? `free, Final Lap · ${p.lap} left<span class="sr-only"> (${plural(p.lap, 'free ride')})</span>` : plural(ECON.EXPRESS_COST, 'ticket')} · ${act}`;
+return btn('express', `<span>Express to ${esc(NODES[to].name)} · ${tail}</span>`, { cls: free ? '' : locked ? 'ghost compact-offer' : 'ghost', hint: locked ? '' : 'E', dis: locked });
 }
 function spaceKind(n) {
 if (n.type === 'vent') {
@@ -6269,7 +6281,7 @@ const climbTag = qEl
 ? ' <small class="climb-dist">at Tower</small>'
 : ` <small class="climb-dist">${plural(qRem, 'pt')} to Tower<span class="sr-only"> (${plural(qRem, 'movement point')} to the Mountain Tower)</span></small>`)
 : '';
-const lapTag = !qEl && q.lap > 0 ? ` <small class="lap-left">${plural(q.lap, 'free ride')}</small>` : '';
+const lapTag = q.lap > 0 && (!qEl || (!NODES[q.node].spur && q.node !== TRAILHEAD)) ? ` <small class="lap-left">${plural(q.lap, 'free ride')}</small>` : '';
 return `<li class="pl${i === t.turn ? ' on' : ''}${q === leader ? ' ahead' : ''}" style="--pc:${q.color}">${tokenIco(q, 30)}
       <span class="pname">${esc(q.name)}<span class="sr-only"> (${shapeLabel(q)})</span>${q.kind === 'ai' ? ` <small>AI · ${q.level}</small>` : ''}${q === leader ? ' <small class="lead">ahead</small>' : ''}${tiedClimbers.has(q) ? ' <small class="climb-tie">tied</small>' : ''}${climbTag}${lapTag}${q.id !== p.id && q.node === p.node ? ' <small class="co">same space</small>' : ''}${q.skip ? ' <small class="warn">skips next</small>' : ''}${q.kind === 'ai' && Game.personaTrait(q.persona) ? `<small class="trait">${esc(Game.personaTrait(q.persona))}</small>` : ''}</span>
       ${stampPips(q, t.target)}<span class="pstat"><span>${stampCount(q)}/${t.target}</span><span class="tix" title="Bath tickets">${TICKET}<span class="sr-only">tickets:</span> ${q.tickets}</span></span></li>`;

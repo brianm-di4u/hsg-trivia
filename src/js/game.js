@@ -720,8 +720,11 @@ export function nearestStampFrom(node, p = cur()) {
   const id = left.reduce((best, x) => (hops(node, x, false) < hops(node, best, false) ? x : best), left[0]);
   return { id, spaces: hops(node, id, false) };
 }
-// Express ticket: from the roll, pay to jump to the nearest landmark with no stamp yet and answer its question.
-export function expressTarget(p = cur()) { const n = nearestStampFrom(p.node, p); return n ? n.id : null; }
+// Express ticket: from the roll, jump to the nearest missing landmark (or Grand Promenade trailhead when qualified off-spur with a leftover Final Lap free ride).
+export function expressTarget(p = cur()) {
+  if (eligible(p)) return p.lap > 0 && p.node !== TRAILHEAD && !NODES[p.node].spur ? TRAILHEAD : null;
+  const n = nearestStampFrom(p.node, p); return n ? n.id : null;
+}
 // How far the nearest landmark this traveler has no stamp for is, in spaces (the same reckoning the Express ticket and the computer travelers use): { id, spaces }, or null.
 export function nearestStamp(p = cur()) { return nearestStampFrom(p.node, p); }
 // W2-S5-03: Separate this roll's exact legal stamp opportunities from future nearest-stamp planning.
@@ -748,7 +751,7 @@ export function rollOpportunities(dests, p = cur()) {
   return { available, held, hasVent, hasWarp, hasTrolley, nearest, nearestReachable };
 }
 export const expressCost = (p = cur()) => (p.lap > 0 ? 0 : ECON.EXPRESS_COST); // a traveler holding the Final Lap ride pays nothing
-export function canExpress(p = cur()) { return T().phase === 'roll' && !eligible(p) && p.tickets >= expressCost(p) && expressTarget(p) !== null; }
+export function canExpress(p = cur()) { return T().phase === 'roll' && p.tickets >= expressCost(p) && expressTarget(p) !== null; }
 // S3-03 / W1-S5-07: the first traveler to hold every stamp rings the Final Lap bell: when trailing rivals exist, each may ride free Expresses; in solo (or when no trailing rivals exist), announce the open mountain climb without offering rival rides.
 function finalLap(p) {
   const t = T(); if (!(ECON.FINAL_LAP_EXPRESS > 0) || t.lapBell || !eligible(p)) return '';
@@ -767,7 +770,11 @@ export function express() {
   const events = p.kind === 'human' ? [trailEvent(t, p, { ev: 'express' })] : null;
   log(free ? `${p.name} rides the free Final Lap Express to ${NODES[to].name} (${p.lap} free ${p.lap === 1 ? 'ride' : 'rides'} left).` : `${p.name} buys an Express ticket (${cost} tickets) to ${NODES[to].name}.`);
   t.phase = 'moving'; G.hooks.update();
-  G.hooks.moveToken(p, [p.node, to], () => { p.node = to; ask(NODES[to].cat, 'expressLandmark', { landmarkCat: NODES[to].cat }, events); }, 'express');
+  G.hooks.moveToken(p, [p.node, to], () => {
+    p.node = to;
+    if (NODES[to].type === 'landmark') ask(NODES[to].cat, 'expressLandmark', { landmarkCat: NODES[to].cat }, events);
+    else endTurn(events);
+  }, 'express');
   return true;
 }
 
@@ -787,14 +794,14 @@ function finishRecord(t) {
 }
 
 // ---------- turn end ----------
-export function endTurn() {
+export function endTurn(events = null) {
   const t = T(); if (t.phase === 'over') return;
   clearTimers();
   G.state.question = null; t.pending = null;
   t.turn = (t.turn + 1) % t.players.length;
   if (t.turn === 0) t.round++;
   if (t.players.length > 1) sfx('turn', { me: t.players[t.turn].kind === 'human' });
-  G.hooks.save();
+  G.hooks.save(events?.length ? { events } : undefined);
   beginTurn();
 }
 
@@ -894,11 +901,15 @@ function decideAI(t, p) {
   const mk = (kind, delay, run, ex) => ({ ...base, kind, delay, run, ...ex });
   switch (t.phase) {
     case 'roll': {
-      if (p.lap > 0 && canExpress(p)) return mk('express', 800, () => express());
-      const expChance = ECON.AI_EXPRESS_CHANCE[p.level] || 0;
+      if (p.lap > 0 && canExpress(p) && (!eligible(p) || hops(p.node, TRAILHEAD, true) >= 3)) return mk('express', 800, () => express());
+      const maxOther = t.players.reduce((m, o) => (o === p ? m : Math.max(m, stampCount(o))), -1);
+      const baseExp = ECON.AI_EXPRESS_CHANCE[p.level] || 0;
+      const expChance = p.level === 'medium' && baseExp > 0
+        ? (maxOther > stampCount(p) ? 0.75 : maxOther >= 0 && stampCount(p) > maxOther ? 0.2 : baseExp)
+        : baseExp;
       const expKeep = (ECON.AI_EXPRESS_KEEP && ECON.AI_EXPRESS_KEEP[p.level]) || 0;
       const expMinHops = (ECON.AI_EXPRESS_MIN_HOPS && ECON.AI_EXPRESS_MIN_HOPS[p.level]) || 0;
-      if (expChance > 0 && canExpress(p) && p.tickets >= ECON.EXPRESS_COST + expKeep
+      if (!p.lap && expChance > 0 && canExpress(p) && p.tickets >= ECON.EXPRESS_COST + expKeep
         && (!expMinHops || goalHops(p, p.node) >= expMinHops)
         && (expChance >= 1 || G.rng.next() < expChance)) return mk('express', 800, () => express());
       if (canTrolley(p)) {

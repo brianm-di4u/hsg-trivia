@@ -586,14 +586,15 @@ function stampPips(p, target = null) {
   return `<span class="pips" role="group" aria-label="${held.length} of ${target} stamps">${held.concat(empty).join('')}</span>`;
 }
 
-// The Express ticket, shown from the roll until the stamp target is met: where it goes and what it costs, before anything is spent.
+// The Express ticket, shown from the roll: nearest missing landmark before qualifying, or a leftover Final Lap free ride to Grand Promenade once qualified off the spur.
 function expressOffer(p) {
-  const to = !Game.eligible(p) && Game.expressTarget(p); if (to === null || to === false) return '';
+  const to = Game.expressTarget(p); if (to === null) return '';
   const cost = Game.expressCost(p), free = cost === 0, locked = p.tickets < cost; // the Final Lap bell (S3-03 / W2-P-N02)
+  const act = NODES[to].type === 'landmark' ? 'landmark question' : 'ends turn';
   const tail = locked
-    ? `${plural(ECON.EXPRESS_COST, 'ticket')}<span class="sr-only"> · landmark question</span>`
-    : `${free ? `free, Final Lap · ${p.lap} left<span class="sr-only"> (${plural(p.lap, 'free ride')})</span>` : plural(ECON.EXPRESS_COST, 'ticket')} · landmark question`;
-  return btn('express', `Express to ${esc(NODES[to].name)} · ${tail}`, { cls: free ? '' : locked ? 'ghost compact-offer' : 'ghost', hint: locked ? '' : 'E', dis: locked });
+    ? `${plural(ECON.EXPRESS_COST, 'ticket')}<span class="sr-only"> · ${act}</span>`
+    : `${free ? `free, Final Lap · ${p.lap} left<span class="sr-only"> (${plural(p.lap, 'free ride')})</span>` : plural(ECON.EXPRESS_COST, 'ticket')} · ${act}`;
+  return btn('express', `<span>Express to ${esc(NODES[to].name)} · ${tail}</span>`, { cls: free ? '' : locked ? 'ghost compact-offer' : 'ghost', hint: locked ? '' : 'E', dis: locked });
 }
 
 // What a space is, and where: the destination list's second line, and the name label on the board (S1-07).
@@ -808,7 +809,7 @@ function panelHTML() {
         ? ' <small class="climb-dist">at Tower</small>'
         : ` <small class="climb-dist">${plural(qRem, 'pt')} to Tower<span class="sr-only"> (${plural(qRem, 'movement point')} to the Mountain Tower)</span></small>`)
       : '';
-    const lapTag = !qEl && q.lap > 0 ? ` <small class="lap-left">${plural(q.lap, 'free ride')}</small>` : '';
+    const lapTag = q.lap > 0 && (!qEl || (!NODES[q.node].spur && q.node !== TRAILHEAD)) ? ` <small class="lap-left">${plural(q.lap, 'free ride')}</small>` : '';
     return `<li class="pl${i === t.turn ? ' on' : ''}${q === leader ? ' ahead' : ''}" style="--pc:${q.color}">${tokenIco(q, 30)}
       <span class="pname">${esc(q.name)}<span class="sr-only"> (${shapeLabel(q)})</span>${q.kind === 'ai' ? ` <small>AI · ${q.level}</small>` : ''}${q === leader ? ' <small class="lead">ahead</small>' : ''}${tiedClimbers.has(q) ? ' <small class="climb-tie">tied</small>' : ''}${climbTag}${lapTag}${q.id !== p.id && q.node === p.node ? ' <small class="co">same space</small>' : ''}${q.skip ? ' <small class="warn">skips next</small>' : ''}${q.kind === 'ai' && Game.personaTrait(q.persona) ? `<small class="trait">${esc(Game.personaTrait(q.persona))}</small>` : ''}</span>
       ${stampPips(q, t.target)}<span class="pstat"><span>${stampCount(q)}/${t.target}</span><span class="tix" title="Bath tickets">${TICKET}<span class="sr-only">tickets:</span> ${q.tickets}</span></span></li>`;
