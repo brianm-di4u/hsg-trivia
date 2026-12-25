@@ -343,6 +343,11 @@ export function showScene(name) {
 export function blockingSheet() {
   return !!(ui.crash || ui.saveConflict || ui.confirm || (G.state.scene === 'game' && G.state.trail?.phase === 'pass'));
 }
+export function passportLocked() {
+  const t = G.state?.trail;
+  return !!(G.state?.scene === 'game' && t && Game.cur()?.kind === 'human'
+    && ((t.phase === 'question' && G.state.question?.chosen === null) || t.phase === 'order'));
+}
 function isolateSheet() {
   const on = blockingSheet();
   const sheet = on || (G.state.scene === 'game' && (ui.menuOpen || ui.modal === 'passport'));
@@ -816,13 +821,14 @@ function panelHTML() {
   const hname = hd ? hd.name : here.district === 'mountain' ? 'Hot Springs Mountain' : 'Downtown';
   const herecard = `<figure class="here${hsrc ? '' : ' no-art'}">${hsrc ? `<img data-art="${hkey}" src="${hsrc}" alt="" aria-hidden="true">` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
   const sharedNote = mates.length ? ` · <span class="shared-count">${plural(mates.length, 'other')} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map((m) => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>` : '';
+  const ppLock = passportLocked();
   return `<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sharedNote}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
     ${saveWarn()}<p class="lastline" aria-hidden="true">${esc(t.log[0] || '')}</p>
     <div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>
     ${coachPlaced ? '' : panelCoach}<p class="objective">${esc(objective(t))}</p>
     ${herecard}
     <ol class="players" aria-label="Travelers">${players}</ol>
-    <div class="tools">${btn('passport', 'Passport', { cls: 'ghost small', hint: 'P' })}${btn('menu', 'Menu', { cls: 'ghost small', hint: 'Esc' })}${t.players.some((q) => q.kind === 'ai') ? btn('ai-speed', `AI speed: ${AI_SPEED_LABEL[G.state.settings.aiSpeed] || 'Brisk'}`, { cls: 'ghost small' }) : ''}</div>
+    <div class="tools">${btn('passport', 'Passport', { cls: 'ghost small', hint: 'P', dis: ppLock, attrs: ppLock ? 'aria-disabled="true" title="Passport is closed during active questions and Time Warp"' : '' })}${btn('menu', 'Menu', { cls: 'ghost small', hint: 'Esc' })}${t.players.some((q) => q.kind === 'ai') ? btn('ai-speed', `AI speed: ${AI_SPEED_LABEL[G.state.settings.aiSpeed] || 'Brisk'}`, { cls: 'ghost small' }) : ''}</div>
     <ul class="log" aria-label="Recent events">${t.log.slice(0, 4).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
 }
 

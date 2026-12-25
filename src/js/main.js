@@ -675,7 +675,7 @@ const ACTIONS = {
   'preview-stop': (a) => { if (UI.previewTravelStop(Number(a), { say: true })) sfx('click'); },
   'trolley-open': () => { if (!panelBlocked() && ui.modal !== 'trolley' && Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
   trolley: (a) => { if (panelBlocked()) return; ui.modal = null; syncPause(); Game.trolley(+a); },
-  passport: () => { if (ui.modal === 'passport' || ui.menuOpen || UI.blockingSheet()) return; ui.modal = 'passport'; UI.update(); sfx('page'); },
+  passport: () => { if (ui.modal === 'passport' || ui.menuOpen || UI.blockingSheet() || UI.passportLocked()) return; ui.modal = 'passport'; UI.update(); sfx('page'); },
   'close-modal': () => {
     if (!ui.modal && !ui.menuOpen) return;
     const wasPage = ui.modal === 'trolley' || ui.modal === 'passport';
@@ -1049,7 +1049,7 @@ function onKey(e) {
     return;
   }
   if (ui.modal) return;
-  if (lower === 'p') { act('passport'); return done(); }
+  if (lower === 'p') { if (!UI.passportLocked()) act('passport'); return done(); }
   if (lower === 'z') { act('zoom'); return done(); }
   const t = st.trail; const p = Game.cur(); if (!t || p.kind !== 'human') {
     if ((k === 'Enter' || k === ' ') && ['feedback', 'postcard', 'orderResult'].includes(t && t.phase)) { act('proceed'); return done(); }
