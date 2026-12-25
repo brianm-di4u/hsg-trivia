@@ -283,18 +283,13 @@ function write(el, html, key) {
   const fk = ae && el.contains(ae) ? ae.dataset.key : null;
   const fcls = !fk && ae && el.contains(ae) ? (ae.classList.contains('qcard') ? '.qcard' : ae.classList.contains('vane-copy') ? '.vane-copy' : null) : null;
   let patched = false;
-  const liveGauge = key === 'panel' ? el.querySelector('.action > .status.rolled > svg.gauge[data-roll-key]') : null;
-  if (liveGauge && liveGauge.parentElement?.parentElement?.parentElement === el) {
-    const tpl = document.createElement('template');
-    tpl.innerHTML = html;
-    const nextGauge = tpl.content.querySelector('.action > .status.rolled > svg.gauge[data-roll-key]');
-    if (nextGauge && nextGauge.parentNode?.parentNode?.parentNode === tpl.content && nextGauge.dataset.rollKey === liveGauge.dataset.rollKey) {
-      const liveStatus = liveGauge.parentElement, liveAction = liveStatus.parentElement;
-      const nextStatus = nextGauge.parentElement, nextAction = nextStatus.parentElement;
-      patchSiblings(el, liveAction, tpl.content, nextAction);
-      patchSiblings(liveAction, liveStatus, nextAction, nextStatus);
-      patchSiblings(liveStatus, liveGauge, nextStatus, nextGauge);
-      if (!nextGauge.classList.contains('spin')) liveGauge.classList.remove('spin');
+  const lg = key === 'panel' ? el.querySelector('.action > .status.rolled > svg.gauge[data-roll-key]') : null;
+  if (lg) {
+    const tpl = document.createElement('template'); tpl.innerHTML = html;
+    const ng = tpl.content.querySelector('.action > .status.rolled > svg.gauge[data-roll-key]');
+    if (ng?.dataset.rollKey === lg.dataset.rollKey && lg.closest('.panel-fold')?.parentElement === el && ng.closest('.panel-fold')?.parentNode === tpl.content) {
+      for (let l = lg, n = ng; l !== el; l = l.parentElement, n = n.parentNode) patchSiblings(l.parentElement, l, n.parentNode, n);
+      if (!ng.classList.contains('spin')) lg.classList.remove('spin');
       patched = true;
     }
   }
@@ -379,11 +374,19 @@ export function update() {
     if (st.question?.chosen != null && !ui.confirm) focusFirst($('#scene-quiz'));
   }
   const tr = sc === 'game' ? st.trail : null;
-  const panelTaskSig = tr ? `${tr.round}:${tr.turn}:${tr.phase}:${tr.rollSeq || 0}:${tr.roll ?? ''}:${tr.rerolled ? 1 : 0}:${tr.players?.[tr.turn]?.node ?? ''}` : '';
+  const sig = tr ? `${tr.round}:${tr.turn}:${tr.phase}:${tr.rollSeq || 0}:${tr.roll ?? ''}:${tr.rerolled ? 1 : 0}:${tr.players?.[tr.turn]?.node ?? ''}` : '';
+  const prevDS = sc === 'game' && sig === ui.panelTaskSig ? ($('#panel .dests')?.scrollTop || 0) : 0;
   const panelChanged = sc === 'game' && write($('#panel'), panelHTML(), 'panel');
-  if (panelTaskSig !== ui.panelTaskSig) {
-    ui.panelTaskSig = panelTaskSig;
-    if (sc === 'game') { const pEl = $('#panel'); if (pEl) pEl.scrollTop = 0; }
+  const dEl = sc === 'game' ? $('#panel .dests') : null;
+  if (sig !== ui.panelTaskSig) {
+    ui.panelTaskSig = sig;
+    if (sc === 'game') { const pEl = $('#panel'); if (pEl) pEl.scrollTop = 0; if (dEl) dEl.scrollTop = 0; }
+  }
+  if (dEl) {
+    syncDests();
+    if (panelChanged && prevDS > 0) dEl.scrollTop = prevDS;
+    if (panelChanged && dEl.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    syncScrollCue(dEl);
   }
   syncTravelOffer(st.trail);
   const m = ui.crash ? crashHTML() : ui.saveConflict ? saveConflictHTML() : ui.confirm ? confirmHTML() : sc === 'game' ? modalHTML() : '';
@@ -436,21 +439,42 @@ export function revealControl(el) {
   el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-export function syncScrollCue(target) {
+const hasMore = (e) => e.clientHeight > 0 && e.scrollHeight - e.clientHeight - e.scrollTop > 2;
+const px = (v) => parseFloat(v) || 0;
+function syncDests() {
   if (typeof document === 'undefined') return;
-  const qcards = target?.classList?.contains('qcard') ? [target] : [...document.querySelectorAll('.qcard')];
-  for (const el of qcards) el.classList.toggle('has-more', el.clientHeight > 0 && el.scrollHeight - el.clientHeight - el.scrollTop > 2);
-  const pp = target?.classList?.contains('sheet') ? target.querySelector('.mcard.passport') : document.querySelector('#modal .mcard.passport');
-  if (pp) {
-    const sc = pp.closest('.sheet');
-    pp.classList.toggle('has-more', !!sc && sc.clientHeight > 0 && sc.scrollHeight - sc.clientHeight - sc.scrollTop > 2);
-  }
+  const p = $('#panel'), d = p?.querySelector('.dests');
+  if (!d) return;
+  const f = d.closest('.panel-fold'), rows = [...d.children], st = d.style;
+  st.maxHeight = ''; st.removeProperty('--dest-min'); if (f) f.style.maxHeight = '';
+  if (innerWidth > 760 || innerWidth > innerHeight && innerHeight <= 520 || !rows.length || p.clientHeight <= 0) return d.classList.remove('has-more');
+  const a = d.parentElement, cs = getComputedStyle, g = px(cs(a).rowGap), dcs = cs(d), pT = px(dcs.paddingTop), pB = px(dcs.paddingBottom);
+  if (f) f.style.maxHeight = 'none';
+  const bot = p.getBoundingClientRect().top + p.clientTop - p.scrollTop + p.clientHeight - px(cs(p).paddingBottom);
+  const c = a.querySelector('.coach'), av0 = Math.floor(bot - d.getBoundingClientRect().top - (c && px(cs(c).marginTop) < 50 ? c.offsetHeight + g : 0));
+  const nat = d.scrollHeight;
+  if (nat <= av0 + 1) { if (f) f.style.maxHeight = ''; return d.classList.remove('has-more'); }
+  d.classList.add('has-more');
+  const cue = a.querySelector('.dests-cue'), av = Math.floor(av0 - (cue ? cue.offsetHeight + g : 0));
+  const snap = (i) => i + 1 < rows.length ? Math.min(rows[i].offsetTop + rows[i].offsetHeight + pB, rows[i + 1].offsetTop - 1) : nat;
+  let k = 0;
+  for (let i = 0; i < rows.length - 1 && snap(i) <= av; i++) k = i + 1;
+  if (k === 1) { const w = Math.min(Math.max(...rows.map((r) => r.offsetHeight)), av - pT - pB); if (w > rows[0].offsetHeight) st.setProperty('--dest-min', `${w}px`); }
+  if (f) f.style.maxHeight = k >= 1 ? '' : 'none';
+  st.maxHeight = `${snap(Math.max(0, k - 1))}px`;
+  d.classList.toggle('has-more', hasMore(d));
+}
+
+export function syncScrollCue(t) {
+  if (typeof document === 'undefined') return;
+  if (t?.classList?.contains('dests')) return t.classList.toggle('has-more', hasMore(t));
+  if (!t) syncDests();
+  for (const el of t?.classList?.contains('qcard') ? [t] : [...document.querySelectorAll('.qcard')]) el.classList.toggle('has-more', hasMore(el));
+  const pp = t?.classList?.contains('sheet') ? t.querySelector('.mcard.passport') : document.querySelector('#modal .mcard.passport');
+  if (pp) { const sc = pp.closest('.sheet'); pp.classList.toggle('has-more', !!sc && hasMore(sc)); }
 }
 if (typeof document !== 'undefined') {
-  document.addEventListener('scroll', (e) => {
-    const t = e.target;
-    if (t instanceof Element && (t.classList.contains('qcard') || t.classList.contains('sheet'))) syncScrollCue(t);
-  }, { capture: true, passive: true });
+  document.addEventListener('scroll', (e) => { if (e.target instanceof Element && e.target.matches('.qcard,.sheet,.dests')) syncScrollCue(e.target); }, { capture: true, passive: true });
 }
 
 // Measure the labels in the actual typeface and available columns. A word
@@ -727,7 +751,7 @@ export function leaderOf(t) {
 function panelHTML() {
   const t = Game.T(); if (!t) return '';
   const p = Game.cur(); const ai = p.kind === 'ai';
-  let action = '';
+  let action = '', belowFold = '';
   const who = `<strong>${esc(p.name)}</strong>`;
   const panelCoach = coachHTML('panel');
   let coachPlaced = false;
@@ -763,8 +787,8 @@ function panelHTML() {
       }).join('');
       if (!ai && panelCoach) coachPlaced = true;
       action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} ${t.rerolled ? 're-rolled' : 'rolled'} <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
-        <ol class="dests" aria-label="Destinations">${list}</ol>${!ai ? panelCoach : ''}
-        ${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${chooseStampPlanHTML(t, p)}`;
+        <ol class="dests" aria-label="Destinations">${list}</ol><p class="dests-cue" aria-hidden="true">More below ↓</p>${!ai ? panelCoach : ''}`;
+      belowFold = `${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${chooseStampPlanHTML(t, p)}`;
       break;
     }
     case 'moving': action = `<p class="status" tabindex="-1" data-key="moving" data-autofocus>${who} is on the move…</p>`; break;
@@ -822,10 +846,10 @@ function panelHTML() {
   const hname = hd ? hd.name : here.district === 'mountain' ? 'Hot Springs Mountain' : 'Downtown';
   const herecard = `<figure class="here${hsrc ? '' : ' no-art'}">${hsrc ? `<img data-art="${hkey}" src="${hsrc}" alt="" aria-hidden="true">` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
   const sharedNote = mates.length ? ` · <span class="shared-count">${plural(mates.length, 'other')} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map((m) => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>` : '';
-  const ppLock = passportLocked();
-  return `<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sharedNote}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
+  const ppLock = passportLocked(), ch = t.phase === 'choose';
+  return `${ch ? '<div class="panel-fold">' : ''}<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sharedNote}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
     ${saveWarn()}<p class="lastline" aria-hidden="true">${esc(t.log[0] || '')}</p>
-    <div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>
+    <div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>${ch ? '</div>' : ''}${belowFold}
     ${coachPlaced ? '' : panelCoach}<p class="objective">${esc(objective(t))}</p>
     ${herecard}
     <ol class="players" aria-label="Travelers">${players}</ol>

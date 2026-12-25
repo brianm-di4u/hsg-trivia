@@ -66,6 +66,8 @@ body[data-theme="dark"] .plinth-top { background: radial-gradient(ellipse at 65%
 /* Compact active route layout on narrow screens (DOM order places .action first). */
 .dest.sel .num { border-radius: 4px; }
 .btn.compact-offer { font-size: 0.84rem; padding: 5px 10px; line-height: 1.15; }
+.panel-fold { display: contents; }
+.dests-cue { display: none; margin: 0; }
 @media (max-width: 430px) {
   body.scene-game #panel { padding-top: 8px; gap: 7px; }
   body.scene-game #panel:has(.rolled), body.scene-game #panel:has(.coach) { padding-top: 6px; gap: 5px; }
@@ -81,17 +83,17 @@ body[data-theme="dark"] .plinth-top { background: radial-gradient(ellipse at 65%
   #panel .action .btn.big { padding: 9px 14px; font-size: 1.05rem; }
   #panel:has(.coach) .action .btn.big { padding: 6px 12px; font-size: .98rem; }
   #panel:has(.coach) .action > .btn { padding: 4px 10px; font-size: .88rem; }
-  #panel .coach { padding: 4px 8px; gap: 3px 6px; }
-  #panel .coach p { font-size: .8rem; line-height: 1.15; flex: 1 1 150px; }
-  #panel .coach-btns .btn { padding: 4px 8px; font-size: .8rem; line-height: 1.1; }
   .status.rolled { line-height: 1.15; }
   .status.rolled .gauge { width: 42px; height: 42px; }
 }
-/* Compact stamp and destination list. */
+/* Compact stamp, coach, and destination list. */
 @media (max-width: 760px) {
-  .dests { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  #panel:has(.rolled):has(.coach) .dests { max-height: max(70px, 4.3rem, calc(var(--panel-h) - 210px)); overflow-y: auto; }
-  .dest { padding: 6px 8px; min-height: 52px; }
+  #panel .coach { padding: 3px 8px; gap: 3px 6px; }
+  #panel .coach p { font-size: .8rem; line-height: 1.14; flex: 1 1 108px; }
+  #panel .coach-btns { gap: 4px; flex-shrink: 0; }
+  #panel .coach-btns .btn { padding: 4px 7px; font-size: .8rem; line-height: 1.1; }
+  .dests { grid-template-columns: minmax(0, 1fr); gap: 6px; position: relative; }
+  .dest { padding: 6px 8px; min-height: max(52px, var(--dest-min, 0px)); }
   .dest .dtext { overflow-wrap: anywhere; }
   .dest .dsub { font-size: 0.74rem; }
   .plinth { height: 98px; margin-bottom: 6px; }
@@ -243,6 +245,16 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
 @media (max-width: 760px) {
   body.scene-game #stage { right: var(--sar); bottom: auto; }
   body.scene-game #panel { scroll-padding-bottom: var(--sab); }
+  body.scene-game #panel:has(.rolled) { padding-top: 6px; padding-bottom: calc(6px + var(--sab)); gap: 4px; }
+  .panel-fold, .panel-fold > .action { display: flex; flex-direction: column; min-height: 0; }
+  .panel-fold { gap: inherit; max-height: calc(var(--panel-h) - 14px - var(--sab)); }
+  .panel-fold > *, .panel-fold .action > :is(.rolled, .dests-cue, .coach) { flex: none; }
+  .panel-fold > .action { flex: 1 1 auto; gap: 4px; }
+  .panel-fold .dests { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 2px; margin-block: 0; }
+  #panel .panel-fold .dest { scroll-margin-block: 2px; }
+  .dests.has-more { --df: rgba(31, 42, 36, .34); border-radius: var(--radius-md); box-shadow: inset 0 -12px 12px -8px var(--df); }
+  .dests.has-more + .dests-cue { --df: rgba(31, 42, 36, .28); display: flex; align-self: center; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--color-bg); border: 1px solid var(--color-border); box-shadow: 0 -4px 8px -4px var(--df); font: 700 clamp(11px, .74rem, 12.5px)/1.15 var(--font-sans); color: var(--color-muted); pointer-events: none; }
+  body[data-theme="dark"] :is(.dests.has-more, .dests.has-more + .dests-cue) { --df: rgba(0, 0, 0, .72); }
   #board-tools { top: 6px; right: 6px; bottom: auto; left: auto; }
   html.android #board-tools { right: max(6px, calc(var(--edge-guard) - var(--sar) + 4px)); }
   html.android body.scene-game #panel {
@@ -265,6 +277,7 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
   .title-card .menu.small { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); }
   .title-card .menu.small .btn { padding-inline: 2px; font-size: .9rem; }
   .menu, .answers, .seats, .legend, .eras, .events { grid-template-columns: minmax(0,1fr); }
+  #panel .coach p, #panel .coach-btns .btn { font-size: .78rem; }
   .coach-btns .btn { padding-inline: 6px; }
   .dest { grid-template-columns: 22px 24px minmax(0,1fr); gap: 6px; }
   .ans, .ev { grid-template-columns: 30px minmax(0,1fr) auto; gap: 5px; padding: 6px; }
@@ -298,6 +311,9 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
 @media (orientation: landscape) and (max-height: 520px) {
   body.scene-game #stage { right: var(--panel-w); bottom: var(--sab); }
   body.scene-game #panel { bottom: var(--sab); padding-bottom: 6px; }
+  .panel-fold { display: contents; max-height: none; }
+  .panel-fold .dests { overflow-y: visible; max-height: none; margin-block: -4px; }
+  .dests.has-more + .dests-cue { display: none; }
   #board-tools, html.android #board-tools { top: 6px; right: 6px; bottom: auto; left: auto; }
   html.android body.scene-game #modal.dock { padding-left: 8px; }
   body.scene-game #modal.dock { padding-bottom: calc(6px + var(--sab)); }
@@ -398,7 +414,7 @@ body[data-theme="dark"] .mcard.passport.has-more .mfoot { box-shadow: 0 -10px 14
   #panel:has(.rolled) .tsub { font-size: .74rem; }
   #panel:has(.rolled) .lastline { font-size: .78rem; line-height: 1.15; margin: -2px 2px; }
   #panel:has(.rolled) .action { gap: 4px; }
-  #panel:has(.rolled) .dest { line-height: 1.1; min-height: 46px; padding: 4px 8px; }
+  #panel:has(.rolled) .dest { line-height: 1.1; min-height: max(46px, var(--dest-min, 0px)); padding: 4px 8px; }
   #panel:has(.rolled) .dest .dname { font-size: .92rem; }
   #panel:has(.rolled) .dest .dsub { font-size: .72rem; }
   #panel:has(.rolled) .rolled strong { display: none; } /* the turn header already names the traveler */
