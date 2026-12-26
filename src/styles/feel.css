@@ -509,7 +509,8 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
 
 /* Reserve top-rail space (--toast-h) above full pages and non-game centered sheets,
    and a fixed non-reflowing compact single-line notice lane (--toast-lane) above #stage
-   and centered Trail Game modals so notices never overlap #stage or shift #stage/#btn-zoom. */
+   (and as top padding inside centered Trail Game modals so the scrim covers #panel from
+   #topbar down without slicing #panel .turn or overlapping #toast). */
 :root { --toast-h: 0px; --toast-lane: 34px; }
 .page, #modal:not(.dock):not(.blocking) { top: calc(var(--top) + var(--toast-h, 0px)); }
 body.scene-game::before {
@@ -517,10 +518,8 @@ body.scene-game::before {
   z-index: 5; background: color-mix(in srgb, var(--color-surface) 88%, var(--color-bg));
   border-bottom: 1px solid var(--color-border); pointer-events: none;
 }
-body.scene-game:has(#modal:not([hidden]):not(.dock):not(.blocking))::before { right: var(--sar); z-index: 25; }
-body.scene-game #stage, body.scene-game #modal:not(.dock):not(.blocking) {
-  top: calc(var(--top) + var(--toast-lane));
-}
+body.scene-game #stage { top: calc(var(--top) + var(--toast-lane)); }
+body.scene-game #modal:not(.dock):not(.blocking) { padding-top: calc(16px + var(--toast-lane)); }
 body.scene-game #toast {
   top: calc(var(--top) + 4px); transform: translateX(-50%); transition: none;
   width: min(760px, calc(100vw - var(--panel-w) - max(var(--sal), var(--edge-guard)) - 24px));
@@ -546,6 +545,7 @@ body.scene-game:has(#modal:not([hidden]):not(.dock):not(.blocking)) #toast {
   :root { --toast-lane: 32px; }
   body.scene-game::before { right: var(--sar); }
   body.scene-game #stage { height: calc(100dvh - var(--top) - var(--toast-lane) - var(--panel-h)); }
+  body.scene-game #modal:not(.dock):not(.blocking) { padding-top: calc(8px + var(--toast-lane)); }
   body.scene-game #toast {
     left: 50%; top: calc(var(--top) + 4px);
     width: calc(100% - 2 * max(10px, var(--sal), var(--sar), var(--edge-guard)));
