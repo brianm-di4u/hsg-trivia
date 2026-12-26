@@ -522,7 +522,7 @@ function drawNightTitle(g, cx, cy, pal, grade) {
     cyl.addColorStop(0.35, midCol);
     cyl.addColorStop(0.7, mixRgb([217, 189, 132], [156, 152, 146], grade));
     cyl.addColorStop(1, mixRgb([148, 114, 63], [100, 98, 96], grade));
-    g.beginPath(); g.roundRect(x0, y0, 18, rh, 7); g.fillStyle = cyl; g.fill();
+    roundRect(g, x0, y0, 18, rh, 7); g.fillStyle = cyl; g.fill();
     g.strokeStyle = pal.ink; g.lineWidth = 1.15; g.stroke();
     for (const yy of [y0 + 3, y0 + rh - 3]) {
       g.beginPath(); g.ellipse(x0 + 9, yy, 9, 3.4, 0, 0, Math.PI * 2);
@@ -1123,7 +1123,7 @@ function drawBubble(ctx, dpr, trail, T) {
   ctx.globalAlpha = view.reduced ? 1 : Math.max(0, Math.min(1, age / 0.15, (BUBBLE_S - age) / 0.4));
   const dark = view.theme === 'dark';
   ctx.fillStyle = dark ? '#2a2433' : '#FBF6EA'; ctx.strokeStyle = p.color === '#F4F1EA' ? '#8C877C' : p.color; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 9); ctx.fill(); ctx.stroke();
+  roundRect(ctx, x, y, w, h, 9); ctx.fill(); ctx.stroke();
   const tx = Math.max(x + 12, Math.min(x + w - 12, sx));
   ctx.beginPath(); ctx.moveTo(tx - 6, y + h - 1); ctx.lineTo(tx, y + h + 7); ctx.lineTo(tx + 6, y + h - 1); ctx.closePath(); ctx.fill();
   ctx.beginPath(); ctx.moveTo(tx - 6, y + h); ctx.lineTo(tx, y + h + 7); ctx.lineTo(tx + 6, y + h); ctx.stroke();
@@ -1352,9 +1352,8 @@ function drawTravelMarks(ctx, trail, active, s) {
       view.offsetTickets.push({ x, y, id: n.id, offer: offerRef });
     }
     const selected = i === index;
-    ctx.beginPath();
-    if (selected) ctx.roundRect(x - 9, y - 9, 18, 18, 4);
-    else ctx.arc(x, y, 9, 0, Math.PI * 2);
+    if (selected) roundRect(ctx, x - 9, y - 9, 18, 18, 4);
+    else { ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); }
     ctx.fillStyle = selected ? CHOICE_INK : CHOICE_PAPER; ctx.fill();
     ctx.lineWidth = 2; ctx.strokeStyle = selected ? CHOICE_PAPER : CHOICE_INK; ctx.stroke();
     ctx.fillStyle = ctx.strokeStyle; ctx.fillText(String(i + 1), x, y);
@@ -1992,7 +1991,7 @@ function drawTip(ctx, dpr) {
   const x = Math.max(8, Math.min(view.w - 8 - w, sx - w / 2)); const above = sy - spaceR(n) * s - h - 12; const y = above < 8 ? sy + spaceR(n) * s + 12 : above;
   const dark = view.theme === 'dark';
   ctx.fillStyle = dark ? '#2a2433' : '#FBF6EA'; ctx.strokeStyle = dark ? '#E8DFCC' : '#1F2F5C'; ctx.lineWidth = 1.8;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.fill(); ctx.stroke();
+  roundRect(ctx, x, y, w, h, 8); ctx.fill(); ctx.stroke();
   ctx.fillStyle = dark ? '#E8DFCC' : '#1F2F5C'; ctx.fillText(tp.text, x + 9, y + h / 2 + 0.5, w - 14);
   ctx.restore();
 }
