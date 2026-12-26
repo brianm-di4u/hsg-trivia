@@ -504,25 +504,68 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
   #modal.dock .qcard .qtools .btn { min-height: 44px; padding: 4px 8px; font-size: .86rem; }
 }
 
-/* Reserve top-rail space (--toast-h) above the map, full pages, and centered sheets
-   so Back notices and earned awards never cover the upper map, Warp, Passport, or Journal. */
-:root { --toast-h: 0px; }
-body.scene-game #stage { top: calc(var(--top) + var(--toast-h, 0px)); }
+/* Reserve top-rail space (--toast-h) above full pages and non-game centered sheets,
+   and a fixed non-reflowing compact single-line notice lane (--toast-lane) above #stage
+   and centered Trail Game modals so notices never overlap #stage or shift #stage/#btn-zoom. */
+:root { --toast-h: 0px; --toast-lane: 34px; }
 .page, #modal:not(.dock):not(.blocking) { top: calc(var(--top) + var(--toast-h, 0px)); }
+body.scene-game::before {
+  content: ""; position: fixed; top: var(--top); left: var(--sal); right: var(--panel-w); height: var(--toast-lane);
+  z-index: 5; background: color-mix(in srgb, var(--color-surface) 88%, var(--color-bg));
+  border-bottom: 1px solid var(--color-border); pointer-events: none;
+}
+body.scene-game #stage, body.scene-game #modal:not(.dock):not(.blocking) {
+  top: calc(var(--top) + var(--toast-lane));
+}
+body.scene-game #toast {
+  top: calc(var(--top) + 4px); transform: translateX(-50%); transition: none;
+  width: min(760px, calc(100vw - var(--panel-w) - max(var(--sal), var(--edge-guard)) - 24px));
+  left: calc((100vw - var(--panel-w) + max(var(--sal), var(--edge-guard))) / 2);
+}
+body.scene-game:not(.reduced) #toast { transition: opacity 0.3s; }
+body.scene-game #toast.on { transform: translateX(-50%); }
+body.scene-game #toast .toast-i, body.scene-game #toast[data-kind="notice"] .toast-i {
+  flex-direction: row; align-items: baseline; justify-content: center; flex-wrap: nowrap;
+  gap: 6px 8px; padding: 3px 12px; max-height: calc(var(--toast-lane) - 6px);
+  font-size: clamp(11px, 0.78rem, 13px); line-height: 1.15; overflow: hidden;
+}
+body.scene-game #toast .toast-i :is(.toast-k, strong, span) {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: inherit; line-height: inherit;
+}
+body.scene-game #toast .toast-i .toast-k { flex: 0 0 auto; font-size: clamp(10px, 0.7rem, 11.5px); opacity: 0.9; }
+body.scene-game #toast .toast-i strong { flex: 0 1 auto; min-width: 0; }
+body.scene-game #toast .toast-i > span:not(.toast-k) { flex: 0 1 auto; min-width: 0; }
+body.scene-game:has(#modal:not([hidden]):not(.dock):not(.blocking)) #toast {
+  left: 50%; width: min(760px, calc(100vw - 2 * max(12px, var(--sal), var(--sar), var(--edge-guard))));
+}
 @media (max-width: 760px) {
-  body.scene-game #stage { height: calc(100dvh - var(--top) - var(--toast-h, 0px) - var(--panel-h)); }
+  :root { --toast-lane: 32px; }
+  body.scene-game::before { right: var(--sar); }
+  body.scene-game #stage { height: calc(100dvh - var(--top) - var(--toast-lane) - var(--panel-h)); }
+  body.scene-game #toast {
+    left: 50%; top: calc(var(--top) + 4px);
+    width: calc(100% - 2 * max(10px, var(--sal), var(--sar), var(--edge-guard)));
+  }
+  body.scene-game #toast .toast-i, body.scene-game #toast[data-kind="notice"] .toast-i {
+    padding: 2px 10px; max-height: calc(var(--toast-lane) - 6px);
+  }
+}
+@media (max-width: 540px) {
+  body.scene-game #toast .toast-i > span:not(.toast-k) { display: none; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
-  body.scene-game #stage { top: calc(var(--top) + min(var(--toast-h, 0px), max(0px, 30dvh - var(--top) - 2px))); height: auto; bottom: var(--sab); }
-  body.scene-game #toast { top: calc(var(--top) + 2px); }
-  body.scene-game #toast .toast-i { flex-direction: row; align-items: baseline; flex-wrap: nowrap; gap: 6px; padding: 2px 8px; font-size: 0.76rem; line-height: 1.15; overflow: hidden; }
-  body.scene-game #toast .toast-i :is(.toast-k, strong, span) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: inherit; }
+  :root { --toast-lane: 28px; }
+  body.scene-game::before { right: var(--panel-w); }
+  body.scene-game #stage { top: calc(var(--top) + var(--toast-lane)); height: auto; bottom: var(--sab); }
+  body.scene-game #toast {
+    top: calc(var(--top) + 2px);
+    width: min(560px, calc(100vw - var(--panel-w) - max(var(--sal), var(--edge-guard)) - 16px));
+    left: calc((100vw - var(--panel-w) + max(var(--sal), var(--edge-guard))) / 2);
+  }
+  body.scene-game #toast .toast-i, body.scene-game #toast[data-kind="notice"] .toast-i {
+    padding: 2px 8px; max-height: calc(var(--toast-lane) - 4px); font-size: clamp(10.5px, 0.72rem, 12px);
+  }
 }
 body:has(#modal:not([hidden]) .summit) #toast:has(.toast-k),
 body.scene-quiz #toast:has(.toast-k) { visibility: hidden; }
-@media (min-width: 761px), (orientation: landscape) and (max-height: 520px) {
-  body.scene-game:not(:has(#modal:not([hidden]):not(.dock))) #toast {
-    width: min(420px, calc(100vw - var(--panel-w) - var(--sal) - 24px));
-    left: calc((100vw - var(--panel-w) + var(--sal)) / 2);
-  }
-}
+

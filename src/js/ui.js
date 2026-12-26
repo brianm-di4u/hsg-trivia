@@ -331,6 +331,7 @@ export function showScene(name) {
   // Retire the abandoned card and its cached HTML together, including on a Help detour.
   if (name !== 'quiz') { $('#scene-quiz').replaceChildren(); last.quiz = ''; }
   if (name !== 'game') settleGauge();
+  else setToastSpace(0);
   ui.modal = null; ui.menuOpen = false; ui.confirm = null;
   ui.focusNext = 'scene';
   update();
@@ -1417,7 +1418,7 @@ function setToastSpace(px) {
 }
 export function syncToastHeight() {
   const el = $('#toast');
-  if (!el || (!el.classList.contains('on') && !toastExiting) || !el.firstElementChild) { setToastSpace(0); return; }
+  if (G.state?.scene === 'game' || !el || (!el.classList.contains('on') && !toastExiting) || !el.firstElementChild) { setToastSpace(0); return; }
   const h = el.getBoundingClientRect().height;
   setToastSpace(h > 0 ? h + 8 : 0);
 }

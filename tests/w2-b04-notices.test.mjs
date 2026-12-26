@@ -33,20 +33,24 @@ export const tests = [
         const dep = await page.evaluate(() => {
           const toast = document.querySelector('#toast').getBoundingClientRect();
           const stage = document.querySelector('#stage').getBoundingClientRect();
+          const zoom = document.querySelector('#btn-zoom').getBoundingClientRect();
           const panel = document.querySelector('#panel').getBoundingClientRect();
           const topbar = document.querySelector('#topbar').getBoundingClientRect();
           const roll = document.querySelector('[data-act="roll"]').getBoundingClientRect();
-          return { toast: toast.toJSON(), stage: stage.toJSON(), panel: panel.toJSON(), topbar: topbar.toJSON(), roll: roll.toJSON(),
+          const cs = getComputedStyle(document.body);
+          return { toast: toast.toJSON(), stage: stage.toJSON(), zoom: zoom.toJSON(), panel: panel.toJSON(), topbar: topbar.toJSON(), roll: roll.toJSON(),
             pe: getComputedStyle(document.querySelector('#toast')).pointerEvents,
-            toastH: getComputedStyle(document.body).getPropertyValue('--toast-h').trim() };
+            toastLane: cs.getPropertyValue('--toast-lane').trim(),
+            toastH: cs.getPropertyValue('--toast-h').trim() };
         });
         t.equal(dep.pe, 'none', `${motion}: departure toast is pointer-transparent`);
-        t.expect(parseFloat(dep.toastH) > 0, `${motion}: --toast-h reserved (${dep.toastH})`);
+        t.expect(parseFloat(dep.toastLane) > 0, `${motion}: fixed --toast-lane reserved (${dep.toastLane})`);
+        t.equal(dep.toastH, '0px', `${motion}: --toast-h stays 0px on Trail Game (no dynamic #stage resize)`);
         t.expect(!hitRect(dep.toast, dep.stage), `${motion}: departure sits above #stage (toast.bottom=${dep.toast.bottom.toFixed(1)} stage.top=${dep.stage.top.toFixed(1)})`);
         t.expect(!hitRect(dep.toast, dep.panel), `${motion}: departure clears #panel`);
         t.expect(!hitRect(dep.toast, dep.topbar), `${motion}: departure clears #topbar`);
 
-        // Roll immediately -> Departure retires, first full named route visible before scroll
+        // Roll immediately -> Departure retires with 0 px #stage / #btn-zoom reflow, first full named route visible before scroll
         await page.locator('[data-act="roll"]').click();
         await phase(t, ['choose', 'stuck']);
         const afterRoll = await page.evaluate(() => {
@@ -54,12 +58,18 @@ export const tests = [
           const dest = document.querySelector('#panel .dest');
           const dr = dest ? dest.getBoundingClientRect() : null;
           return { on: el.classList.contains('on'), text: el.textContent,
+            stage: document.querySelector('#stage').getBoundingClientRect().toJSON(),
+            zoom: document.querySelector('#btn-zoom').getBoundingClientRect().toJSON(),
             toastH: getComputedStyle(document.body).getPropertyValue('--toast-h').trim(),
             destInView: !!dr && dr.top >= 0 && dr.bottom <= innerHeight,
             destName: dest?.querySelector('.dname')?.textContent || '' };
         });
         t.equal(afterRoll.on, false, `${motion}: departure retired immediately on Roll`);
-        t.equal(afterRoll.toastH, '0px', `${motion}: --toast-h reset to 0px on Roll`);
+        t.equal(afterRoll.toastH, '0px', `${motion}: --toast-h remains 0px on Roll`);
+        t.expect(Math.abs(afterRoll.stage.top - dep.stage.top) <= 0.5 && Math.abs(afterRoll.stage.height - dep.stage.height) <= 0.5,
+          `${motion}: #stage stays pinned with 0 px reflow on Roll (${dep.stage.top} -> ${afterRoll.stage.top})`);
+        t.expect(Math.abs(afterRoll.zoom.top - dep.zoom.top) <= 0.5,
+          `${motion}: #btn-zoom stays pinned with 0 px vertical shift on Roll (${dep.zoom.top} -> ${afterRoll.zoom.top})`);
         if (afterRoll.destName) t.expect(afterRoll.destInView, `${motion}: first named route (${afterRoll.destName}) visible before scroll`);
       }
 
