@@ -1,6 +1,6 @@
 // WebAudio synth with named presets (ideas from ZzFX and jsfxr, SAMPLES.md #2–3; our own code).
 // Every sound is oscillators and filtered noise with a short envelope; no audio files.
-// Three layers share one master bus and a limiter: cues (sfx), music and ambience. Music and ambience are scored in
+// Three layers share one master bus and a soft clip: cues (sfx), music and ambience. Music and ambience are scored in
 // music.js and played by the engine in audiokit.js; they follow the master Sound switch as well as their own.
 import { makeAudioKit, measureAudio } from './audiokit.js';
 import { SCORES, SCENES } from './music.js';
@@ -8,7 +8,7 @@ import { makeRng, hash32 } from './util.js';
 
 // Levels, in one place. MASTER_K turns the Volume slider (0..1) into gain; SFX_LEVEL, MUSIC_LEVEL and AMB_LEVEL set how
 // the three layers sit against each other (cues loudest, music under them, ambience under the music).
-const MASTER_K = 0.5, SFX_LEVEL = 2.2, MUSIC_LEVEL = 1.2, AMB_LEVEL = 1.2, DEFAULT_VOLUME = 0.7;
+const MASTER_K = 0.5, SFX_LEVEL = 2.2, MUSIC_LEVEL = 1.2, AMB_LEVEL = 1.4, DEFAULT_VOLUME = 0.7;
 const PENTA = [0, 2, 4, 7, 9]; // major pentatonic: a hop walks up it and a run of right answers climbs
 
 let ac = null, master = null, sfxIn = null, noiseBuf = null, kit = null, cueBase = 0, trim = 1;
@@ -26,22 +26,21 @@ const makeNoise = (c, rng = Math.random) => {
 };
 // A soft clip ends the chain: straight up to CLIP_FROM, then curving towards CLIP_TOP, so nothing passes 0.92 however loud the
 // volume or the pile of cues (a landmark answer's right-answer cue and stamp thud struck together reached 1.05 at full volume).
-// Everything under 0.75 is untouched, so no level at the shipped volume moves.
+// Everything under 0.75 is untouched, so normal default-volume playback stays linear with clean headroom.
 const CLIP_FROM = 0.75, CLIP_TOP = 0.92;
 const SOFT_CLIP = (() => {
   const n = 4097, curve = new Float32Array(n), span = CLIP_TOP - CLIP_FROM;
   for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, v = Math.abs(x); curve[i] = Math.sign(x) * (v <= CLIP_FROM ? v : CLIP_FROM + span * Math.tanh((v - CLIP_FROM) / span)); }
   return curve;
 })();
-// master gain, a limiter, the soft clip, the destination; cues enter at sfxIn, which also feeds two quiet echo taps
+// master gain, the soft clip, the destination; cues enter at sfxIn, which also feeds two quiet echo taps
 // through a 200 Hz high-pass so dry low impacts (stamp, gavel, steam) keep their weight without muddy low reflections.
+// Routing master directly into SOFT_CLIP avoids DynamicsCompressorNode cold-start attenuation at t = 0 (W6-S5-06).
 const ROOM_HP_HZ = 200;
 function chain(c, dest, volume, room = {}) {
   const m = c.createGain(); m.gain.value = volume * MASTER_K;
-  const lim = c.createDynamicsCompressor();
-  lim.threshold.value = -3; lim.knee.value = 2; lim.ratio.value = 20; lim.attack.value = 0.003; lim.release.value = 0.12;
   const clip = c.createWaveShaper(); clip.curve = SOFT_CLIP; clip.oversample = '4x';
-  m.connect(lim); lim.connect(clip); clip.connect(dest);
+  m.connect(clip); clip.connect(dest);
   const s = c.createGain(); s.gain.value = SFX_LEVEL;
   if (room.dry !== false) s.connect(m);
   if (room.wet !== false) {
@@ -352,8 +351,8 @@ function tone({ type = 'sine', f = 440, f2 = null, t = 0, a = 0.005, d = 0.15, v
   }
 }
 
-function noise({ t = 0, d = 0.3, v = 0.25, type = 'bandpass', f = 1200, f2 = null, qv = 1, pan = 0 }) {
-  const now = cueBase + t; v *= trim * dB(rand(-1.5, 0));
+function noise({ t = 0, d = 0.3, v = 0.25, type = 'bandpass', f = 1200, f2 = null, qv = 1, pan = 0, j = 1 }) {
+  const now = cueBase + t; v *= trim * dB(rand(-1.5 * j, 0));
   const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
   const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, now); fl.Q.value = qv;
   if (f2) fl.frequency.exponentialRampToValueAtTime(f2, now + d);
@@ -477,7 +476,7 @@ const PRESETS = {
   },
   // A quiz result under 70 %: three soft notes falling, kinder than the paper rustle it replaces (S5-20).
   consolation: () => { const pan = rand(-0.15, 0.15); [[587.33, 0], [493.88, 0.16], [392, 0.32]].forEach(([f, t], i) => { tone({ type: 'sine', f, t, d: 0.5 - i * 0.06, v: 0.22, pan, pair: 5 }); tone({ type: 'triangle', f: f * 2, t, d: 0.18, v: 0.03, pan, pair: 6 }); }); },
-  page: () => noise({ d: 0.18, v: 0.14, f: 3000, f2: 1500, qv: 0.5, pan: rand(-0.3, 0.3) }),
+  page: () => noise({ d: 0.18, v: 0.14, f: 3000, f2: 1500, qv: 0.5, pan: rand(-0.3, 0.3), j: 0.4 }),
   // Summit weather-vane spin: crisp brass pivot tick followed by a light metallic settle chime.
   vane: () => {
     const pan = rand(-0.15, 0.15);
@@ -489,9 +488,9 @@ const PRESETS = {
   achieve: () => { const pan = rand(-0.15, 0.15); [[783.99, 0], [1174.66, 0.13]].forEach(([f, t]) => { tone({ type: 'sine', f, t, d: 0.7, v: 0.3, pan }); tone({ type: 'triangle', f: f * 2.01, t, d: 0.35, v: 0.07, pan, pair: 6 }); }); noise({ t: 0.13, d: 0.3, v: 0.05, type: 'highpass', f: 6000, pan }); },
 };
 // How loud each cue sits at the default volume: the preset's own shape is kept, this trims the whole cue so that the ones
-// the player must notice peak near 0.3 (measured by audioRender). click and tick are quiet interface sounds.
-const STEAM_SOFT_TRIM = 1.24; // the softer steam's level against the classic one (the classic is 1); retuned for tighter median parity at default and full volume
-const TRIM = { click: 3.4, hop: 2.4, correct: 0.7, wrong: 0.56, stamp: 2.5, steam: 3.1, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 1.5, express: 1.5, descent: 1.4, bell: 1.45, trolley: 0.9, bugle: 1.1, warp: 1.8, gavel: 2.4, win: 0.85, consolation: 0.75, page: 3.85, vane: 1.55, gauge: 3.2, tick: 1, timeout: 0.8, streak: 1.5, turn: 2.5, ask: 1.5, chip: 4 };
+// the player must notice peak near 0.3 (measured by audioRender) with clean headroom below the 0.75 soft-clip knee (W6-S5-06).
+const STEAM_SOFT_TRIM = 1.29; // the softer steam's level against the classic one (the classic is 1); retuned for tighter median parity at default and full volume
+const TRIM = { click: 1.22, hop: 0.65, correct: 0.7, wrong: 0.62, stamp: 0.76, steam: 3.4, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 0.82, express: 1.6, descent: 1.4, bell: 0.85, trolley: 0.9, bugle: 1.2, warp: 1.95, gavel: 0.81, win: 0.85, consolation: 0.85, page: 2.65, vane: 1.55, gauge: 3.2, tick: 0.33, timeout: 0.8, streak: 1.5, turn: 0.95, ask: 1.65, chip: 1.28, achieve: 1.2 };
 // Sample the clock once so a render quantum cannot stretch a delayed roll.
 const play = (name, o, group = null, gaugeSet = liveGauge) => {
   trim = TRIM[name] || 1;

@@ -1162,39 +1162,39 @@ const SCORES={
 board:{
 bpm:92,swing:0.22,key:58,sevenths:[1,4,5],form:'AABA',
 sections:{A:[0,5,1,4,0,3,1,4],B:[3,3,2,5,1,4,0,4]},
-pad:{inst:'pad',gain:0.03},
-bass:{inst:'bass',pattern:'walk',gain:0.1},
-comp:{inst:'piano',at:[1,3],gain:0.026,len:0.3},
-lead:{inst:'mallet',gain:0.075,vary:0.35,rest:0.18,classes:[0,1,2,4,5]},
-perc:{b:[1,3],h:[1.5,3.5],gain:0.5},
+pad:{inst:'pad',gain:0.044},
+bass:{inst:'bass',pattern:'walk',gain:0.145},
+comp:{inst:'piano',at:[1,3],gain:0.038,len:0.3},
+lead:{inst:'mallet',gain:0.109,vary:0.35,rest:0.18,classes:[0,1,2,4,5]},
+perc:{b:[1,3],h:[1.5,3.5],gain:0.725},
 lp:3800,delay:0.2,delayBeats:0.75,
 },
 question:{
 bpm:100,key:57,scale:MINOR,sevenths:[4],form:'AABA',clockPerc:true,
 sections:{A:[0,5,3,6,0,5,3,4],B:[3,3,6,6,5,5,4,4]},
-pad:{inst:'organ',gain:0.026},
-bass:{inst:'pluck',pattern:'two',gain:0.07},
-lead:{inst:'pluck',gain:0.07,vary:0.3,rest:0.3,classes:[0,2,4,6]},
-perc:{t:[0,1,2,3],gain:0.7},perc2:{t:[0.5,1.5,2.5,3.5],h:[0.5,1.5,2.5,3.5],gain:0.4},
+pad:{inst:'organ',gain:0.038},
+bass:{inst:'pluck',pattern:'two',gain:0.102},
+lead:{inst:'pluck',gain:0.102,vary:0.3,rest:0.3,classes:[0,2,4,6]},
+perc:{t:[0,1,2,3],gain:1.015},perc2:{t:[0.5,1.5,2.5,3.5],h:[0.5,1.5,2.5,3.5],gain:0.58},
 lp:2900,delay:0,
 },
 summit:{
 bpm:120,key:62,sevenths:[4],form:'AABA',
 sections:{A:[0,4,5,3,0,4,3,4],B:[3,4,0,5,3,4,0,[4,1]]},
-pad:{inst:'pad',gain:0.032},
-bass:{inst:'bass',pattern:'two',gain:0.1},
-comp:{inst:'organ',at:[0.5,1.5,2.5,3.5],gain:0.02,len:0.25},
-lead:{inst:'flute',gain:0.07,oct:1,vary:0.3,rest:0.1,lift:true,classes:[0,1,2,4,5]},
-perc:{k:[0,2],h:[0.5,1.5,2.5,3.5],gain:0.4},perc2:{s:[1,3],gain:0.3},
+pad:{inst:'pad',gain:0.04},
+bass:{inst:'bass',pattern:'two',gain:0.125},
+comp:{inst:'organ',at:[0.5,1.5,2.5,3.5],gain:0.025,len:0.25},
+lead:{inst:'flute',gain:0.088,oct:1,vary:0.3,rest:0.1,lift:true,classes:[0,1,2,4,5]},
+perc:{k:[0,2],h:[0.5,1.5,2.5,3.5],gain:0.5},perc2:{s:[1,3],gain:0.375},
 lp:4600,delay:0.14,delayBeats:0.5,
 },
 title:{
 bpm:78,swing:0.16,key:53,sevenths:[4],form:'AABA',
 sections:{A:[0,0,4,4,4,4,0,0],B:[3,3,0,0,1,4,0,4]},
-pad:{inst:'pad',gain:0.024},
-bass:{inst:'bass',pattern:'two',gain:0.1},
-comp:{inst:'piano',at:[1,3],gain:0.026,len:0.3},
-lead:{inst:'piano',gain:0.075,vary:0.3,rest:0.1,rhythms:[[0,1,3,4,6],[0,3,4,7],[1,2,4,5,7],[0,2,3,5,6],[0,3,6],[0,2,4,6]]},
+pad:{inst:'pad',gain:0.04},
+bass:{inst:'bass',pattern:'two',gain:0.165},
+comp:{inst:'piano',at:[1,3],gain:0.043,len:0.3},
+lead:{inst:'piano',gain:0.124,vary:0.3,rest:0.1,rhythms:[[0,1,3,4,6],[0,3,4,7],[1,2,4,5,7],[0,2,3,5,6],[0,3,6],[0,2,4,6]]},
 lp:4200,delay:0.1,delayBeats:0.5,
 },
 };
@@ -1231,7 +1231,7 @@ const __m6 = (() => {
 const{makeAudioKit,measureAudio}=__m4;
 const{SCORES,SCENES}=__m5;
 const{makeRng,hash32}=__m0;
-const MASTER_K=0.5,SFX_LEVEL=2.2,MUSIC_LEVEL=1.2,AMB_LEVEL=1.2,DEFAULT_VOLUME=0.7;
+const MASTER_K=0.5,SFX_LEVEL=2.2,MUSIC_LEVEL=1.2,AMB_LEVEL=1.4,DEFAULT_VOLUME=0.7;
 const PENTA=[0,2,4,7,9];
 let ac=null,master=null,sfxIn=null,noiseBuf=null,kit=null,cueBase=0,trim=1;
 const opts={on:true,volume:DEFAULT_VOLUME,effects:true,music:true,ambience:true,softSteam:false};
@@ -1251,10 +1251,8 @@ return curve;
 const ROOM_HP_HZ=200;
 function chain(c,dest,volume,room={}){
 const m=c.createGain();m.gain.value=volume*MASTER_K;
-const lim=c.createDynamicsCompressor();
-lim.threshold.value=-3;lim.knee.value=2;lim.ratio.value=20;lim.attack.value=0.003;lim.release.value=0.12;
 const clip=c.createWaveShaper();clip.curve=SOFT_CLIP;clip.oversample='4x';
-m.connect(lim);lim.connect(clip);clip.connect(dest);
+m.connect(clip);clip.connect(dest);
 const s=c.createGain();s.gain.value=SFX_LEVEL;
 if(room.dry!==false)s.connect(m);
 if(room.wet!==false){
@@ -1542,8 +1540,8 @@ if(handle)oscs.push(o);
 o.connect(node);track(o,done);o.start(now);o.stop(now+a+d+0.05);
 }
 }
-function noise({t=0,d=0.3,v=0.25,type='bandpass',f=1200,f2=null,qv=1,pan=0}){
-const now=cueBase+t;v*=trim*dB(rand(-1.5,0));
+function noise({t=0,d=0.3,v=0.25,type='bandpass',f=1200,f2=null,qv=1,pan=0,j=1}){
+const now=cueBase+t;v*=trim*dB(rand(-1.5*j,0));
 const s=ac.createBufferSource();s.buffer=noiseBuf;s.loop=true;
 const fl=ac.createBiquadFilter();fl.type=type;fl.frequency.setValueAtTime(f,now);fl.Q.value=qv;
 if(f2)fl.frequency.exponentialRampToValueAtTime(f2,now+d);
@@ -1646,7 +1644,7 @@ if(tier>=2){
 }
 },
 consolation:()=>{const pan=rand(-0.15,0.15);[[587.33,0],[493.88,0.16],[392,0.32]].forEach(([f,t],i)=>{tone({type:'sine',f,t,d:0.5-i*0.06,v:0.22,pan,pair:5});tone({type:'triangle',f:f*2,t,d:0.18,v:0.03,pan,pair:6});});},
-page:()=>noise({d:0.18,v:0.14,f:3000,f2:1500,qv:0.5,pan:rand(-0.3,0.3)}),
+page:()=>noise({d:0.18,v:0.14,f:3000,f2:1500,qv:0.5,pan:rand(-0.3,0.3),j:0.4}),
 vane:()=>{
 const pan=rand(-0.15,0.15);
 noise({t:0,d:0.035,v:0.16,type:'bandpass',f:3200,f2:4600,qv:2.2,pan});
@@ -1655,8 +1653,8 @@ tone({type:'triangle',f:1174.66,f2:1046.5,t:0,a:0.003,d:0.06,v:0.2,pan});
 },
 achieve:()=>{const pan=rand(-0.15,0.15);[[783.99,0],[1174.66,0.13]].forEach(([f,t])=>{tone({type:'sine',f,t,d:0.7,v:0.3,pan});tone({type:'triangle',f:f*2.01,t,d:0.35,v:0.07,pan,pair:6});});noise({t:0.13,d:0.3,v:0.05,type:'highpass',f:6000,pan});},
 };
-const STEAM_SOFT_TRIM=1.24;
-const TRIM={click:3.4,hop:2.4,correct:0.7,wrong:0.56,stamp:2.5,steam:3.1,ripple:1.5,coin:3.6,debit:1.6,pass:1.5,express:1.5,descent:1.4,bell:1.45,trolley:0.9,bugle:1.1,warp:1.8,gavel:2.4,win:0.85,consolation:0.75,page:3.85,vane:1.55,gauge:3.2,tick:1,timeout:0.8,streak:1.5,turn:2.5,ask:1.5,chip:4};
+const STEAM_SOFT_TRIM=1.29;
+const TRIM={click:1.22,hop:0.65,correct:0.7,wrong:0.62,stamp:0.76,steam:3.4,ripple:1.5,coin:3.6,debit:1.6,pass:0.82,express:1.6,descent:1.4,bell:0.85,trolley:0.9,bugle:1.2,warp:1.95,gavel:0.81,win:0.85,consolation:0.85,page:2.65,vane:1.55,gauge:3.2,tick:0.33,timeout:0.8,streak:1.5,turn:0.95,ask:1.65,chip:1.28,achieve:1.2};
 const play=(name,o,group=null,gaugeSet=liveGauge)=>{
 trim=TRIM[name]||1;
 const base=cueBase,prevCue=activeCue,prevGroup=activeGroup,prevGauge=activeGaugeSeq;
