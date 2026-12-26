@@ -8202,11 +8202,13 @@ return done();
 }
 if(ui.modal==='routes'){
 const t=st.trail;
+if(lower==='z'){act('zoom');return done();}
 if(k.startsWith('Arrow'))stepControl($modalEl(),/Left|Up/.test(k)?-1:1);
 if(/^[1-9]$/.test(k))act('route',t.phase==='warp'?t.pending.options[+k-1]:t.dests[+k-1]?.node);
 return done();
 }
 if(ui.modal==='trolley'){
+if(lower==='z'){act('zoom');return done();}
 if(k.startsWith('Arrow')){stepControl($modalEl(),/Left|Up/.test(k)?-1:1);return done();}
 const n=+k;const opts=Game.trolleyOptions();if(n>=1&&n<=opts.length){act('trolley',opts[n-1]);return done();}
 return;
