@@ -327,6 +327,7 @@ export function showScene(name) {
   G.state.scene = name;
   document.body.className = document.body.className.replace(/\bscene-\S+/g, '').trim() + ' scene-' + name;
   for (const s of SCENES) { const el = $('#scene-' + s); if (el) el.hidden = s !== name; }
+  const cur = $('#scene-' + name); if (cur) cur.scrollTop = 0;
   // Retire the abandoned card and its cached HTML together, including on a Help detour.
   if (name !== 'quiz') { $('#scene-quiz').replaceChildren(); last.quiz = ''; }
   if (name !== 'game') settleGauge();
@@ -362,10 +363,10 @@ export function update() {
   if (sc === 'game') { if (G.hooks.markDirty) G.hooks.markDirty(); else if (G.view) G.view.dirty = true; }
   syncToast();
   if (sc === 'title') write($('#scene-title'), titleHTML(), 'title');
-  if (sc === 'setup') write($('#scene-setup'), setupHTML(), 'setup');
+  if (sc === 'setup') { write($('#scene-setup'), setupHTML(), 'setup'); syncScrollCue($('#scene-setup')); }
   if (sc === 'era') write($('#scene-era'), eraHTML(), 'era');
   if (sc === 'help') write($('#scene-help'), helpHTML(), 'help');
-  if (sc === 'settings') write($('#scene-settings'), settingsHTML(), 'settings');
+  if (sc === 'settings') { write($('#scene-settings'), settingsHTML(), 'settings'); syncScrollCue($('#scene-settings')); }
   if (sc === 'results') write($('#scene-results'), resultsHTML(), 'results');
   if (sc === 'win') write($('#scene-win'), winHTML(), 'win');
   if (sc === 'record') { const ceremony = ui.journalCeremony; write($('#scene-record'), recordHTML(), 'record'); if (ceremony) { ui.journalCeremony = false; G.hooks.journalDone(); } }
@@ -410,7 +411,7 @@ export function update() {
     if (changed) {
       if (sheet.querySelector('.qcard, .map-list, .summit')) sheet.scrollTop = 0;
       if (sheet.querySelector('.qcard')) fitChoices();
-      else if (sheet.querySelector('.mcard.passport')) syncScrollCue();
+      else if (sheet.querySelector('.mcard.passport, .mcard.map-list')) syncScrollCue(sheet);
       if (!modal.contains(document.activeElement) && !(sheet.querySelector('.map-list') && document.activeElement?.id === 'btn-zoom')) focusFirst(modal);
       if (document.activeElement.matches('.ev:enabled, .events + .order-key + .mfoot button')) revealControl(document.activeElement);
       if (st.question?.removed.length && document.activeElement.matches('.ans:enabled')) revealControl(document.activeElement);
@@ -469,12 +470,29 @@ export function syncScrollCue(t) {
   if (typeof document === 'undefined') return;
   if (t?.classList?.contains('dests')) return t.classList.toggle('has-more', hasMore(t));
   if (!t) syncDests();
-  for (const el of t?.classList?.contains('qcard') ? [t] : [...document.querySelectorAll('.qcard')]) el.classList.toggle('has-more', hasMore(el));
-  const pp = t?.classList?.contains('sheet') ? t.querySelector('.mcard.passport') : document.querySelector('#modal .mcard.passport');
-  if (pp) { const sc = pp.closest('.sheet'); pp.classList.toggle('has-more', !!sc && hasMore(sc)); }
+  if (!t || t.classList?.contains('qcard')) {
+    for (const el of t?.classList?.contains('qcard') ? [t] : [...document.querySelectorAll('.qcard')]) el.classList.toggle('has-more', hasMore(el));
+  }
+  if (!t || t.classList?.contains('sheet')) {
+    const sc = t?.classList?.contains('sheet') ? t : $('#modal .sheet');
+    const card = sc?.querySelector('.mcard.passport, .mcard.map-list');
+    if (card) card.classList.toggle('has-more', hasMore(sc));
+  }
+  if (!t || t.matches?.('#scene-settings, #scene-setup')) {
+    for (const [id, sel] of [['#scene-settings', '.settings-card'], ['#scene-setup', '.setup-card']]) {
+      if (t && t.id !== id.slice(1)) continue;
+      const pg = $(id);
+      if (!pg || pg.hidden) continue;
+      const more = hasMore(pg);
+      pg.classList.toggle('has-more', more);
+      pg.querySelector(sel)?.classList.toggle('has-more', more);
+    }
+  }
 }
 if (typeof document !== 'undefined') {
-  document.addEventListener('scroll', (e) => { if (e.target instanceof Element && e.target.matches('.qcard,.sheet,.dests')) syncScrollCue(e.target); }, { capture: true, passive: true });
+  document.addEventListener('scroll', (e) => {
+    if (e.target instanceof Element && e.target.matches('.qcard,.sheet,.dests,#scene-settings,#scene-setup')) syncScrollCue(e.target);
+  }, { capture: true, passive: true });
 }
 
 // Measure the labels in the actual typeface and available columns. A word
@@ -570,7 +588,7 @@ function setupHTML() {
     <div class="seg" role="radiogroup" aria-label="Question difficulty">${Object.keys(Game.QDIFF).map((id, i) => `<button class="seg-b${su.qdiff === id ? ' on' : ''}" role="radio" aria-checked="${su.qdiff === id}" tabindex="${stop(su.qdiff === id, i, !!Game.QDIFF[su.qdiff])}" data-act="qdiff" data-arg="${id}" data-key="qdiff-${id}">${Game.QDIFF[id].label}</button>`).join('')}</div>
     <p class="hint" id="qdiff-hint">${QDIFF_HINT[su.qdiff] || QDIFF_HINT.adaptive}</p>
     <p class="hint">Answer timer: <strong>${G.state.settings.timer ? G.state.settings.timer + ' s' : 'Off'}</strong> · change it in Settings. Hot-seat: pass the device when the screen says so.</p>
-    <div class="row">${btn('goto', 'Back', { arg: ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title', cls: 'ghost' })}${btn('start-trail', 'Start the trip', { cls: 'primary' })}</div>
+    <div class="row"><div class="setup-bar-meta"><span class="setup-plan">${su.target} stamps · ${esc((Game.QDIFF[su.qdiff] || Game.QDIFF.adaptive).label)}</span><span class="scroll-more" aria-hidden="true">More below ↓</span></div>${btn('goto', 'Back', { arg: ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title', cls: 'ghost' })}${btn('start-trail', 'Start the trip', { cls: 'primary' })}</div>
   </div>`;
 }
 

@@ -323,7 +323,7 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
 /* The card is the only scrolling surface. The clock stays on its paper
    and a settled receipt gets its own action row outside that scroll. */
 #modal.dock .sheet:has(> .qcard), .quiz-wrap {
-  display: flex; flex-direction: column; max-height: 100%; min-height: 0; overflow: visible;
+  position: relative; display: flex; flex-direction: column; max-height: 100%; min-height: 0; overflow: visible;
 }
 #modal.dock .sheet:has(> .qcard) > .mfoot, .quiz-wrap > .mfoot {
   flex: none; position: static; padding-block: 6px; margin: 0;
@@ -345,19 +345,45 @@ body[data-theme="dark"] #modal.dock .qcard, body[data-theme="dark"] .quiz-wrap .
 }
 .qcard.has-more { box-shadow: inset 0 -14px 14px -10px rgba(31, 42, 36, 0.34), 0 12px 40px rgba(0, 0, 0, 0.35); }
 body[data-theme="dark"] .qcard.has-more { box-shadow: inset 0 -16px 16px -10px rgba(0, 0, 0, 0.72), 0 12px 40px rgba(0, 0, 0, 0.5); }
+#modal.dock .sheet:has(> .qcard.has-more:last-child)::after {
+  content: "More below ↓"; position: absolute; left: 2px; right: 2px; bottom: 2px; z-index: 4;
+  display: flex; align-items: flex-end; justify-content: center; height: 24px; padding: 0 10px 2px;
+  border-radius: 0 0 calc(var(--radius-lg) - 2px) calc(var(--radius-lg) - 2px);
+  background: linear-gradient(to top, var(--card-bg) 56%, transparent);
+  font: 700 clamp(11px, 0.72rem, 12px)/1.1 var(--font-sans); color: var(--card-muted);
+  white-space: nowrap; pointer-events: none;
+}
 .qcard.has-more + .mfoot {
   position: relative; z-index: 2;
   box-shadow: 0 -10px 16px -4px rgba(31, 42, 36, 0.28), 0 6px 20px rgba(0, 0, 0, 0.2);
 }
-.mcard.passport.has-more .mfoot {
+#modal.dock .sheet:has(.trolley-list) { scroll-padding-bottom: 64px; }
+.mcard.trolley-list { padding-bottom: 0; }
+.mcard.trolley-list .mfoot {
+  position: sticky; bottom: 0; z-index: 2; background: var(--card-bg); border-top: 1px solid var(--card-edge);
+  margin: 10px -14px 0; padding: 8px 14px; border-radius: 0 0 calc(var(--radius-lg) - 2px) calc(var(--radius-lg) - 2px);
+}
+.mcard.passport.has-more .mfoot, .mcard.trolley-list.has-more .mfoot, .setup-card.has-more > .row {
   position: sticky; z-index: 2;
   box-shadow: 0 -10px 12px -8px rgba(31, 42, 36, 0.34);
 }
 body[data-theme="dark"] .qcard.has-more + .mfoot { box-shadow: 0 -10px 18px -4px rgba(0, 0, 0, 0.65), 0 6px 20px rgba(0, 0, 0, 0.35); }
-body[data-theme="dark"] .mcard.passport.has-more .mfoot { box-shadow: 0 -10px 14px -8px rgba(0, 0, 0, 0.72); }
-.qcard.has-more + .mfoot::before, .mcard.passport.has-more .mfoot::before {
+body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list.has-more .mfoot, .setup-card.has-more > .row) { box-shadow: 0 -10px 14px -8px rgba(0, 0, 0, 0.72); }
+.qcard.has-more + .mfoot::before, .mcard.passport.has-more .mfoot::before, .mcard.trolley-list.has-more .mfoot::before {
   content: "More below ↓"; margin-right: auto; font-size: clamp(11px, 0.74rem, 13px);
   font-weight: 700; color: var(--card-muted); white-space: nowrap;
+}
+.mcard.map-list:not(:has(.mfoot)).has-more::after, .settings-card.has-more::after {
+  content: "More below ↓"; position: sticky; bottom: 0; z-index: 2;
+  display: flex; align-items: flex-end; justify-content: center;
+  height: 30px; margin: -16px -14px -14px; padding: 0 10px 4px;
+  background: linear-gradient(to top, var(--card-bg) 62%, transparent);
+  font: 700 clamp(11px, 0.74rem, 13px)/1.15 var(--font-sans); color: var(--card-muted); pointer-events: none;
+}
+#scene-settings { padding-bottom: 0; }
+.settings-card.has-more::after {
+  height: 34px; margin: -34px -16px 0; padding: 0 16px 5px;
+  background: linear-gradient(to top, var(--color-bg) 66%, transparent); color: var(--color-muted);
 }
 @media (max-height: 600px) {
   .quiz-wrap .qcard .quiz-top { margin-top: 2px; margin-bottom: 4px; padding: 3px 8px; }
