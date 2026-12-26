@@ -72,12 +72,46 @@ export function updateSkill(s, diff, correct) {
 
 // Pick a question. `asked` is the session's used-id array (mutated). Filters: category, eras[],
 // Difficulty is a preference unless strict. At the Summit only the chosen hard deck can recycle.
-export function pickQuestion(rng, asked, { category, eras, difficulty, strict = false, skill = 0.35, pool, place, exclude } = {}) {
+// With recycleTier (solo Quick 10 / Era Express), recycle prior-run `asked` ids inside the requested
+// difficulty slice before falling back across tiers only when active-run `exclude` exhausts that tier.
+export function pickQuestion(rng, asked, { category, eras, difficulty, strict = false, recycleTier = false, skill = 0.35, pool, place, exclude } = {}) {
   const eligible = pool || BANK.filter((q) => (!category || q.category === category) && (!eras || eras.includes(q.era)));
   const base = strict ? eligible.filter((q) => q.difficulty === difficulty) : eligible;
   if (!base.length) return null;
   const excluded = exclude ? new Set(exclude) : null;
   const used = new Set(asked);
+  const want = difficulty || weightedPick(diffWeights(skill), rng);
+  const order = { easy: ['easy', 'medium', 'hard'], medium: ['medium', 'easy', 'hard'], hard: ['hard', 'medium', 'easy'] }[want];
+  const pickFrom = (list) => {
+    // Prefer landmark-specific questions within the requested difficulty before falling back inside the same category.
+    const about = place ? list.filter((q) => isAbout(q, place)) : [];
+    const c = about.length ? about : list;
+    const q = c[rng.int(c.length)]; asked.push(q.id); return q;
+  };
+  if (recycleTier && !strict && difficulty) {
+    for (const d of order) {
+      const slice = base.filter((q) => q.difficulty === d);
+      if (!slice.length) continue;
+      let fresh = slice.filter((q) => !used.has(q.id) && (!excluded || !excluded.has(q.id)));
+      if (!fresh.length) {
+        const avail = excluded ? slice.filter((q) => !excluded.has(q.id)) : slice.slice();
+        if (!avail.length) continue;
+        const ids = new Set(slice.map((q) => q.id));
+        for (let i = asked.length - 1; i >= 0; i--) {
+          if (ids.has(asked[i]) && (!excluded || !excluded.has(asked[i]))) asked.splice(i, 1);
+        }
+        fresh = avail;
+      }
+      return pickFrom(fresh);
+    }
+    const ids = new Set(base.map((q) => q.id));
+    for (let i = asked.length - 1; i >= 0; i--) if (ids.has(asked[i])) asked.splice(i, 1);
+    for (const d of order) {
+      const atDiff = base.filter((q) => q.difficulty === d);
+      if (atDiff.length) return pickFrom(atDiff);
+    }
+    return null;
+  }
   let fresh = base.filter((q) => !used.has(q.id) && (!excluded || !excluded.has(q.id)));
   if (!fresh.length) {
     // Pool exhausted: forget prior-run ids for this pool only, keeping active-run exclusions intact.
@@ -91,15 +125,10 @@ export function pickQuestion(rng, asked, { category, eras, difficulty, strict = 
       fresh = base.slice();
     }
   }
-  const want = difficulty || weightedPick(diffWeights(skill), rng);
-  const order = { easy: ['easy', 'medium', 'hard'], medium: ['medium', 'easy', 'hard'], hard: ['hard', 'medium', 'easy'] }[want];
   for (const d of order) {
     const atDiff = fresh.filter((q) => q.difficulty === d);
     if (!atDiff.length) continue;
-    // Prefer landmark-specific questions within the requested difficulty before falling back inside the same category.
-    const about = place ? atDiff.filter((q) => isAbout(q, place)) : [];
-    const c = about.length ? about : atDiff;
-    const q = c[rng.int(c.length)]; asked.push(q.id); return q;
+    return pickFrom(atDiff);
   }
   return null;
 }

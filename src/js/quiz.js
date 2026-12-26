@@ -55,7 +55,7 @@ export function next() {
     const eras = q.kind === 'era' ? (ERA_MODES.find((m) => m.id === q.era) || ERA_MODES[0]).eras : undefined;
     const exclude = new Set(q.ids);
     for (const r of q.results) if (r && r.id) exclude.add(r.id);
-    src = pickQuestion(G.rng, G.state.asked, { eras, difficulty: quizDifficulty(q.skill), exclude });
+    src = pickQuestion(G.rng, G.state.asked, { eras, difficulty: quizDifficulty(q.skill), exclude, recycleTier: true });
     if (src) q.ids.push(src.id);
     G.hooks.seen();
   }

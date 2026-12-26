@@ -72,7 +72,7 @@ function quizResult(q, history, savedDaily, savedOk) {
     if (!ERA_MODES.some((m) => m.id === q.era)) return null;
     dimensions.era = q.era;
   }
-  const cap = (daily ? 1395 : 2700) + (history.timer === 'off' ? 0 : total * 50);
+  const cap = (daily ? 1395 : 2420) + (history.timer === 'off' ? 0 : total * 50);
   if (!integer(q.score, 0, cap) || q.score !== q.results.reduce((sum, row) => sum + row.points, 0)) return null;
   return { board: q.kind, dimensions, value: q.score };
 }

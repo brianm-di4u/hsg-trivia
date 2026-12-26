@@ -167,12 +167,43 @@ const w=DIFF_WEIGHT[diff]||1;
 s=correct?s+0.12*(1-s)*w:s-0.12*s*(2.4-w);
 return clamp(s,0.05,0.95);
 }
-function pickQuestion(rng,asked,{category,eras,difficulty,strict=false,skill=0.35,pool,place,exclude}={}){
+function pickQuestion(rng,asked,{category,eras,difficulty,strict=false,recycleTier=false,skill=0.35,pool,place,exclude}={}){
 const eligible=pool||BANK.filter((q)=>(!category||q.category===category)&&(!eras||eras.includes(q.era)));
 const base=strict?eligible.filter((q)=>q.difficulty===difficulty):eligible;
 if(!base.length)return null;
 const excluded=exclude?new Set(exclude):null;
 const used=new Set(asked);
+const want=difficulty||weightedPick(diffWeights(skill),rng);
+const order={easy:['easy','medium','hard'],medium:['medium','easy','hard'],hard:['hard','medium','easy']}[want];
+const pickFrom=(list)=>{
+const about=place?list.filter((q)=>isAbout(q,place)):[];
+const c=about.length?about:list;
+const q=c[rng.int(c.length)];asked.push(q.id);return q;
+};
+if(recycleTier&&!strict&&difficulty){
+for(const d of order){
+const slice=base.filter((q)=>q.difficulty===d);
+if(!slice.length)continue;
+let fresh=slice.filter((q)=>!used.has(q.id)&&(!excluded||!excluded.has(q.id)));
+if(!fresh.length){
+const avail=excluded?slice.filter((q)=>!excluded.has(q.id)):slice.slice();
+if(!avail.length)continue;
+const ids=new Set(slice.map((q)=>q.id));
+for(let i=asked.length-1;i>=0;i--){
+if(ids.has(asked[i])&&(!excluded||!excluded.has(asked[i])))asked.splice(i,1);
+}
+fresh=avail;
+}
+return pickFrom(fresh);
+}
+const ids=new Set(base.map((q)=>q.id));
+for(let i=asked.length-1;i>=0;i--)if(ids.has(asked[i]))asked.splice(i,1);
+for(const d of order){
+const atDiff=base.filter((q)=>q.difficulty===d);
+if(atDiff.length)return pickFrom(atDiff);
+}
+return null;
+}
 let fresh=base.filter((q)=>!used.has(q.id)&&(!excluded||!excluded.has(q.id)));
 if(!fresh.length){
 const ids=new Set(base.map((q)=>q.id));
@@ -185,14 +216,10 @@ for(let i=asked.length-1;i>=0;i--)if(ids.has(asked[i]))asked.splice(i,1);
 fresh=base.slice();
 }
 }
-const want=difficulty||weightedPick(diffWeights(skill),rng);
-const order={easy:['easy','medium','hard'],medium:['medium','easy','hard'],hard:['hard','medium','easy']}[want];
 for(const d of order){
 const atDiff=fresh.filter((q)=>q.difficulty===d);
 if(!atDiff.length)continue;
-const about=place?atDiff.filter((q)=>isAbout(q,place)):[];
-const c=about.length?about:atDiff;
-const q=c[rng.int(c.length)];asked.push(q.id);return q;
+return pickFrom(atDiff);
 }
 return null;
 }
@@ -2834,7 +2861,7 @@ src=BANK.find((b)=>b.id===q.ids[q.idx]);
 const eras=q.kind==='era'?(ERA_MODES.find((m)=>m.id===q.era)||ERA_MODES[0]).eras:undefined;
 const exclude=new Set(q.ids);
 for(const r of q.results)if(r&&r.id)exclude.add(r.id);
-src=pickQuestion(G.rng,G.state.asked,{eras,difficulty:quizDifficulty(q.skill),exclude});
+src=pickQuestion(G.rng,G.state.asked,{eras,difficulty:quizDifficulty(q.skill),exclude,recycleTier:true});
 if(src)q.ids.push(src.id);
 G.hooks.seen();
 }
@@ -5622,7 +5649,7 @@ dimensions.date=q.date;
 if(!ERA_MODES.some((m)=>m.id===q.era))return null;
 dimensions.era=q.era;
 }
-const cap=(daily?1395:2700)+(history.timer==='off'?0:total*50);
+const cap=(daily?1395:2420)+(history.timer==='off'?0:total*50);
 if(!integer(q.score,0,cap)||q.score!==q.results.reduce((sum,row)=>sum+row.points,0))return null;
 return{board:q.kind,dimensions,value:q.score};
 }

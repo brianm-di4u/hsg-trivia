@@ -284,7 +284,7 @@ export const tests = [
       // 4. Quiz boundary points, visitOnly Daily, practice, partial, invalid date/era, mixed timer
       for (const mode of ['quick', 'era', 'daily']) {
         for (const timer of [0, 10, 20, 30]) {
-          const max = mode === 'daily' ? (timer ? 1745 : 1395) : (timer ? 3200 : 2700);
+          const max = mode === 'daily' ? (timer ? 1745 : 1395) : (timer ? 2920 : 2420);
           const total = mode === 'daily' ? 7 : 10;
           const cases = [
             { score: 0, pass: true },

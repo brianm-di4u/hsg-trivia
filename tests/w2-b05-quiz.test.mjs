@@ -102,13 +102,14 @@ export const tests = [
         t.equal(done.quiz.bestStreak, 10, `run ${run + 1} best streak is 10`);
         runs.push(ids);
       }
-      // Run 5 crosses the 42-card boundary after card 2: cards 3..10 reuse prior-run cards without repeating cards 1..2.
+      // Under W6-S3-01 tier-first recycling, Frontier (12e/7m/23h) holds exact emmmhhhhhh ladders across all 5 runs:
+      // runs 1..4 exhaust all 7 medium & all 23 hard plus 4 easy (34 distinct), and run 5 draws 1 unseen easy + 9 recycled.
       const priorFour = new Set(runs.slice(0, 4).flat());
-      t.equal(priorFour.size, 40, 'first 4 runs cover 40 distinct Frontier cards');
+      t.equal(priorFour.size, 34, 'first 4 runs cover 34 distinct Frontier cards (4 easy + all 7 medium + all 23 hard)');
       const run5FromPrior = runs[4].filter((id) => priorFour.has(id));
-      t.equal(run5FromPrior.length, 8, 'run 5 recycles 8 prior-run cards after exhausting the last 2 unseen cards');
+      t.equal(run5FromPrior.length, 9, 'run 5 recycles 9 prior-run medium/hard cards alongside 1 unseen easy card');
 
-      // Every other chapter starting with only 1 unseen card deals 10 distinct chapter cards.
+      // Every other chapter starting with only 1 unseen easy card (Q1 tier) draws that card first and deals 10 distinct chapter cards.
       const chapters = [
         ['gilded-spa', ['gilded-spa']],
         ['roaring', ['roaring']],
@@ -118,7 +119,8 @@ export const tests = [
       ];
       for (const [eraId, eraList] of chapters) {
         const pool = BANK_DATA.filter((q) => eraList.includes(q.era)).map((q) => q.id);
-        await t.game('setState', { asked: pool.slice(1) });
+        const soleUnseen = pool.find((id) => BY_ID.get(id).difficulty === 'easy');
+        await t.game('setState', { asked: pool.filter((id) => id !== soleUnseen) });
         await t.seed(13);
         await t.game('newGame', { mode: 'era', era: eraId });
         for (let i = 0; i < 10; i++) {
@@ -127,7 +129,7 @@ export const tests = [
         }
         const done = await waitFor(t, (x) => x.scene === 'results', 3000, `${eraId} boundary results`);
         const ids = done.quiz.results.map((x) => x.id);
-        t.equal(ids[0], pool[0], `${eraId} starts with the sole unseen card`);
+        t.equal(ids[0], soleUnseen, `${eraId} starts with the sole unseen easy card`);
         t.equal(new Set(ids).size, 10, `${eraId} deals 10 distinct cards across rollover`);
         t.expect(ids.every((id) => pool.includes(id)), `${eraId} stays strictly inside its chapter pool`);
         t.equal(done.quiz.score, expectedScore(done.quiz.results, 0), `${eraId} score arithmetic intact`);

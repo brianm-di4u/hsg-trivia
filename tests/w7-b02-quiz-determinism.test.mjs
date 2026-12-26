@@ -121,7 +121,7 @@ export const tests = [
     // 1. 100 untimed perfect Quick 10 runs -> 0-point spread, single deterministic ladder, within scores.js cap
     assert.equal(r.quick.scores.length, 1, `Quick 10 perfect runs must have 0-pt RNG spread, got min=${r.quick.min} max=${r.quick.max} spread=${r.quick.max - r.quick.min}`);
     assert.equal(r.quick.scores[0], EXPECTED_PERFECT_SCORE, `Quick 10 perfect untimed score === ${EXPECTED_PERFECT_SCORE}`);
-    assert.ok(r.quick.scores[0] <= 2700 && r.quick.scores[0] + 500 <= 3200, 'Quick 10 stays within scores.js untimed (2700) and timed (3200) caps');
+    assert.ok(r.quick.scores[0] <= 2420 && r.quick.scores[0] + 500 <= 2920, 'Quick 10 stays within scores.js untimed (2420) and timed (2920) caps');
     assert.deepEqual(r.quick.ladders, [EXPECTED_PERFECT_LADDER.join(',')], 'Quick 10 perfect runs share one deterministic difficulty ladder');
     assert.ok(r.quick.distinctFirstIds >= 10, `Quick 10 still varies sampled questions across seeds (${r.quick.distinctFirstIds} distinct Q1 IDs)`);
     assert.equal(r.quick.allDistinctInRun, true, 'every Quick 10 run deals 10 distinct questions');
