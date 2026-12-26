@@ -1602,18 +1602,49 @@ export function cloudSprite(seed) {
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
     const rr = 13 + Math.sin(t * Math.PI) * (10 + r.next() * 6);
-    const y0 = 54 - Math.sin(t * Math.PI) * (12 + r.next() * 9);
-    const y = Math.max(rr + 5, Math.min(H - rr - 6, y0));
-    puffs.push([22 + t * 156, y, rr]);
+    const y0 = 52 - Math.sin(t * Math.PI) * (12 + r.next() * 8);
+    const y = Math.max(rr + 6, Math.min(H - rr - 8, y0));
+    puffs.push([24 + t * 152, y, rr]);
   }
-  // Lit from the lower-right sun: shaded upper-left crest, bright sunlit lower-right face.
-  // Soft continuous rounded base without any rectangular bottom cut or heavy gray outline.
-  const light = g.createLinearGradient(24, 14, 176, 68);
-  light.addColorStop(0, 'rgba(170,188,208,0.52)'); light.addColorStop(0.42, '#eaebe5'); light.addColorStop(1, '#fffdf6');
-  g.fillStyle = light; g.beginPath();
-  g.ellipse(100, 56, 76, 12, 0, 0, Math.PI * 2);
-  for (const [x, y, rr] of puffs) { g.moveTo(x + rr, y); g.arc(x, y, rr, 0, Math.PI * 2); }
-  g.fill();
+  // Lit from the lower-right sun: layered radial-gradient translucent puffs feather softly into the painted sky (W6-S4-06).
+  // Soft continuous rounded base contour without rectangular cuts or heavy outlines (W2-P-N03 / LEGACY-CD-WF2-05).
+  const hasRadial = typeof g.createRadialGradient === 'function';
+  const clampR = (x, y, rad) => Math.max(4, Math.min(rad, x - 5, W - 5 - x, y - 5, H - 5 - y));
+  const softPuff = (x, y, rad, ox, oy, stops) => {
+    const rr = clampR(x, y, rad);
+    let fill;
+    if (hasRadial) {
+      fill = g.createRadialGradient(x + ox * rr, y + oy * rr, rr * 0.08, x, y, rr);
+      for (const [t, col] of stops) fill.addColorStop(t, col);
+    } else {
+      fill = g.createLinearGradient(x - rr, y - rr, x + rr, y + rr);
+      fill.addColorStop(0, stops[0][1]); fill.addColorStop(1, stops[stops.length - 1][1]);
+    }
+    g.fillStyle = fill; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
+  };
+  // 1. Soft translucent rounded underside mist (concentric low-alpha ellipses + feathered radial base wisps).
+  for (const [rx, ry, a] of [[74, 12.5, 0.045], [64, 10.5, 0.075], [52, 8.5, 0.105], [38, 6.5, 0.11]]) {
+    const base = g.createLinearGradient(100 - rx, 55 - ry, 100 + rx, 55 + ry);
+    base.addColorStop(0, `rgba(182,198,214,${(a * 0.85).toFixed(3)})`);
+    base.addColorStop(0.55, `rgba(238,240,235,${a.toFixed(3)})`);
+    base.addColorStop(1, `rgba(255,253,246,${(a * 1.15).toFixed(3)})`);
+    g.fillStyle = base; g.beginPath(); g.ellipse(100, 55, rx, ry, 0, 0, Math.PI * 2); g.fill();
+  }
+  for (let i = 0; i < 5; i++) {
+    const t = (i + 0.5) / 5;
+    const bx = 38 + t * 124, by = 54 + Math.sin(t * Math.PI) * 2;
+    const br = 14 + Math.sin(t * Math.PI) * 5;
+    softPuff(bx, by, br, 0.14, 0.10, [[0, 'rgba(246,246,240,0.34)'], [0.5, 'rgba(236,240,238,0.16)'], [1, 'rgba(236,240,238,0)']]);
+  }
+  // 2. Outer atmospheric mist halo around each billow (cool shaded upper-left crest fading to alpha 0).
+  for (const [x, y, rr] of puffs) {
+    softPuff(x, y, rr * 1.32, -0.14, -0.14, [[0, 'rgba(198,212,226,0.32)'], [0.48, 'rgba(222,229,235,0.18)'], [0.80, 'rgba(236,240,242,0.06)'], [1, 'rgba(236,240,242,0)']]);
+  }
+  // 3. Warm sunlit cloud body + lower-right highlight core (feathered to alpha 0 at perimeter).
+  for (const [x, y, rr] of puffs) {
+    softPuff(x, y, rr * 1.08, 0.16, 0.12, [[0, 'rgba(255,253,246,0.62)'], [0.44, 'rgba(248,247,241,0.38)'], [0.76, 'rgba(240,242,238,0.12)'], [1, 'rgba(240,242,238,0)']]);
+    softPuff(x, y, rr * 0.72, 0.24, 0.16, [[0, 'rgba(255,254,249,0.38)'], [0.55, 'rgba(255,253,246,0.14)'], [1, 'rgba(255,253,246,0)']]);
+  }
   return c;
 }
 function sky() {
