@@ -514,6 +514,7 @@ body.scene-game::before {
   z-index: 5; background: color-mix(in srgb, var(--color-surface) 88%, var(--color-bg));
   border-bottom: 1px solid var(--color-border); pointer-events: none;
 }
+body.scene-game:has(#modal:not([hidden]):not(.dock):not(.blocking))::before { right: var(--sar); z-index: 25; }
 body.scene-game #stage, body.scene-game #modal:not(.dock):not(.blocking) {
   top: calc(var(--top) + var(--toast-lane));
 }

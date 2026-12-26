@@ -345,13 +345,17 @@ export function passportLocked() {
   return !!(G.state?.scene === 'game' && t && Game.cur()?.kind === 'human'
     && ((t.phase === 'question' && G.state.question?.chosen === null) || t.phase === 'order'));
 }
+const CENTERED_PHASES = new Set(['wager', 'order', 'orderResult', 'vent', 'postcard', 'jury', 'summit']);
 function isolateSheet() {
   const on = blockingSheet();
-  const sheet = on || (G.state.scene === 'game' && (ui.menuOpen || ui.modal === 'passport'));
-  for (const id of ['#stage', '#panel']) {
-    const el = $(id);
-    if (el.inert !== sheet) el.inert = sheet;
-  }
+  const ph = G.state.scene === 'game' ? G.state.trail?.phase : null;
+  const centered = G.state.scene === 'game' && (ui.menuOpen || ui.modal === 'passport' || (!ui.modal && CENTERED_PHASES.has(ph)));
+  const dockCard = G.state.scene === 'game' && !ui.menuOpen && !ui.modal && (ph === 'question' || ph === 'feedback');
+  const stageInert = on || centered;
+  const panelInert = on || centered || dockCard;
+  const stageEl = $('#stage'), panelEl = $('#panel');
+  if (stageEl.inert !== stageInert) stageEl.inert = stageInert;
+  if (panelEl.inert !== panelInert) panelEl.inert = panelInert;
   for (const id of ['#topbar', '#scenes']) {
     const el = $(id);
     if (el.inert !== on) el.inert = on;
@@ -862,7 +866,8 @@ function panelHTML() {
   // Where the active token stands: the district painting (when art is on), space name, and landmark blurb.
   const here = NODES[p.node]; const hd = here.district && DISTRICT[here.district];
   const hkey = hd ? 'land-' + hd.key : here.district === 'mountain' ? 'land-tower' : 'land-row';
-  const hsrc = readyArtSrc(hkey);
+  const hideHereTower = t.phase === 'summit' && hkey === 'land-tower' && !ui.menuOpen && !ui.modal;
+  const hsrc = hideHereTower ? null : readyArtSrc(hkey);
   const hname = hd ? hd.name : here.district === 'mountain' ? 'Hot Springs Mountain' : 'Downtown';
   const herecard = `<figure class="here${hsrc ? '' : ' no-art'}">${hsrc ? `<img data-art="${hkey}" src="${hsrc}" alt="" aria-hidden="true">` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
   const sharedNote = mates.length ? ` · <span class="shared-count">${plural(mates.length, 'other')} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map((m) => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>` : '';

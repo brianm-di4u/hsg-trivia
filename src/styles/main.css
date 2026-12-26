@@ -150,6 +150,8 @@ kbd { font-family: var(--font-mono); font-size: 0.85rem; border: 1px solid var(-
 #panel { position: fixed; top: var(--top); right: 0; bottom: 0; width: var(--panel-w); z-index: 10; overflow-y: auto; display: none; flex-direction: column; gap: 12px;
   background: var(--color-surface); border-left: 2px solid var(--color-border); padding: 12px; }
 body.scene-game #panel { display: flex; }
+#panel[inert] { filter: brightness(0.68) saturate(0.75); }
+body[data-theme="dark"] #panel[inert] { filter: brightness(0.58) saturate(0.75); }
 .turn { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-md); background: var(--color-bg); border-left: 6px solid var(--pc); }
 .tname { font-family: var(--font-serif-victorian); font-weight: 700; font-size: 1.15rem; }
 .tsub { font-size: 0.85rem; color: var(--color-muted); }
@@ -190,7 +192,6 @@ body.scene-game #panel { display: flex; }
 
 /* ---------- modal ---------- */
 #modal { position: fixed; inset: var(--top) 0 0 0; z-index: 30; background: var(--scrim); display: flex; align-items: center; justify-content: center; padding: 16px; overflow-y: auto; }
-body.scene-game #modal { right: var(--panel-w); }
 body #modal.blocking { z-index: 65; inset: 0; padding-top: calc(12px + var(--sat)); }
 .sheet { width: 100%; max-width: 660px; max-height: 100%; overflow-y: auto; }
 .sheet.enter { animation: rise 0.22s ease-out; }
