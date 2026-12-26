@@ -585,8 +585,12 @@ export function answer(choice) {
   if (!q.correct) G.hooks.effect('miss', p, q.purpose);
   log(`${p.name} ${q.correct ? 'answered correctly' : i === -1 ? 'ran out of time' : 'missed'} (${q.category}). ${out.join(' · ')}`, ev && speak(p, ev));
   t.phase = 'feedback';
-  if (q.purpose === 'summit' && q.correct) G.hooks.save({ terminal: true, finish: finishRecord(t), ...(events ? { events, toastDelayMs } : {}) });
-  else G.hooks.save({ afterAnswer: true, ...(events ? { events, toastDelayMs } : {}) }); // a reload cannot undo this answer
+  const saved = (q.purpose === 'summit' && q.correct)
+    ? G.hooks.save({ terminal: true, finish: finishRecord(t), ...(events ? { events, toastDelayMs } : {}) })
+    : G.hooks.save({ afterAnswer: true, ...(events ? { events, toastDelayMs } : {}) }); // a reload cannot undo this answer
+  if (p.kind === 'human' && earnedNewStamp && saved?.ok && saved.journal?.length) {
+    q.journalOpened = saved.journal.slice();
+  }
   G.hooks.update(); aiMaybe();
   return true;
 }

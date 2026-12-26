@@ -159,13 +159,13 @@ export const tests = [
           overflowX: document.documentElement.scrollWidth > innerWidth + 1,
         };
       });
-      t.equal(recInit.jumpArgs, ['rec-accuracy', 'rec-journal', 'rec-ach', 'rec-covers'], 'Trail Record top jump strip lists Accuracy, Journal, Achievements, Covers');
+      t.equal(recInit.jumpArgs, ['rec-accuracy', 'rec-journal', 'rec-ach', 'rec-titles', 'rec-covers'], 'Trail Record top jump strip lists Accuracy, Journal, Achievements, Titles, Covers');
       t.expect(recInit.minH >= 44, `all Trail Record jump links >= 44px (${recInit.minH.toFixed(1)}px)`);
       t.equal(recInit.trailPressed, 'true', 'CD-WF0-16: Trail only remains default accuracy scope');
       t.equal(recInit.allPressed, 'false', 'CD-WF0-16: All modes is not initially selected');
       t.equal(recInit.overflowX, false, 'zero horizontal overflow on Trail Record with jump strip');
 
-      for (const targetId of ['rec-journal', 'rec-ach', 'rec-covers']) {
+      for (const targetId of ['rec-journal', 'rec-ach', 'rec-titles', 'rec-covers']) {
         await t.page.evaluate(() => { document.querySelector('#scene-record').scrollTop = 0; });
         const jumpBtn = t.page.locator(`#scene-record [data-act="record-jump"][data-arg="${targetId}"]`);
         if (mobile) await jumpBtn.tap(); else await jumpBtn.click();

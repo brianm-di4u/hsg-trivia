@@ -102,11 +102,20 @@ export function settleJournal(data, today) {
 //   { kind: 'quiz', mode, right, total, dailyStreak }               a solo mode ended
 //   { kind: 'profile', title, cover }       wear a title and a cover (only ones that are earned)
 export function applyIntent(data, intent) {
-  const st = data.stats, earned = [], best = [];
+  const st = data.stats, earned = [], best = [], journal = [];
   const earn = (id) => { if (!data.ach[id]) { data.ach[id] = DAY.test(intent.today || '') ? intent.today : '2026-01-01'; earned.push(id); } };
   const bump = (k, by = 1) => { st[k] = Math.min(CAP, st[k] + by); };
   if (intent.kind === 'event') {
-    if (intent.ev === 'stamp') { bump('stamps'); if (JOURNAL_KEYS.includes(intent.d) && !data.journal[intent.d]) data.journal[intent.d] = DAY.test(intent.today || '') ? intent.today : '2026-01-01'; earn('first-stamp'); if (intent.count >= 8) earn('full-passport'); if (JOURNAL_KEYS.every((k) => data.journal[k])) earn('journal-full'); }
+    if (intent.ev === 'stamp') {
+      bump('stamps');
+      if (JOURNAL_KEYS.includes(intent.d) && !data.journal[intent.d]) {
+        data.journal[intent.d] = DAY.test(intent.today || '') ? intent.today : '2026-01-01';
+        journal.push(intent.d);
+      }
+      earn('first-stamp');
+      if (intent.count >= 8) earn('full-passport');
+      if (JOURNAL_KEYS.every((k) => data.journal[k])) earn('journal-full');
+    }
     else if (intent.ev === 'streak') { st.bestStreak = Math.max(st.bestStreak, cnt(intent.n)); if (intent.n >= 5) earn('streak5'); if (intent.n >= 10) earn('streak10'); }
     else if (intent.ev === 'summit') bump('summits');
     else if (intent.ev === 'express') earn('express');
@@ -146,5 +155,5 @@ export function applyIntent(data, intent) {
     if (intent.title === null || (t && data.ach[t.need])) data.profile.title = t ? t.id : null;
     if (intent.cover === null || (c && coverUnlocked(data, c))) data.profile.cover = c ? c.id : null;
   }
-  return { earned, best };
+  return { earned, best, journal };
 }

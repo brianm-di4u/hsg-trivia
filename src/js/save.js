@@ -408,16 +408,18 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     }
     const next = { ...current, trail: clone(trail), asked: clone(asked), rng };
     if (terminalToken) next.trailGeneration = terminalToken;
-    const earned = [], best = [];
+    const earned = [], best = [], journal = [];
     for (const ev of mergedEvents) {
       const r = applyIntent(next, ev);
       earned.push(...r.earned);
       best.push(...r.best);
+      if (r.journal?.length) journal.push(...r.journal);
     }
     if (terminalToken && finish) {
       const r = applyIntent(next, finish);
       earned.push(...r.earned);
       best.push(...r.best);
+      if (r.journal?.length) journal.push(...r.journal);
     }
     if (!write(next)) return unavailable();
     if (recovery && store.newer) {
@@ -425,7 +427,7 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
       return { ok: false, reason: 'newer-save' };
     }
     trailBase = group(next); store.pending.trail = null; store.trailDiscarded = false;
-    return { ok: true, earned, best };
+    return { ok: true, earned, best, journal };
   };
   store.discardTrail = () => {
     if (store.newer) return false;

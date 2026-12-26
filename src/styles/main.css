@@ -254,6 +254,7 @@ body[data-theme="dark"] .badge.claim { color: #FFB38A; } body[data-theme="dark"]
 .fb.ok .verdict { color: var(--color-success); } .fb.bad .verdict { color: var(--color-danger); }
 .fb.ok .verdict::before { content: "✔ "; } .fb.bad .verdict::before { content: "✘ "; }
 .outcome { font-weight: 700; color: var(--color-text); font-size: 0.95rem; margin-left: 6px; }
+.fb .journal-note { font-size: 0.9rem; font-weight: 700; color: var(--color-primary); }
 .src { font-size: 0.85rem; color: var(--color-muted); font-style: italic; }
 
 /* ---------- time warp, warp list, postcard, passport ---------- */

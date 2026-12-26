@@ -973,10 +973,14 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
   // Keep the stamp and payment together even on the last district.
   const lap = (q.outcome || []).find(o => o.startsWith('The Final Lap') || o.startsWith('Mountain Trail open'));
   const reward = (q.outcome || []).filter(o => o !== lap).map(o => o === gain ? `<span class="flyup">${esc(o)}</span>` : esc(o)).join(' · ');
+  const journalNote = answered && q.journalOpened?.length
+    ? `<p class="journal-note">Passport journal page opened${dist ? `: ${esc(dist.name)}` : ''}.</p>`
+    : '';
   const fb = answered ? `<div class="fb ${q.correct ? 'ok' : 'bad'}" role="status">${slam}
       <p class="verdict">${verdict(q)} ${q.outcome && q.outcome.length ? `<span class="outcome">${reward}</span>` : ''}</p>
       ${!q.correct ? `<p class="ansline">Answer: <strong>${esc(q.choices[q.correctIndex])}</strong></p>` : ''}
       ${lap ? `<p class="lap">${esc(lap)}</p>` : ''}
+      ${journalNote}
       <p class="expl">${esc(q.explanation)}</p>
       <p class="src">${badge} Source: ${esc(q.source)}</p>${badgeNote}</div>` : '';
   const restored = answered && q.removed.length ? `<p class="retired">Ruled out by the hint: ${q.removed.slice().sort().map(i => `<strong>${'ABCD'[i]}</strong> ${esc(q.choices[i])}`).join(' · ')}</p>` : '';
@@ -1328,6 +1332,17 @@ function castHTML(t) {
   return `<ul class="cast" aria-label="What the other travelers say">${f.map((x) => `<li class="${x.event}"><strong>${esc(x.name)}</strong> <span>“${esc(x.text)}”</span></li>`).join('')}</ul>`;
 }
 
+// Format unlocked Title / Passport Cover rewards attached to an achievement (W6-S2-05).
+function achUnlocks(a) {
+  if (!a) return '';
+  const parts = [];
+  if (a.title) parts.push(`Title: ${a.title}`);
+  if (a.cover) {
+    const cv = COVERS.find((c) => c.id === a.cover);
+    if (cv) parts.push(`Cover: ${cv.name}`);
+  }
+  return parts.join(' · ');
+}
 // What this trip did for the Trail record: new personal bests, new achievements, and the running totals.
 function winRecordHTML() {
   const lr = G.lastRecord; const st = G.save.data.stats;
@@ -1337,7 +1352,11 @@ function winRecordHTML() {
     if (b.kind === 'fastest') lines.push(b.prev ? `New personal best: fastest ${TARGET_NAMES[b.target]} win, ${plural(b.rounds, 'round')} (was ${b.prev}).` : `First ${TARGET_NAMES[b.target]} win on record: ${plural(b.rounds, 'round')}.`);
     if (b.kind === 'star') lines.push(`New Summit star: ${TARGET_NAMES[b.target]} against ${LEVEL_NAMES[b.level]} travelers.`);
   }
-  for (const id of lr.earned || []) lines.push(`Achievement: ${ACH[id].name}. ${ACH[id].text}`);
+  for (const id of lr.earned || []) {
+    const a = ACH[id];
+    const unlock = achUnlocks(a);
+    lines.push(`Achievement: ${a.name}. ${a.text}${unlock ? ` Unlocked ${unlock}.` : ''}`);
+  }
   return `<div class="win-record"><h3>Trail record</h3>${lines.length ? `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
     <p>${plural(st.games, 'game')} played · ${plural(st.wins, 'win')}${st.games ? ` · ${Math.round((100 * st.wins) / st.games)}% win rate` : ''}</p>${btn('goto', 'Open the Trail record', { arg: 'record', cls: 'ghost small' })}</div>`;
 }
@@ -1402,7 +1421,7 @@ function recordHTML() {
   const jump = (id, label) => `<button type="button" class="btn ghost small" data-act="record-jump" data-arg="${id}" data-key="jump-${id}">${label}</button>`;
   return `<div class="page-card record-card"><p class="eyebrow">${d.profile.title ? esc(titleName(d.profile.title)) : 'Valley of Vapors'}</p><h2>Trail record</h2>${saveWarn()}
     <p class="hint">Kept in this browser. Trail statistics count trips with a human traveler.</p>
-    <nav class="rec-jump" aria-label="Jump to section">${jump('rec-accuracy', 'Accuracy')}${jump('rec-journal', `Journal (${opened}/${DISTRICTS.length})`)}${jump('rec-ach', `Achievements (${earned.length}/${ACHIEVEMENTS.length})`)}${jump('rec-covers', 'Covers')}</nav>
+    <nav class="rec-jump" aria-label="Jump to section">${jump('rec-accuracy', 'Accuracy')}${jump('rec-journal', `Journal (${opened}/${DISTRICTS.length})`)}${jump('rec-ach', `Achievements (${earned.length}/${ACHIEVEMENTS.length})`)}${jump('rec-titles', 'Titles')}${jump('rec-covers', 'Covers')}</nav>
     ${boardAction ? `<div class="record-scores">${boardAction}</div>` : ''}
     <ul class="rec-tiles">${tiles}</ul>
     <h3>Against the computer</h3><table class="rec-table"><thead><tr><th scope="col">Level</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th></tr></thead><tbody>${levels}</tbody></table>
@@ -1416,7 +1435,7 @@ function recordHTML() {
     ${dailyCalendarHTML(dh)}
     <h3 id="rec-journal" tabindex="-1">Passport journal <small>${opened} of ${DISTRICTS.length} pages</small></h3>${opened === DISTRICTS.length ? `<p class="journal-done${ceremony ? ' ceremony' : ''}" role="status">All eight pages are open. Your passport journal is complete.</p>` : ''}<ul class="journal${ceremony ? ' ceremony' : ''}">${pages}</ul>
     <h3 id="rec-ach" tabindex="-1">Achievements <small>${earned.length} of ${ACHIEVEMENTS.length}</small></h3><ul class="ach-list">${ach}</ul>
-    <h3>Titles</h3><div class="wear-row" role="group" aria-label="Title">${titles}</div>
+    <h3 id="rec-titles" tabindex="-1">Titles</h3><div class="wear-row" role="group" aria-label="Title">${titles}</div>
     <h3 id="rec-covers" tabindex="-1">Passport covers</h3><div class="wear-row" role="group" aria-label="Passport cover">${covers}</div>
     <div class="row">${btn('goto', 'Back', { arg: backTo, cls: 'primary', auto: true })}</div></div>`;
 }
@@ -1528,15 +1547,19 @@ export function toastAchievements(ids, { delayMs = 0, finish = false } = {}) {
   const list = ids
     .map((id) => (ACH[id] ? { id, ...ACH[id] } : null))
     .filter((a) => a && toastNow?.id !== a.id && !toastQueue.some((q) => q.id === a.id))
-    .map((a) => ({
-      kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: a.text,
-      ms: 4200, announced: false, seenMs: 0, delayLeft: Math.max(0, delayMs), readyAt: 0,
-      finish: !!finish,
-      originTrip: ep?.trip || null,
-      originRollSeq: ep ? ep.rollSeq : null,
-      originRound: ep ? ep.round : null,
-      suspendEpoch: null,
-    }));
+    .map((a) => {
+      const unlock = achUnlocks(a);
+      return {
+        kind: 'achievement', id: a.id, k: 'Achievement', name: a.name,
+        text: unlock ? `${unlock} · ${a.text}` : a.text, unlock,
+        ms: 4200, announced: false, seenMs: 0, delayLeft: Math.max(0, delayMs), readyAt: 0,
+        finish: !!finish,
+        originTrip: ep?.trip || null,
+        originRollSeq: ep ? ep.rollSeq : null,
+        originRound: ep ? ep.round : null,
+        suspendEpoch: null,
+      };
+    });
   if (!list.length) return;
   toastQueue.push(...list);
   nextToast();
@@ -1583,7 +1606,7 @@ function nextToast() {
   if (a.kind === 'achievement' && !a.announced) {
     a.announced = true;
     sfx('achieve');
-    announce(`Achievement earned: ${a.name}.`);
+    announce(`Achievement earned: ${a.name}.${a.unlock ? ` Unlocked ${a.unlock}.` : ''}`);
   }
   if (a.kind === 'notice' && pageHidden()) {
     a.paused = true;
