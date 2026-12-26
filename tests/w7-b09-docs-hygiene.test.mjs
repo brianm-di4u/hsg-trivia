@@ -96,4 +96,55 @@ export const tests = [
       t.log(`verified REPORT.md archival/current split (${webpCount} WebPs, ${qCount} questions) and art-src/art.json intact`);
     },
   },
+  {
+    name: 'W6-S6-04 [node] report_current_snapshot_matches_built_html: REPORT.md current snapshot contains no stale hardcoded index.html byte count and guards against drift',
+    node: true,
+    run(t) {
+      const md = fs.readFileSync(path.join(REPO, 'REPORT.md'), 'utf8');
+      const lines = md.split(/\r?\n/).slice(0, 25);
+      const snapLine = lines.find((l) => /Current (?:repository )?snapshot/i.test(l));
+      assert.ok(snapLine, 'REPORT.md header must contain a Current repository snapshot line');
+
+      const indexBytes = fs.statSync(path.join(REPO, 'index.html')).size;
+      const indexMb = indexBytes / 1e6;
+
+      // Split current snapshot on sentence boundaries so decimal MB literals (1.09 MB, ~1.1 MB, 4.44 MB) stay intact.
+      const sentences = snapLine.split(/\.\s+(?=[A-Z])/).map((s) => s.trim());
+      const sent = sentences.find((s) => s.includes('`index.html`'));
+      assert.ok(sent, 'REPORT.md current snapshot must describe built index.html');
+
+      // If an exact byte literal is present, it must match fs.statSync('index.html').size exactly;
+      // otherwise an approximate MB figure (~1.1 MB) within 0.15 MB of disk size must defer exact checks to npm run build:check.
+      const exactBytes = sent.match(/\b(\d[\d,]{4,})\s*B\b/);
+      if (exactBytes) {
+        const stated = Number(exactBytes[1].replace(/,/g, ''));
+        assert.equal(stated, indexBytes,
+          `REPORT.md current snapshot hardcodes stale index.html byte count (${stated} B vs ${indexBytes} B on disk)`);
+      } else {
+        const approxMb = sent.match(/~\s*(\d+(?:\.\d+)?)\s*MB\b/i);
+        assert.ok(approxMb, `REPORT.md current snapshot index.html sentence must state an approximate size (~X.X MB) when omitting exact bytes (got: ${sent})`);
+        const statedMb = Number(approxMb[1]);
+        assert.ok(Math.abs(statedMb - indexMb) <= 0.15,
+          `REPORT.md approximate index.html size (~${statedMb} MB) drifted beyond 0.15 MB of actual ${(indexMb).toFixed(2)} MB (${indexBytes} B)`);
+        assert.ok(sent.includes('npm run build:check'),
+          'REPORT.md current snapshot index.html sentence must defer exact byte verification to npm run build:check');
+      }
+
+      // Also guard any exact total assets/*.webp byte figure in the current snapshot against silent drift.
+      const assetsSentence = sentences.find((s) => s.includes('`assets/`'));
+      if (assetsSentence) {
+        const assetsBytesMatch = assetsSentence.match(/\b(\d[\d,]{4,})\s*B\b/);
+        if (assetsBytesMatch) {
+          const statedAssetsBytes = Number(assetsBytesMatch[1].replace(/,/g, ''));
+          const actualAssetsBytes = fs.readdirSync(path.join(REPO, 'assets'))
+            .filter((f) => f.endsWith('.webp'))
+            .reduce((s, f) => s + fs.statSync(path.join(REPO, 'assets', f)).size, 0);
+          assert.equal(statedAssetsBytes, actualAssetsBytes,
+            `REPORT.md current snapshot assets byte count (${statedAssetsBytes} B) must match disk (${actualAssetsBytes} B)`);
+        }
+      }
+
+      t.log(`verified REPORT.md current snapshot byte-drift guard (index.html=${indexBytes} B / ${indexMb.toFixed(2)} MB): ${sent}`);
+    },
+  },
 ];
