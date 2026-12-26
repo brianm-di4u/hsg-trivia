@@ -1050,9 +1050,16 @@ export function frame(dt, st, held = false) {
   if (!held && view.journey?.settle) view.journey.finish();
   if (!held) view.time += dt;
   if (!held) for (const a of view.anims.slice()) {
+    if (!view.anims.includes(a)) continue;
     a.t += dt * 1000;
-    const k = Math.min(1, a.t / a.dur); a.update(k);
-    if (k >= 1) { view.anims.splice(view.anims.indexOf(a), 1); a.done && a.done(); }
+    const k = Math.min(1, a.t / a.dur);
+    a.update(k);
+    if (k >= 1) {
+      const idx = view.anims.indexOf(a);
+      if (idx < 0) continue;
+      view.anims.splice(idx, 1);
+      a.done && a.done();
+    }
   }
   stepDusk(st, held ? 0 : dt);
   const trail = st && st.trail;
