@@ -1393,12 +1393,30 @@ function recordHTML() {
 // protected surfaces (Passport, Warp, Choose, Summit, Record/Journal, Quiz, menus)
 // and play one synchronized sound + live announcement on first display.
 let toastQueue = [], toastBusy = false, toastExiting = false, toastTimer = 0, toastDelayTimer = 0, toastNow = null, toastShownAt = 0;
+const ACH_SEEN_RETIRE_MS = 1200;
 
 function docHidden() {
   return typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden');
 }
 function pageHidden() {
   return !!(ui.pageHidden || docHidden());
+}
+function toastTurnEpoch(st = G.state) {
+  const t = st?.trail;
+  if (!t) return null;
+  return { trip: t, round: t.round | 0, turn: t.turn | 0, rollSeq: t.rollSeq | 0 };
+}
+function sameTurnEpoch(a, b) {
+  return !!(a && b && a.trip === b.trip && a.round === b.round && a.turn === b.turn && a.rollSeq === b.rollSeq);
+}
+function isWrongFeedback(st = G.state) {
+  return st?.scene === 'game' && st.trail?.phase === 'feedback' && st.question?.correct === false;
+}
+function isGameplayInterrupt(st = G.state) {
+  const sc = st?.scene, ph = st?.trail?.phase;
+  if (sc !== 'game') return false;
+  if (['summit', 'warp', 'pass', 'choose', 'order', 'orderResult', 'wager', 'jury', 'vent', 'question', 'moving', 'over'].includes(ph)) return true;
+  return isWrongFeedback(st);
 }
 function toastProtected() {
   if (pageHidden() || G.paused) return true;
@@ -1410,8 +1428,31 @@ function toastOverlayBlocked() {
   if (ui.crash || ui.saveConflict || ui.confirm || ui.menuOpen) return true;
   if (ui.modal === 'passport' || ui.modal === 'trolley' || ui.modal === 'routes') return true;
   if (sc === 'quiz' || sc === 'record' || sc === 'settings' || sc === 'help') return true;
-  if (sc === 'game' && ['summit', 'warp', 'pass', 'choose', 'order', 'orderResult', 'wager', 'jury', 'vent'].includes(ph)) return true;
+  if (sc === 'game' && ['summit', 'warp', 'pass', 'choose', 'order', 'orderResult', 'wager', 'jury', 'vent', 'question'].includes(ph)) return true;
+  if (isWrongFeedback(st)) return true;
   return false;
+}
+function pruneStaleAchievements() {
+  if (!toastQueue.length) return;
+  const st = G.state, t = st?.trail, ep = toastTurnEpoch(st);
+  const wrongFb = isWrongFeedback(st);
+  const gameplayInt = isGameplayInterrupt(st);
+  toastQueue = toastQueue.filter((item) => {
+    if (item.kind !== 'achievement' || item.finish) return true;
+    if (item.originTrip && t && item.originTrip !== t) return false;
+    if (item.announced) {
+      if ((item.seenMs || 0) >= ACH_SEEN_RETIRE_MS) return false;
+      if (gameplayInt) return false;
+      if (item.suspendEpoch && (!ep || !sameTurnEpoch(item.suspendEpoch, ep))) return false;
+      return true;
+    }
+    if (item.originTrip && ep) {
+      if (wrongFb && (ep.rollSeq !== item.originRollSeq || st.question?.purpose === 'summit')) return false;
+      if (item.originRollSeq != null && ep.rollSeq > item.originRollSeq) return false;
+      if (item.originRound != null && ep.round > item.originRound + 1) return false;
+    }
+    return true;
+  });
 }
 function departureAllowed() {
   return !pageHidden() && !G.paused && G.state.scene === 'game' && G.state.trail?.phase === 'roll' && !ui.modal && !ui.menuOpen && !blockingSheet();
@@ -1448,10 +1489,19 @@ function scheduleToastHide(el, ms) {
   }, ms);
 }
 export function toastAchievements(ids, { delayMs = 0, finish = false } = {}) {
+  const ep = toastTurnEpoch();
   const list = ids
     .map((id) => (ACH[id] ? { id, ...ACH[id] } : null))
     .filter((a) => a && toastNow?.id !== a.id && !toastQueue.some((q) => q.id === a.id))
-    .map((a) => ({ kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: a.text, ms: 4200, announced: false, delayLeft: Math.max(0, delayMs), readyAt: 0, finish: !!finish }));
+    .map((a) => ({
+      kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: a.text,
+      ms: 4200, announced: false, seenMs: 0, delayLeft: Math.max(0, delayMs), readyAt: 0,
+      finish: !!finish,
+      originTrip: ep?.trip || null,
+      originRollSeq: ep ? ep.rollSeq : null,
+      originRound: ep ? ep.round : null,
+      suspendEpoch: null,
+    }));
   if (!list.length) return;
   toastQueue.push(...list);
   nextToast();
@@ -1470,6 +1520,7 @@ export function clearFinishToasts() {
   if (had || !toastBusy) nextToast();
 }
 function nextToast() {
+  pruneStaleAchievements();
   const el = $('#toast'); if (!el || toastBusy || !toastQueue.length) return;
   clearTimeout(toastDelayTimer); toastDelayTimer = 0;
   let idx = toastQueue.findIndex((item) => item.kind === 'notice');
@@ -1506,14 +1557,17 @@ function nextToast() {
   scheduleToastHide(el, a.ms || 4200);
 }
 // A one-line notice (the Android Back guard's "Go back again to leave…", save warning) goes up at once;
-// an interrupted achievement resumes when space is clear without repeating its sound or announcement.
+// an interrupted achievement resumes on the same turn only if briefly glimpsed (< 1200 ms) without repeating its sound or announcement.
 export function notice(text, ms = 3200) {
   clearTimeout(toastTimer); toastTimer = 0;
   clearTimeout(toastDelayTimer); toastDelayTimer = 0;
   if (toastNow && toastNow.kind === 'achievement' && !toastExiting) {
-    const elapsed = toastNow.paused ? 0 : (performance.now() - toastShownAt);
-    const rem = Math.max(1200, (toastNow.ms || 4200) - elapsed);
-    toastQueue.unshift({ ...toastNow, ms: rem, paused: false, delayLeft: 0, readyAt: 0 });
+    const elapsed = toastNow.paused ? 0 : Math.max(0, performance.now() - toastShownAt);
+    const seenMs = (toastNow.seenMs || 0) + elapsed;
+    const rem = (toastNow.ms || 4200) - elapsed;
+    if (toastNow.finish || (seenMs < ACH_SEEN_RETIRE_MS && rem > 400 && !isGameplayInterrupt())) {
+      toastQueue.unshift({ ...toastNow, seenMs, ms: Math.max(1200, rem), paused: false, delayLeft: 0, readyAt: 0, suspendEpoch: toastTurnEpoch() });
+    }
   } else if (toastNow && toastNow.kind === 'departure' && !toastExiting && departureAllowed()) {
     toastQueue.unshift(toastNow);
   }
@@ -1534,6 +1588,12 @@ function retireDeparture() {
 }
 export function syncToast() {
   if (!departureAllowed()) retireDeparture();
+  pruneStaleAchievements();
+  if (toastNow && toastNow.kind === 'achievement' && !toastNow.finish && toastNow.originTrip && G.state?.trail && toastNow.originTrip !== G.state.trail) {
+    clearTimeout(toastTimer); toastTimer = 0;
+    clearToastEl();
+    toastBusy = false; toastExiting = false; toastNow = null;
+  }
   if (toastProtected()) {
     if (toastDelayTimer) { clearTimeout(toastDelayTimer); toastDelayTimer = 0; }
     const now = performance.now();
@@ -1550,17 +1610,21 @@ export function syncToast() {
     } else if (toastNow && toastNow.kind === 'achievement') {
       if (toastOverlayBlocked()) {
         clearTimeout(toastTimer); toastTimer = 0;
-        const elapsed = toastNow.paused ? 0 : (now - toastShownAt);
+        const elapsed = toastNow.paused ? 0 : Math.max(0, now - toastShownAt);
+        const seenMs = (toastNow.seenMs || 0) + elapsed;
         const rem = (toastNow.ms || 4200) - elapsed;
-        if (rem > 400) {
-          toastQueue.unshift({ ...toastNow, ms: Math.max(1200, rem), paused: false, delayLeft: 0, readyAt: 0 });
+        const canResume = toastNow.finish || (seenMs < ACH_SEEN_RETIRE_MS && rem > 400 && !isGameplayInterrupt());
+        if (canResume && rem > 400) {
+          toastQueue.unshift({ ...toastNow, seenMs, ms: Math.max(1200, rem), paused: false, delayLeft: 0, readyAt: 0, suspendEpoch: toastTurnEpoch() });
         }
         clearToastEl();
         toastBusy = false; toastNow = null;
         nextToast();
       } else if (!toastNow.paused) {
         clearTimeout(toastTimer); toastTimer = 0;
-        toastNow.ms = Math.max(1200, (toastNow.ms || 4200) - (now - toastShownAt));
+        const elapsed = Math.max(0, now - toastShownAt);
+        toastNow.seenMs = (toastNow.seenMs || 0) + elapsed;
+        toastNow.ms = Math.max(1200, (toastNow.ms || 4200) - elapsed);
         toastNow.paused = true;
       }
     } else if (toastNow && toastNow.kind === 'notice' && pageHidden() && !toastNow.paused) {
