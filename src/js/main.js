@@ -155,15 +155,16 @@ function saveTrail({ afterAnswer = false, inQuestion = false, decision = false, 
   }
   return commitSnapshot();
 }
-// Leaving the page: record the time left on an open question, and retry a write that failed.
+// Leaving the page: record the time left on an open question, persist mixed-clock edits on any active turn, and retry a write that failed.
 function saveOnLeave() {
   const q = G.state.question, t = G.state.trail;
-  const live = underlyingScene() === 'game' && t && Game.cur().kind === 'human';
+  const inGame = underlyingScene() === 'game' && t;
+  const live = inGame && Game.cur().kind === 'human';
   if (live && t.phase === 'question' && q && q.chosen === null) saveTrail({ inQuestion: true });
   else if (live && ['choose', 'stuck', 'summit', 'wager', 'jury', 'vent', 'order', 'warp'].includes(t.phase)) saveTrail({ decision: true });
-  else if (live && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed) {
-    if (['feedback', 'orderResult', 'postcard'].includes(t.phase) && turnSnap?.trail) { turnSnap.trail.timerMixed = true; delete turnSnap.toastDelayMs; commitSnapshot(); }
-    else saveTrail();
+  else if (inGame && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed) {
+    if (turnSnap?.trail) { turnSnap.trail.timerMixed = true; delete turnSnap.toastDelayMs; commitSnapshot(); }
+    else if (live) saveTrail();
   }
   else retryUnsavedTrail();
 }

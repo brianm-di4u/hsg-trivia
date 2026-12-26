@@ -107,11 +107,23 @@ function skipRegex(code, i) {
 // True when a `/` at code[i] starts a regex literal based on the preceding emitted token in `out`.
 const REGEX_PREV_KW = /(?:^|[^\w$])(?:return|case|throw|in|of|typeof|void|delete|new|else|do|yield|await)$/;
 function canStartRegex(out) {
-  const t = out.replace(/[ \t]+$/, '');
+  const t = out.slice(-24).replace(/[ \t]+$/, '');
   if (!t) return true;
   const last = t[t.length - 1];
   if ('([,=:;!&|?{}+-*~^%<>\n'.includes(last)) return true;
   return REGEX_PREV_KW.test(t);
+}
+const isWord = (c) => /[\w$\u0080-\uffff]/.test(c);
+function needsSpace(prev, next) {
+  if (!prev || prev === '\n' || !next || next === '\n') return false;
+  if (isWord(prev) && (isWord(next) || next === '/')) return true;
+  if (prev === '+' && next === '+') return true;
+  if (prev === '-' && (next === '-' || next === '>')) return true;
+  if (prev === '/' && (next === '/' || next === '*')) return true;
+  if (prev === '<' && next === '!') return true;
+  if (prev === '?' && next === '.') return true;
+  if (/[0-9.]/.test(prev) && next === '.') return true;
+  return false;
 }
 
 // The code with strings, templates and comments blanked (newlines kept), for keyword checks.
@@ -130,14 +142,22 @@ function blankLiterals(code) {
   return out;
 }
 
-// JS comments, blank lines and leading code-line indentation removed from module code.
-// Preserves all strings, template literals, and regex literals verbatim.
+// JS comments, blank lines, leading indentation, and redundant horizontal whitespace removed from module code.
+// Preserves all strings, template literals, regex literals, and newlines (ASI safety) verbatim.
 function stripLineComments(code) {
   let out = '', lineStart = true;
   for (let i = 0; i < code.length;) {
     const c = code[i];
     if (c === '\n') { if (!lineStart) out += c; lineStart = true; i++; continue; }
-    if (lineStart && (c === ' ' || c === '\t')) { i++; continue; }
+    if (c === ' ' || c === '\t') {
+      let j = i;
+      while (j < code.length && (code[j] === ' ' || code[j] === '\t')) j++;
+      if (!lineStart && j < code.length && code[j] !== '\n' && !(code[j] === '/' && (code[j + 1] === '/' || code[j + 1] === '*'))) {
+        if (needsSpace(out[out.length - 1], code[j])) out += ' ';
+      }
+      i = j;
+      continue;
+    }
     if (c === '/' && code[i + 1] === '/') {
       const nl = code.indexOf('\n', i);
       if (lineStart) { i = nl < 0 ? code.length : nl + 1; continue; }
@@ -148,7 +168,7 @@ function stripLineComments(code) {
     if (c === '/' && code[i + 1] === '*') {
       const end = code.indexOf('*/', i + 2);
       const next = end < 0 ? code.length : end + 2;
-      if (!lineStart && out.length && /[\w$]/.test(out[out.length - 1]) && next < code.length && /[\w$]/.test(code[next])) out += ' ';
+      if (!lineStart && out.length && next < code.length && code[next] !== ' ' && code[next] !== '\t' && !(code[next] === '/' && (code[next + 1] === '/' || code[next + 1] === '*')) && needsSpace(out[out.length - 1], code[next])) out += ' ';
       i = next;
       continue;
     }
