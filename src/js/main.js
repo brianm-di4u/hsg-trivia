@@ -449,25 +449,25 @@ function haptic(kind) {
   try { pulsing = navigator.vibrate(HAPTICS[kind]) !== false; } catch (e) { /* a device that refuses a pulse is not an error */ }
 }
 // The printed seal makes contact at the start of the card's thump.
-// A dismissed or redrawn receipt must not strike the next card.
+// A dismissed or redrawn receipt must not strike the next card, and AI turns stay silent to the phone's motor (W6-S5-05).
 let stampPending = null;
 document.addEventListener('animationstart', e => {
   if (e.animationName !== 'thump' || !e.target.matches('.qcard.slammed') || !stampPending) return;
-  const receipt = stampPending;
+  const { receipt, haptic: allowHaptic } = stampPending;
   stampPending = null;
   if (G.state.question === receipt && !G.paused) {
-    haptic('stamp');
+    if (allowHaptic) haptic('stamp');
     sfx('stamp', { group: 'answer' }, () => G.state.question === receipt);
   }
 });
 G.hooks.effect = (kind, p, purpose) => {
-  if (HAPTICS[kind] && kind !== 'stamp') haptic(kind);
+  if (HAPTICS[kind] && kind !== 'stamp' && p?.kind !== 'ai') haptic(kind);
   if (kind === 'miss') return R.slump(p, purpose === 'summit' || purpose === 'jury');
   const tp = R.tokenPos(p);
   if (kind === 'stamp') {
     const receipt = G.state.question;
     if (R.view.reduced) sfx('stamp', { at: Game.STAMP_REDUCED_S, group: 'answer' }, () => G.state.question === receipt);
-    else stampPending = receipt;
+    else stampPending = { receipt, haptic: p?.kind !== 'ai' };
     const ink = CAT[receipt?.category]?.color || '#D9A23A';
     R.burst(tp.x, tp.y - 10, [ink, '#D9A23A', '#FFFFFF'], 30);
   }
@@ -1245,7 +1245,7 @@ function syncPause() {
   const blocked = localBlocked || hostHeld;
   const on = hidden() || blocked;
   if (on && !G.paused) cancelBoardPress();
-  if (on || R.view.reduced || stampPending !== G.state.question) stampPending = null;
+  if (on || R.view.reduced || stampPending?.receipt !== G.state.question) stampPending = null;
   if (G.paused !== on) lastT = null;
   Game.setPaused(on);
   setAudioPaused(localBlocked);
