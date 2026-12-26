@@ -2804,6 +2804,8 @@ out.push(pool[r.int(pool.length)].id);
 }
 return out;
 }
+const QUIZ_SKILL_TIERS={easy:0.42,medium:0.65};
+const quizDifficulty=(skill)=>(skill<QUIZ_SKILL_TIERS.easy?'easy':skill<QUIZ_SKILL_TIERS.medium?'medium':'hard');
 function next(){
 const q=G.state.quiz;
 if(!q||q.done)return;
@@ -2817,7 +2819,7 @@ src=BANK.find((b)=>b.id===q.ids[q.idx]);
 const eras=q.kind==='era'?(ERA_MODES.find((m)=>m.id===q.era)||ERA_MODES[0]).eras:undefined;
 const exclude=new Set(q.ids);
 for(const r of q.results)if(r&&r.id)exclude.add(r.id);
-src=pickQuestion(G.rng,G.state.asked,{eras,skill:q.skill,exclude});
+src=pickQuestion(G.rng,G.state.asked,{eras,difficulty:quizDifficulty(q.skill),exclude});
 if(src)q.ids.push(src.id);
 G.hooks.seen();
 }
@@ -2865,7 +2867,7 @@ G.hooks.update();
 }
 const shareText=(q)=>`Valley of Vapors Trivia Trail — Daily ${q.date}\n${q.results.map((r) => (r.correct ? '●' : '○')).join('')}  ${q.results.filter((r) => r.correct).length}/${q.total} · ${q.score} pts`;
 
-return { DAILY_LEN, shareText, newQuiz, dailyIds, next, settle };
+return { DAILY_LEN, QUIZ_SKILL_TIERS, quizDifficulty, shareText, newQuiz, dailyIds, next, settle };
 })();
 
 // ── js/assets.js

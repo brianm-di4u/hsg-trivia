@@ -37,6 +37,11 @@ export function dailyIds(date) {
   return out;
 }
 
+// W6-S3-06: deterministic skill-to-difficulty thresholds for ranked Quick 10 & Era Express runs
+// so identical accuracy sequences receive identical difficulty ladders while still adapting after misses.
+export const QUIZ_SKILL_TIERS = { easy: 0.42, medium: 0.65 };
+export const quizDifficulty = (skill) => (skill < QUIZ_SKILL_TIERS.easy ? 'easy' : skill < QUIZ_SKILL_TIERS.medium ? 'medium' : 'hard');
+
 export function next() {
   const q = G.state.quiz;
   if (!q || q.done) return;
@@ -50,7 +55,7 @@ export function next() {
     const eras = q.kind === 'era' ? (ERA_MODES.find((m) => m.id === q.era) || ERA_MODES[0]).eras : undefined;
     const exclude = new Set(q.ids);
     for (const r of q.results) if (r && r.id) exclude.add(r.id);
-    src = pickQuestion(G.rng, G.state.asked, { eras, skill: q.skill, exclude });
+    src = pickQuestion(G.rng, G.state.asked, { eras, difficulty: quizDifficulty(q.skill), exclude });
     if (src) q.ids.push(src.id);
     G.hooks.seen();
   }
