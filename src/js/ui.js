@@ -420,11 +420,11 @@ export function update() {
   if (sc === 'title') write($('#scene-title'), titleHTML(), 'title');
   if (sc === 'setup') { write($('#scene-setup'), setupHTML(), 'setup'); syncScrollCue($('#scene-setup')); }
   if (sc === 'era') write($('#scene-era'), eraHTML(), 'era');
-  if (sc === 'help') write($('#scene-help'), helpHTML(), 'help');
+  if (sc === 'help') { write($('#scene-help'), helpHTML(), 'help'); syncScrollCue($('#scene-help')); }
   if (sc === 'settings') { write($('#scene-settings'), settingsHTML(), 'settings'); syncScrollCue($('#scene-settings')); }
-  if (sc === 'results') write($('#scene-results'), resultsHTML(), 'results');
-  if (sc === 'win') write($('#scene-win'), winHTML(), 'win');
-  if (sc === 'record') { const ceremony = ui.journalCeremony; write($('#scene-record'), recordHTML(), 'record'); if (ceremony) { ui.journalCeremony = false; G.hooks.journalDone(); } }
+  if (sc === 'results') { write($('#scene-results'), resultsHTML(), 'results'); syncScrollCue($('#scene-results')); }
+  if (sc === 'win') { write($('#scene-win'), winHTML(), 'win'); syncScrollCue($('#scene-win')); }
+  if (sc === 'record') { const ceremony = ui.journalCeremony; write($('#scene-record'), recordHTML(), 'record'); syncScrollCue($('#scene-record')); if (ceremony) { ui.journalCeremony = false; G.hooks.journalDone(); } }
   if (sc === 'quiz' && write($('#scene-quiz'), quizHTML(), 'quiz')) {
     fitChoices();
     if (st.question?.chosen != null && !ui.confirm) focusFirst($('#scene-quiz'));
@@ -521,6 +521,15 @@ function syncDests() {
   d.classList.toggle('has-more', hasMore(d));
 }
 
+const PAGE_SCROLL_CUES = [
+  ['#scene-settings', '.settings-card'],
+  ['#scene-setup', '.setup-card'],
+  ['#scene-win', '.win-card'],
+  ['#scene-results', '.results-card'],
+  ['#scene-record', '.record-card'],
+  ['#scene-help', '.help-card'],
+];
+const PAGE_SCROLL_SEL = PAGE_SCROLL_CUES.map(([id]) => id).join(',');
 export function syncScrollCue(t) {
   if (typeof document === 'undefined') return;
   if (t?.classList?.contains('dests')) return t.classList.toggle('has-more', hasMore(t));
@@ -533,8 +542,8 @@ export function syncScrollCue(t) {
     const card = sc?.querySelector('.mcard.passport, .mcard.map-list');
     if (card) card.classList.toggle('has-more', hasMore(sc));
   }
-  if (!t || t.matches?.('#scene-settings, #scene-setup')) {
-    for (const [id, sel] of [['#scene-settings', '.settings-card'], ['#scene-setup', '.setup-card']]) {
+  if (!t || t.matches?.(PAGE_SCROLL_SEL)) {
+    for (const [id, sel] of PAGE_SCROLL_CUES) {
       if (t && t.id !== id.slice(1)) continue;
       const pg = $(id);
       if (!pg || pg.hidden) continue;
@@ -546,7 +555,7 @@ export function syncScrollCue(t) {
 }
 if (typeof document !== 'undefined') {
   document.addEventListener('scroll', (e) => {
-    if (e.target instanceof Element && e.target.matches('.qcard,.sheet,.dests,#scene-settings,#scene-setup')) syncScrollCue(e.target);
+    if (e.target instanceof Element && e.target.matches(`.qcard,.sheet,.dests,${PAGE_SCROLL_SEL}`)) syncScrollCue(e.target);
   }, { capture: true, passive: true });
 }
 
