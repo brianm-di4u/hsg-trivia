@@ -55,6 +55,7 @@ function noted(result) {
 
 // The last turn-start snapshot handed to the save store, kept so a failed write can be retried when the page is hidden.
 let turnSnap = null;
+let deferredFinishEarned = [];
 const RECOVERY_NOTES = {
   'trail-conflict': 'Recovery could not save your trip because another tab changed the saved trip.',
   'newer-save': 'Recovery could not save your trip because the saved game comes from a newer version.',
@@ -71,6 +72,7 @@ function commitSnapshot(extra) {
   const payload = extra ? { ...turnSnap, ...extra } : turnSnap;
   const r = noted(applyCommittedSettings(G.save.commitTrail(payload)));
   if (r.ok) {
+    const deferFinish = !!payload.finish && G.state.scene === 'game' && (G.state.trail?.phase === 'feedback' || G.state.trail?.phase === 'over');
     const delayMs = payload.finish ? 0 : (payload.toastDelayMs || 0);
     if (payload.recovery) {
       turnSnap = null;
@@ -104,7 +106,11 @@ function commitSnapshot(extra) {
       }
     }
     if (r.earned?.length) {
-      UI.toastAchievements(r.earned, { delayMs });
+      if (deferFinish) {
+        for (const id of r.earned) if (!deferredFinishEarned.includes(id)) deferredFinishEarned.push(id);
+      } else {
+        UI.toastAchievements(r.earned, { delayMs });
+      }
       if (r.earned.includes('journal-full')) ui.journalCeremony = true; // played when the journal is next opened
     }
     if (G.state.scene === 'record' || G.state.scene === 'title') UI.update();
@@ -250,6 +256,7 @@ function scene(name, opts = {}) {
   const detour = name === 'settings' || name === 'help';
   if (detour && G.state && !['help', 'settings'].includes(G.state.scene)) prevScene = G.state.scene;
   if (activeResultCadence()?.scene !== name) cancelResultCadence();
+  if (name !== 'win' && !detour) { deferredFinishEarned = []; UI.clearFinishToasts(); }
   if (name !== 'game' && !detour) {
     Game.stopAI();
     if (name !== 'win' && name !== 'results' && !opts.keepCues) cancelCues();
@@ -265,6 +272,12 @@ function scene(name, opts = {}) {
   UI.showScene(name);
   syncPause();
   syncSoundscape();
+  if (name === 'win' && deferredFinishEarned.length) {
+    const earned = deferredFinishEarned.splice(0);
+    const cad = activeResultCadence();
+    const delayMs = cad ? (cad.kind === 'consolation' ? 950 : 2200) : 0;
+    UI.toastAchievements(earned, { delayMs, finish: true });
+  }
   R.resize(); R.snapCamera(); R.requestArt();
   if (name === 'game' && !opts.noResume) Game.resume();
   if (!opts.prepare && BG.armed && !backGuardLive()) disarmBackGuard(); // the title, the results and the winner's page leave the history as it was

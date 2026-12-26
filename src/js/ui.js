@@ -1423,14 +1423,27 @@ function scheduleToastHide(el, ms) {
     toastTimer = setTimeout(finish, 350);
   }, ms);
 }
-export function toastAchievements(ids, { delayMs = 0 } = {}) {
+export function toastAchievements(ids, { delayMs = 0, finish = false } = {}) {
   const list = ids
     .map((id) => (ACH[id] ? { id, ...ACH[id] } : null))
     .filter((a) => a && toastNow?.id !== a.id && !toastQueue.some((q) => q.id === a.id))
-    .map((a) => ({ kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: a.text, ms: 4200, announced: false, delayLeft: Math.max(0, delayMs), readyAt: 0 }));
+    .map((a) => ({ kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: a.text, ms: 4200, announced: false, delayLeft: Math.max(0, delayMs), readyAt: 0, finish: !!finish }));
   if (!list.length) return;
   toastQueue.push(...list);
   nextToast();
+}
+export function clearFinishToasts() {
+  const had = toastQueue.some((item) => item.finish);
+  if (had) {
+    toastQueue = toastQueue.filter((item) => !item.finish);
+    if (toastDelayTimer) { clearTimeout(toastDelayTimer); toastDelayTimer = 0; }
+  }
+  if (toastNow?.finish) {
+    clearTimeout(toastTimer); toastTimer = 0;
+    clearToastEl();
+    toastBusy = false; toastExiting = false; toastNow = null;
+  }
+  if (had || !toastBusy) nextToast();
 }
 function nextToast() {
   const el = $('#toast'); if (!el || toastBusy || !toastQueue.length) return;

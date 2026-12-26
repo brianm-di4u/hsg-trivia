@@ -6889,14 +6889,27 @@ if(G.view?.reduced){finish();return;}
 toastTimer=setTimeout(finish,350);
 },ms);
 }
-function toastAchievements(ids,{delayMs=0}={}){
+function toastAchievements(ids,{delayMs=0,finish=false}={}){
 const list=ids
 .map((id)=>(ACH[id]?{id,...ACH[id]}:null))
 .filter((a)=>a&&toastNow?.id!==a.id&&!toastQueue.some((q)=>q.id===a.id))
-.map((a)=>({kind:'achievement',id:a.id,k:'Achievement',name:a.name,text:a.text,ms:4200,announced:false,delayLeft:Math.max(0,delayMs),readyAt:0}));
+.map((a)=>({kind:'achievement',id:a.id,k:'Achievement',name:a.name,text:a.text,ms:4200,announced:false,delayLeft:Math.max(0,delayMs),readyAt:0,finish:!!finish}));
 if(!list.length)return;
 toastQueue.push(...list);
 nextToast();
+}
+function clearFinishToasts(){
+const had=toastQueue.some((item)=>item.finish);
+if(had){
+toastQueue=toastQueue.filter((item)=>!item.finish);
+if(toastDelayTimer){clearTimeout(toastDelayTimer);toastDelayTimer=0;}
+}
+if(toastNow?.finish){
+clearTimeout(toastTimer);toastTimer=0;
+clearToastEl();
+toastBusy=false;toastExiting=false;toastNow=null;
+}
+if(had||!toastBusy)nextToast();
 }
 function nextToast(){
 const el=$('#toast');if(!el||toastBusy||!toastQueue.length)return;
@@ -7172,7 +7185,7 @@ if(num){const words=left+' s';if(num.textContent!==words)num.textContent=words;n
 bar.style.width=(100*Math.max(0,q.timeLeft)/q.timeMax).toFixed(1)+'%';bar.classList.toggle('low',q.timeLeft<5);}
 }
 
-return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, repaintIcons, spaceLabel, quizTier, DEPARTURE_MS, coachTexts, objective, markDestination, previewTravelStop, resetGauge, settleGauge, announceStorageFailure, announce, showScene, blockingSheet, passportLocked, update, revealControl, syncScrollCue, fitChoices, leaderOf, confidenceBadgeHTML, confidenceNoteHTML, reviewRowHTML, questionCardHTML, showCrash, winOrder, winLine, syncToastHeight, toastAchievements, notice, syncToast, departure, coachTick, coachAction, syncLifecycle, updateTimerBar };
+return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, repaintIcons, spaceLabel, quizTier, DEPARTURE_MS, coachTexts, objective, markDestination, previewTravelStop, resetGauge, settleGauge, announceStorageFailure, announce, showScene, blockingSheet, passportLocked, update, revealControl, syncScrollCue, fitChoices, leaderOf, confidenceBadgeHTML, confidenceNoteHTML, reviewRowHTML, questionCardHTML, showCrash, winOrder, winLine, syncToastHeight, toastAchievements, clearFinishToasts, notice, syncToast, departure, coachTick, coachAction, syncLifecycle, updateTimerBar };
 })();
 
 // ── js/main.js
@@ -7221,6 +7234,7 @@ UI.announceStorageFailure(saveWarned);
 return result;
 }
 let turnSnap=null;
+let deferredFinishEarned=[];
 const RECOVERY_NOTES={
 'trail-conflict':'Recovery could not save your trip because another tab changed the saved trip.',
 'newer-save':'Recovery could not save your trip because the saved game comes from a newer version.',
@@ -7237,6 +7251,7 @@ if(!turnSnap)return{ok:false,reason:'uncertain-recovery'};
 const payload=extra?{...turnSnap,...extra}:turnSnap;
 const r=noted(applyCommittedSettings(G.save.commitTrail(payload)));
 if(r.ok){
+const deferFinish=!!payload.finish&&G.state.scene==='game'&&(G.state.trail?.phase==='feedback'||G.state.trail?.phase==='over');
 const delayMs=payload.finish?0:(payload.toastDelayMs||0);
 if(payload.recovery){
 turnSnap=null;
@@ -7268,7 +7283,11 @@ UI.update();
 }
 }
 if(r.earned?.length){
+if(deferFinish){
+for(const id of r.earned)if(!deferredFinishEarned.includes(id))deferredFinishEarned.push(id);
+}else{
 UI.toastAchievements(r.earned,{delayMs});
+}
 if(r.earned.includes('journal-full'))ui.journalCeremony=true;
 }
 if(G.state.scene==='record'||G.state.scene==='title')UI.update();
@@ -7403,6 +7422,7 @@ scores.finish(G.state.trail,{lastRecord:G.lastRecord,allowRetry:!!(turnSnap?.fin
 const detour=name==='settings'||name==='help';
 if(detour&&G.state&&!['help','settings'].includes(G.state.scene))prevScene=G.state.scene;
 if(activeResultCadence()?.scene!==name)cancelResultCadence();
+if(name!=='win'&&!detour){deferredFinishEarned=[];UI.clearFinishToasts();}
 if(name!=='game'&&!detour){
 Game.stopAI();
 if(name!=='win'&&name!=='results'&&!opts.keepCues)cancelCues();
@@ -7418,6 +7438,12 @@ if(name==='setup'&&!ui.setup)ui.setup=null;
 UI.showScene(name);
 syncPause();
 syncSoundscape();
+if(name==='win'&&deferredFinishEarned.length){
+const earned=deferredFinishEarned.splice(0);
+const cad=activeResultCadence();
+const delayMs=cad?(cad.kind==='consolation'?950:2200):0;
+UI.toastAchievements(earned,{delayMs,finish:true});
+}
 R.resize();R.snapCamera();R.requestArt();
 if(name==='game'&&!opts.noResume)Game.resume();
 if(!opts.prepare&&BG.armed&&!backGuardLive())disarmBackGuard();
