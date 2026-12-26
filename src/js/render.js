@@ -1883,8 +1883,17 @@ export function hitDest(sx, sy, trail) {
 }
 // The destination nearest a tap that hit none, wherever it is (null when there is none).
 export const nearestDest = (sx, sy, trail) => nearestOf(destIds(trail), sx, sy, Infinity);
-// Any space under the pointer, for the name label.
-export const spaceAt = (sx, sy) => nearestOf(NODES.map((n) => n.id), sx, sy, hitRadius() * 0.85);
+// Any space under the pointer, for the name label (including the trailGate padlock/open-gate emblem between 6 and 60).
+export function spaceAt(sx, sy) {
+  const id = nearestOf(NODES.map((n) => n.id), sx, sy, hitRadius() * 0.85);
+  if (id !== null) return id;
+  if (view.trailGate) {
+    const [x, y] = screenToWorld(sx, sy);
+    const r = Math.max(12, 16 / (baseScale() * view.cam.z));
+    if (Math.hypot(x - view.trailGate.x, y - view.trailGate.y) <= r) return TRAILHEAD;
+  }
+  return null;
+}
 // A tap that missed: the nearest destination's ring pulses once (it stays lit for the same moment under reduced motion),
 // scoped to the exact choice occurrence so rerolls, traveler/phase changes or replaced Warp options clear it immediately.
 const NUDGE_S = 0.8;
@@ -1955,6 +1964,7 @@ export function clearNudge() {
 }
 export function onRoll() {
   view.nudge = null;
+  view.tip = null;
   view.destSig = '';
   view.ringFirst = null;
   view.ringAlpha = 0;

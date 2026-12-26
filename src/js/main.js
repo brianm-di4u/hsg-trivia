@@ -869,9 +869,14 @@ function wireInput() {
   const TAP_SLOP = 10, LONG_PRESS_MS = 450, TIP_HOLD_MS = 2200;
   let down = null, tipTimer = 0;
   const here = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const showTip = (id) => R.setTip(id, UI.spaceLabel(id));
+  const clearTip = () => { clearTimeout(tipTimer); tipTimer = 0; R.setTip(null); };
+  const showTip = (id, timed = false) => {
+    clearTimeout(tipTimer); tipTimer = 0;
+    R.setTip(id, UI.spaceLabel(id));
+    if (timed) tipTimer = setTimeout(() => { tipTimer = 0; R.setTip(null); }, TIP_HOLD_MS);
+  };
   const endPress = () => { if (down && down.timer) clearTimeout(down.timer); down = null; };
-  cancelBoardPress = () => { endPress(); R.setTip(null); }; // a Back caught mid-drag ends the drag (see the Back guard)
+  cancelBoardPress = () => { endPress(); clearTip(); }; // a Back caught mid-drag ends the drag (see the Back guard)
   const available = () => G.state.scene === 'game' && !G.paused && !UI.blockingSheet() && !ui.menuOpen && (!ui.modal || ui.modal === 'trolley');
   const offer = t => R.view.travelOffer ? R.view.travelOffer.options : t.phase === 'warp' ? t.pending.options : t.dests;
   const inside = (x, y) => x >= R.view.gl && x < R.view.w - R.view.gr && y >= 0 && y < R.view.h;
@@ -893,7 +898,7 @@ function wireInput() {
   cv.addEventListener('lostpointercapture', e => { if (e.pointerId === down?.id) cancelBoardPress(); });
   cv.addEventListener('pointerdown', (e) => {
     if (e === interruptedBy || e.button !== 0 || !e.isPrimary || !available() || !inside(...here(e))) return;
-    endPress(); clearTimeout(tipTimer); R.setTip(null);
+    endPress(); clearTip();
     const t = G.state.trail;
     // A compatibility mouse press after pointerup would take the newly
     // focused choice back to the canvas on a touchscreen.
@@ -911,7 +916,7 @@ function wireInput() {
   });
   cv.addEventListener('pointermove', (e) => {
     if (!down) {
-      if (e.pointerType === 'mouse' && G.state.scene === 'game' && !R.view.backdrop && !ui.saveConflict && !ui.menuOpen && (!ui.modal || ui.modal === 'trolley')) { const id = R.spaceAt(...here(e)); if (id === null) R.setTip(null); else showTip(id); }
+      if (e.pointerType === 'mouse' && G.state.scene === 'game' && !R.view.backdrop && !ui.saveConflict && !ui.menuOpen && (!ui.modal || ui.modal === 'trolley')) { const id = R.spaceAt(...here(e)); if (id === null) clearTip(); else showTip(id); }
       return;
     }
     if (down.id !== e.pointerId) return;
@@ -919,23 +924,32 @@ function wireInput() {
     if (!down.moved && Math.hypot(e.clientX - down.sx, e.clientY - down.sy) > TAP_SLOP) { down.moved = true; clearTimeout(down.timer); }
     if (down.moved && R.view.mode === 'follow') { R.panBy(e.clientX - down.x, e.clientY - down.y); down.x = e.clientX; down.y = e.clientY; }
   });
-  cv.addEventListener('pointerleave', () => { if (!down) R.setTip(null); });
-  cv.addEventListener('pointercancel', () => { endPress(); R.setTip(null); });
+  cv.addEventListener('pointerleave', () => { if (!down) clearTip(); });
+  cv.addEventListener('pointercancel', () => { endPress(); clearTip(); });
   cv.addEventListener('pointerup', (e) => {
     if (!down || e.pointerId !== down.id) return;
     const press = down, { moved, long } = press;
     endPress();
-    if (long) { clearTimeout(tipTimer); tipTimer = setTimeout(() => R.setTip(null), TIP_HOLD_MS); return; }
+    if (long) { clearTimeout(tipTimer); tipTimer = setTimeout(() => { tipTimer = 0; R.setTip(null); }, TIP_HOLD_MS); return; }
     if (moved || !available() || Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > TAP_SLOP) return;
     const t = G.state.trail; if (t && Game.cur().kind === 'ai' && !ui.modal && !ui.menuOpen && !ui.confirm) return void Game.skipBeat(); // a tap on the board skips an AI beat
-    if (!t || Game.cur().kind !== 'human' || (!['choose', 'warp'].includes(t.phase) && ui.modal !== 'trolley')) return;
+    if (!t || Game.cur().kind !== 'human') return;
+    const rollInspect = t.phase === 'roll' && !ui.modal && !ui.menuOpen && !ui.confirm;
+    if (!rollInspect && !['choose', 'warp'].includes(t.phase) && ui.modal !== 'trolley') return;
     if (press.t !== t || press.turn !== t.turn || press.phase !== t.phase || press.modal !== ui.modal || press.offer !== offer(t)
       || press.camera !== R.view.mode || Math.abs(press.scale - R.view.cam.z) > 0.001
       || R.worldToScreen(0, 0).some((p, i) => Math.abs(p - press.anchor[i]) > 1)) return;
     const [x, y] = here(e);
     if (!inside(x, y) || document.elementFromPoint(e.clientX, e.clientY) !== cv) return;
+    if (rollInspect) {
+      const id = R.spaceAt(x, y);
+      if (id !== null) showTip(id, true);
+      return;
+    }
     const hit = R.hitDest(x, y, t);
     if (!hit.ids.length) {
+      const hitSpace = R.spaceAt(x, y);
+      if (t.phase === 'choose' && !ui.modal && hitSpace !== null) showTip(hitSpace, true);
       const near = R.nearestDest(x, y, t);
       if (near !== null && R.nudgeDest(near, t)) {
         UI.announce('No space there. Tap one of the lit spaces, or a numbered button.');
