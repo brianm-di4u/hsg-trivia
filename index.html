@@ -2151,7 +2151,7 @@ G.hooks.update();
 G.hooks.moveToken(p,d.path,()=>{p.node=d.node;resolve();});
 return true;
 }
-function selectDest(delta){const t=T();if(t.phase!=='choose'||!t.dests.length)return;t.sel=(t.sel+delta+t.dests.length)%t.dests.length;sfx('click');G.hooks.save({decision:true});G.hooks.update();}
+function selectDest(delta){const t=T();if(t.phase!=='choose'||!t.dests.length)return;t.sel=(t.sel+delta+t.dests.length)%t.dests.length;sfx('click');G.hooks.focusDest?.();G.hooks.save({decision:true});G.hooks.update();}
 function resolve(){
 clearTimers();
 const t=T();const p=cur();const n=NODES[p.node];
@@ -3580,6 +3580,7 @@ const cl=(v,lo,hi)=>(lo>hi?(lo+hi)/2:Math.min(Math.max(v,lo),hi));
 return{x:cl(f.x,hw,BW-hw),y:cl(f.y-((f.at??0.5)-0.5)*view.h /s,hh,BH-hh)};
 }
 function setCameraMode(mode){markDirty();view.mode=mode;view.manual=false;}
+function clearManual(){if(view.manual){view.manual=false;markDirty();}}
 function setTravelOffer(offer,pan=false){
 const prev=view.travelOffer;
 const offerChanged=(!prev&&!!offer)||(!!prev&&!offer)||(prev&&offer&&(
@@ -3603,6 +3604,30 @@ const cy=hh*2>=BH?BH /2:Math.min(Math.max(focus.y,hh),BH-hh);
 return{x:cx,y:cy,z};
 }
 return{x:BW /2,y:BH /2,z:1};
+}
+function chooseFocus(active,trail){
+const base=tokenPos(active);
+if(view.mode!=='follow'||trail?.phase!=='choose'||active.kind!=='human'||!trail.dests?.length)return base;
+const d=trail.dests[previewIndex(trail)];
+const n=d?NODES[d.node]:null;
+if(!n||!Number.isFinite(n.x)||!Number.isFinite(n.y))return base;
+const s=baseScale()*followZoom();
+if(!(s>0))return base;
+const hw=(view.w-guardL()-guardR())/2 /s;
+const hh=view.h /2 /s;
+const bc=camGoal(base);
+const r=spaceR(n);
+const tX=Math.min(hw*0.3,Math.max(r+8 /s,18 /s));
+const tY=Math.min(hh*0.3,Math.max(r*SQ+8 /s,18 /s));
+const offX=Math.abs(n.x-bc.x)>Math.max(0,hw-tX);
+const offY=Math.abs(n.y-bc.y)>Math.max(0,hh-tY);
+if(!offX&&!offY)return base;
+const pX=Math.min(hw*0.45,Math.max(r+22 /s,36 /s));
+const pY=Math.min(hh*0.45,Math.max(r*SQ+22 /s,36 /s));
+const mx=Math.max(0,hw-pX),my=Math.max(0,hh-pY);
+const fx=offX?Math.min(Math.max(bc.x,n.x-mx),n.x+mx):bc.x;
+const fy=offY?Math.min(Math.max(bc.y,n.y-my),n.y+my):bc.y;
+return{x:fx,y:fy};
 }
 function snapCamera(focus){markDirty();const g=camGoal(focus||view.focus);Object.assign(view.cam,g);Object.assign(view.camTarget,g);}
 const camSettled=()=>view.backdrop||Math.abs(view.cam.x-view.camTarget.x)<0.5&&Math.abs(view.cam.y-view.camTarget.y)<0.5&&Math.abs(view.cam.z-view.camTarget.z)<0.003;
@@ -3867,7 +3892,7 @@ if(k>=1){view.anims.splice(view.anims.indexOf(a),1);a.done&&a.done();}
 const trail=st&&st.trail;
 const active=trail&&st.mode==='trail'&&!view.backdrop?trail.players[trail.turn]:null;
 const previewNode=view.travelOffer&&view.travelOffer.panned&&!view.backdrop&&view.travelOffer.selected!=null?NODES[view.travelOffer.selected]:null;
-view.focus=previewNode||(active?tokenPos(active):null);
+view.focus=previewNode||(active?chooseFocus(active,trail):null);
 if(!view.manual)Object.assign(view.camTarget,camGoal(view.focus));
 const k=view.reduced?1:(held&&!view.travelOffer)?0:Math.min(1,dt*5);
 view.cam.x=lerp(view.cam.x,view.camTarget.x,k);view.cam.y=lerp(view.cam.y,view.camTarget.y,k);view.cam.z=lerp(view.cam.z,view.camTarget.z,k);
@@ -4792,6 +4817,7 @@ function clearNudge(){
 if(view.nudge){view.nudge=null;markDirty();}
 }
 function onRoll(){
+view.manual=false;
 view.nudge=null;
 view.tip=null;
 view.destSig='';
@@ -4853,7 +4879,7 @@ if(!document.hidden&&(view.lost||(view.ctx.isContextLost&&view.ctx.isContextLost
 });
 }
 
-return { TOK, view, DUSK_AT_STAMPS, DUSK_AT_SUMMIT, DUSK_SPEED, isZoomed, artBusy, towerTopY, spaceR, camSettled, MAX_PARTICLES, isAnimating, IDLE_REDRAW_S, PRINT_INSET, DEST_DELAY_S, DEST_FADE_S, destAlpha, pathStats, STEAM_SRC, nearestDest, towerTop, markDirty, initView, measureZoom, resize, setEdgeGuard, setTheme, setDusk, duskGoal, requestArt, platePalette, plateRectClearance, districtPlate, rowPlate, setCameraMode, setTravelOffer, snapCamera, worldToScreen, screenToWorld, panBy, tokenPos, resetTokens, setReduced, animate, finishAnims, moveAlong, slump, rippleBurst, burst, frame, say, tokenLayout, pathTable, samplePath, railPoint, streetcarPose, horsePose, cloudSprite, ambientInfo, hitDest, spaceAt, clearNudge, onRoll, nudgeDest, nudgeRadius, setTip, watchContext, START, ADJ };
+return { TOK, view, DUSK_AT_STAMPS, DUSK_AT_SUMMIT, DUSK_SPEED, isZoomed, artBusy, towerTopY, spaceR, camSettled, MAX_PARTICLES, isAnimating, IDLE_REDRAW_S, PRINT_INSET, DEST_DELAY_S, DEST_FADE_S, destAlpha, pathStats, STEAM_SRC, nearestDest, towerTop, markDirty, initView, measureZoom, resize, setEdgeGuard, setTheme, setDusk, duskGoal, requestArt, platePalette, plateRectClearance, districtPlate, rowPlate, setCameraMode, clearManual, setTravelOffer, snapCamera, worldToScreen, screenToWorld, panBy, tokenPos, resetTokens, setReduced, animate, finishAnims, moveAlong, slump, rippleBurst, burst, frame, say, tokenLayout, pathTable, samplePath, railPoint, streetcarPose, horsePose, cloudSprite, ambientInfo, hitDest, spaceAt, clearNudge, onRoll, nudgeDest, nudgeRadius, setTip, watchContext, START, ADJ };
 })();
 
 // ── js/record.js
@@ -7815,6 +7841,7 @@ syncSoundscape();
 };
 G.hooks.markDirty=()=>R.markDirty();
 G.hooks.onRoll=()=>R.onRoll();
+G.hooks.focusDest=()=>{R.clearManual();R.markDirty();};
 G.hooks.setTravelOffer=(o,pan=false)=>R.setTravelOffer(o,pan);
 G.hooks.announce=(m)=>UI.announce(m);
 G.hooks.save=saveTrail;
@@ -8220,6 +8247,7 @@ if(e.target.matches('[data-act=route]')&&G.state.trail?.phase==='warp'){
 const id=Number(e.target.dataset.arg);
 UI.previewTravelStop(id,{pan:id!==ui.travelPreview});
 }else{
+if(e.target.matches('[data-act=route]')&&G.state.trail?.phase==='choose')R.clearManual();
 R.markDirty();
 }
 }
@@ -8228,7 +8256,7 @@ if(!e.target.matches('.dest:enabled'))return;
 const t=G.state.trail;
 const index=t.dests.findIndex(d=>d.node===Number(e.target.dataset.arg));
 if(index<0||t.phase!=='choose'||index===t.sel)return;
-t.sel=index;R.markDirty();
+t.sel=index;R.clearManual();R.markDirty();
 ui.listAt=-1e9;
 if(Game.cur().kind==='human')saveTrail({decision:true});
 UI.markDestination(index);

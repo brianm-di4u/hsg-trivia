@@ -700,6 +700,7 @@ function backdropCenter() {
   return { x: cl(f.x, hw, BW - hw), y: cl(f.y - ((f.at ?? 0.5) - 0.5) * view.h / s, hh, BH - hh) };
 }
 export function setCameraMode(mode) { markDirty(); view.mode = mode; view.manual = false; }
+export function clearManual() { if (view.manual) { view.manual = false; markDirty(); } }
 export function setTravelOffer(offer, pan = false) {
   const prev = view.travelOffer;
   const offerChanged = (!prev && !!offer) || (!!prev && !offer) || (prev && offer && (
@@ -723,6 +724,33 @@ function camGoal(focus) {
     return { x: cx, y: cy, z };
   }
   return { x: BW / 2, y: BH / 2, z: 1 };
+}
+// W6-S2-02: In Close-up ('follow') mode during a human's choose phase, if the focused/selected destination falls near
+// or outside the visible canvas bounds when centered on the active traveler, bias view.focus smoothly just enough to
+// bring that destination cleanly into view (zero edge arrows/markers, honoring LEGACY-CD-WF2-04).
+function chooseFocus(active, trail) {
+  const base = tokenPos(active);
+  if (view.mode !== 'follow' || trail?.phase !== 'choose' || active.kind !== 'human' || !trail.dests?.length) return base;
+  const d = trail.dests[previewIndex(trail)];
+  const n = d ? NODES[d.node] : null;
+  if (!n || !Number.isFinite(n.x) || !Number.isFinite(n.y)) return base;
+  const s = baseScale() * followZoom();
+  if (!(s > 0)) return base;
+  const hw = (view.w - guardL() - guardR()) / 2 / s;
+  const hh = view.h / 2 / s;
+  const bc = camGoal(base);
+  const r = spaceR(n);
+  const tX = Math.min(hw * 0.3, Math.max(r + 8 / s, 18 / s));
+  const tY = Math.min(hh * 0.3, Math.max(r * SQ + 8 / s, 18 / s));
+  const offX = Math.abs(n.x - bc.x) > Math.max(0, hw - tX);
+  const offY = Math.abs(n.y - bc.y) > Math.max(0, hh - tY);
+  if (!offX && !offY) return base;
+  const pX = Math.min(hw * 0.45, Math.max(r + 22 / s, 36 / s));
+  const pY = Math.min(hh * 0.45, Math.max(r * SQ + 22 / s, 36 / s));
+  const mx = Math.max(0, hw - pX), my = Math.max(0, hh - pY);
+  const fx = offX ? Math.min(Math.max(bc.x, n.x - mx), n.x + mx) : bc.x;
+  const fy = offY ? Math.min(Math.max(bc.y, n.y - my), n.y + my) : bc.y;
+  return { x: fx, y: fy };
 }
 export function snapCamera(focus) { markDirty(); const g = camGoal(focus || view.focus); Object.assign(view.cam, g); Object.assign(view.camTarget, g); }
 export const camSettled = () => view.backdrop || Math.abs(view.cam.x - view.camTarget.x) < 0.5 && Math.abs(view.cam.y - view.camTarget.y) < 0.5 && Math.abs(view.cam.z - view.camTarget.z) < 0.003;
@@ -1013,7 +1041,7 @@ export function frame(dt, st, held = false) {
   const trail = st && st.trail;
   const active = trail && st.mode === 'trail' && !view.backdrop ? trail.players[trail.turn] : null;
   const previewNode = view.travelOffer && view.travelOffer.panned && !view.backdrop && view.travelOffer.selected != null ? NODES[view.travelOffer.selected] : null;
-  view.focus = previewNode || (active ? tokenPos(active) : null);
+  view.focus = previewNode || (active ? chooseFocus(active, trail) : null);
   if (!view.manual) Object.assign(view.camTarget, camGoal(view.focus));
   const k = view.reduced ? 1 : (held && !view.travelOffer) ? 0 : Math.min(1, dt * 5);
   view.cam.x = lerp(view.cam.x, view.camTarget.x, k); view.cam.y = lerp(view.cam.y, view.camTarget.y, k); view.cam.z = lerp(view.cam.z, view.camTarget.z, k);
@@ -2019,6 +2047,7 @@ export function clearNudge() {
   if (view.nudge) { view.nudge = null; markDirty(); }
 }
 export function onRoll() {
+  view.manual = false;
   view.nudge = null;
   view.tip = null;
   view.destSig = '';

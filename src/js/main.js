@@ -383,6 +383,7 @@ G.hooks.update = () => {
 };
 G.hooks.markDirty = () => R.markDirty();
 G.hooks.onRoll = () => R.onRoll();
+G.hooks.focusDest = () => { R.clearManual(); R.markDirty(); };
 G.hooks.setTravelOffer = (o, pan = false) => R.setTravelOffer(o, pan);
 G.hooks.announce = (m) => UI.announce(m);
 G.hooks.save = saveTrail;
@@ -807,6 +808,7 @@ function wireInput() {
           const id = Number(e.target.dataset.arg);
           UI.previewTravelStop(id, { pan: id !== ui.travelPreview });
         } else {
+          if (e.target.matches('[data-act=route]') && G.state.trail?.phase === 'choose') R.clearManual();
           R.markDirty();
         }
       }
@@ -815,7 +817,7 @@ function wireInput() {
     const t = G.state.trail;
     const index = t.dests.findIndex(d => d.node === Number(e.target.dataset.arg));
     if (index < 0 || t.phase !== 'choose' || index === t.sel) return;
-    t.sel = index; R.markDirty();
+    t.sel = index; R.clearManual(); R.markDirty();
     ui.listAt = -1e9;
     if (Game.cur().kind === 'human') saveTrail({ decision: true });
     UI.markDestination(index);

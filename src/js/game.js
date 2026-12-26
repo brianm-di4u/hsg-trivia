@@ -353,7 +353,7 @@ export function choose(arg) {
   return true;
 }
 
-export function selectDest(delta) { const t = T(); if (t.phase !== 'choose' || !t.dests.length) return; t.sel = (t.sel + delta + t.dests.length) % t.dests.length; sfx('click'); G.hooks.save({ decision: true }); G.hooks.update(); }
+export function selectDest(delta) { const t = T(); if (t.phase !== 'choose' || !t.dests.length) return; t.sel = (t.sel + delta + t.dests.length) % t.dests.length; sfx('click'); G.hooks.focusDest?.(); G.hooks.save({ decision: true }); G.hooks.update(); }
 
 // ---------- resolve the landed space ----------
 function resolve() {
