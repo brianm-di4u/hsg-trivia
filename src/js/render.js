@@ -1422,7 +1422,7 @@ export function tokenLayout(trail) {
         list.push(mk(actItem.p, actItem.seat, true, actItem.tp.x + 4.0, actItem.tp.y + 4.2 * SQ, 1, actItem.tp, g.length));
       } else if (others.length === 2) {
         others.forEach((c, j) => {
-          list.push(mk(c.p, c.seat, false, c.tp.x + (j === 0 ? -8.5 : 8.5), c.tp.y - 4.5 * SQ, 0.86, c.tp, g.length));
+          list.push(mk(c.p, c.seat, false, c.tp.x + (j === 0 ? -8.5 : 8.5), c.tp.y - 10.0 * SQ, 0.86, c.tp, g.length));
         });
         list.push(mk(actItem.p, actItem.seat, true, actItem.tp.x, actItem.tp.y + 4.2 * SQ, 1, actItem.tp, g.length));
       } else {
@@ -1466,6 +1466,7 @@ function drawTokens(ctx, trail, T) {
     const cast = (2.6 + Math.min(12, 0.55 * lift)) * it.scale;
     ctx.fillStyle = `rgba(20,15,28,${(0.38 * sh).toFixed(3)})`;
     ell(ctx, it.x - cast, it.y - cast * SQ, TOK.r * baseSh * it.scale * sh); ctx.fill();
+    const spr = Assets.img('token-' + shape);
     if (act) {
       // Two-tone grayscale-safe active base halo + front brass-ivory turn chevron, drawn above companions and beneath the active piece.
       const pc = color === '#F4F1EA' ? '#FFFFFF' : color;
@@ -1481,8 +1482,14 @@ function drawTokens(ctx, trail, T) {
       ctx.fillStyle = CHOICE_PAPER; ctx.fill();
       ctx.lineWidth = 1.4; ctx.strokeStyle = CHOICE_INK; ctx.stroke();
       ctx.restore();
+    } else {
+      // Subtle dark-ink/parchment base plinth collar so inactive pieces (especially green pine) separate cleanly from Day foliage (W6-S4-03).
+      const rimR = (spr ? TOK.r * baseSh + 1.2 : 11.2) * it.scale * ws;
+      ctx.save();
+      ctx.lineWidth = 3.0; ctx.strokeStyle = 'rgba(20,15,28,0.74)'; ell(ctx, it.x, it.y, rimR); ctx.stroke();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = view.theme === 'dark' ? 'rgba(226,210,170,0.74)' : 'rgba(246,232,196,0.9)'; ell(ctx, it.x, it.y, rimR); ctx.stroke();
+      ctx.restore();
     }
-    const spr = Assets.img('token-' + shape);
     if (spr) {
       const k = (TOK.r * it.scale * ws) / TOK.unit; const sx = 1 + it.sq * 0.12, sy = 1 - it.sq * 0.14;
       const w = TOK.w * k * sx, h = TOK.h * k * sy;
