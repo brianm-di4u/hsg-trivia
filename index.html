@@ -185,12 +185,14 @@ for(let i=asked.length-1;i>=0;i--)if(ids.has(asked[i]))asked.splice(i,1);
 fresh=base.slice();
 }
 }
-if(place){const about=fresh.filter((q)=>isAbout(q,place));if(about.length)fresh=about;}
 const want=difficulty||weightedPick(diffWeights(skill),rng);
 const order={easy:['easy','medium','hard'],medium:['medium','easy','hard'],hard:['hard','medium','easy']}[want];
 for(const d of order){
-const c=fresh.filter((q)=>q.difficulty===d);
-if(c.length){const q=c[rng.int(c.length)];asked.push(q.id);return q;}
+const atDiff=fresh.filter((q)=>q.difficulty===d);
+if(!atDiff.length)continue;
+const about=place?atDiff.filter((q)=>isAbout(q,place)):[];
+const c=about.length?about:atDiff;
+const q=c[rng.int(c.length)];asked.push(q.id);return q;
 }
 return null;
 }

@@ -91,12 +91,15 @@ export function pickQuestion(rng, asked, { category, eras, difficulty, strict = 
       fresh = base.slice();
     }
   }
-  if (place) { const about = fresh.filter((q) => isAbout(q, place)); if (about.length) fresh = about; } // a landmark prefers questions about its own place
   const want = difficulty || weightedPick(diffWeights(skill), rng);
   const order = { easy: ['easy', 'medium', 'hard'], medium: ['medium', 'easy', 'hard'], hard: ['hard', 'medium', 'easy'] }[want];
   for (const d of order) {
-    const c = fresh.filter((q) => q.difficulty === d);
-    if (c.length) { const q = c[rng.int(c.length)]; asked.push(q.id); return q; }
+    const atDiff = fresh.filter((q) => q.difficulty === d);
+    if (!atDiff.length) continue;
+    // Prefer landmark-specific questions within the requested difficulty before falling back inside the same category.
+    const about = place ? atDiff.filter((q) => isAbout(q, place)) : [];
+    const c = about.length ? about : atDiff;
+    const q = c[rng.int(c.length)]; asked.push(q.id); return q;
   }
   return null;
 }
