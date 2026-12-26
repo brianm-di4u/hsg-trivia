@@ -886,7 +886,19 @@ function wireInput() {
     cancelBoardPress();
     UI.fitChoices();
     const el = document.activeElement;
-    if (el?.closest('#panel, .sheet, .page') && (el.matches(':focus-visible, input, select, .dest, .ans') || ui.input === 'keys')) {
+    if (!el?.closest('#panel, .sheet, .page')) return;
+    const card = el.closest('.qcard');
+    if (card && el.matches('.ans') && G.state.question?.chosen === null) {
+      const kbd = ui.input === 'keys' || el.matches(':focus-visible');
+      if (!kbd || card.scrollTop <= 0) {
+        if (card.scrollTop === 0 && !G.state.question.removed.length && el.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom - 5) {
+          ui.revealGuardAt = -1e9;
+          card.focus({ preventScroll: true });
+        }
+        return;
+      }
+    }
+    if (el.matches(':focus-visible, input, select, .dest, .ans') || ui.input === 'keys') {
       el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   });

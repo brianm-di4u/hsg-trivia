@@ -1279,10 +1279,10 @@ function quizHTML() {
   const qz = G.state.quiz; const q = G.state.question; if (!qz || !q) return '';
   const title = qz.kind === 'daily' ? `Daily Challenge · ${dayWords(qz.date)}` : qz.kind === 'era' ? `Era Express · ${esc((ERA_MODES.find((m) => m.id === qz.era) || {}).label || '')}` : 'Quick 10';
   const tint = qz.kind === 'era' ? qz.era : 'any';
-  const intro = `<div class="quiz-top"><span class="qt-title">${title}</span><span class="qt-prog" aria-label="Question ${qz.idx + 1} of ${qz.total}">${qz.idx + 1} / ${qz.total}</span><span class="qt-score">${qz.score} pts${qz.streak > 1 ? ` · streak ${qz.streak}` : ''}</span></div>
-    ${qz.practice ? '<p class="practice">Practice (not counted)</p>' : ''}
-    ${quizHistory(qz)}${saveWarn()}`;
+  const top = `<div class="quiz-top"><span class="qt-title">${title}</span><span class="qt-prog" aria-label="Question ${qz.idx + 1} of ${qz.total}">${qz.idx + 1} / ${qz.total}</span><span class="qt-score">${qz.score} pts${qz.streak > 1 ? ` · streak ${qz.streak}` : ''}</span></div>`;
+  const intro = `${qz.practice ? '<p class="practice">Practice (not counted)</p>' : ''}${quizHistory(qz)}${saveWarn()}`;
   return `<div class="quiz-wrap" data-era="${tint}">
+    ${top}
     ${questionCardHTML(q, { intro })}
     ${q.chosen !== null ? `<div class="mfoot">${btn('quiz-next', qz.idx + 1 >= qz.total ? 'See results' : 'Next question', { cls: 'primary', hint: 'Enter', auto: true })}</div>` : `<div class="mfoot">${btn('quiz-quit', 'Quit', { cls: 'ghost small' })}</div>`}
   </div>`;

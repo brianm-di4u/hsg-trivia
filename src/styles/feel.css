@@ -385,8 +385,11 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
   height: 34px; margin: -34px -16px 0; padding: 0 16px 5px;
   background: linear-gradient(to top, var(--color-bg) 66%, transparent); color: var(--color-muted);
 }
+.quiz-wrap > .quiz-top { flex: none; margin: 0 0 6px; gap: 4px 10px; padding: 5px 10px; line-height: 1.2; }
+.quiz-wrap .qt-title { flex: 1 1 auto; }
+.quiz-wrap .qcard > :is(.dots, .practice):first-child { margin-top: 6px; }
 @media (max-height: 600px) {
-  .quiz-wrap .qcard .quiz-top { margin-top: 2px; margin-bottom: 4px; padding: 3px 8px; }
+  .quiz-wrap > .quiz-top { margin-bottom: 4px; padding: 3px 8px; }
   .quiz-wrap .qcard .dots { margin-bottom: 5px; padding: 4px 8px; }
   .quiz-wrap .qcard .qhead { padding-top: 2px; }
   .quiz-wrap .qcard .qtext { margin: 5px 0; }
@@ -428,8 +431,6 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
 .qcard .fb .src { margin-top: 8px; }
 .slammed .fb { column-gap: 8px; }
 .qcard .slam { width: clamp(64px, 19vw, 96px); height: auto; aspect-ratio: 1; align-self: center; }
-.qcard .quiz-top { margin-top: 4px; gap: 4px 10px; padding: 5px 8px; line-height: 1.2; }
-.qcard .qt-title { flex: 1 1 auto; }
 
 /* Keep the actor and a full first route together at the shortest sizes. */
 @media (max-width: 430px), (max-height: 520px) {
