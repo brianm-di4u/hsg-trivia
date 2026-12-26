@@ -351,12 +351,14 @@ body[data-theme="dark"] #modal.dock .qcard, body[data-theme="dark"] .quiz-wrap .
 body[data-theme="dark"] .qcard.has-more { box-shadow: inset 0 -16px 16px -10px rgba(0, 0, 0, 0.72), 0 12px 40px rgba(0, 0, 0, 0.5); }
 #modal.dock .sheet:has(> .qcard.has-more:last-child)::after {
   content: "More below ↓"; position: absolute; left: 2px; right: 2px; bottom: 2px; z-index: 4;
-  display: flex; align-items: flex-end; justify-content: center; height: 24px; padding: 0 10px 2px;
+  display: flex; align-items: flex-end; justify-content: center; height: 22px; padding: 0 10px 2px;
   border-radius: 0 0 calc(var(--radius-lg) - 2px) calc(var(--radius-lg) - 2px);
   background: linear-gradient(to top, var(--card-bg) 56%, transparent);
   font: 700 clamp(11px, 0.72rem, 12px)/1.1 var(--font-sans); color: var(--card-muted);
   white-space: nowrap; pointer-events: none;
 }
+#modal.dock .qcard:last-child { scroll-padding-bottom: 28px; }
+#modal.dock .qcard:last-child .qtools { scroll-margin-bottom: 28px; }
 .qcard.has-more + .mfoot {
   position: relative; z-index: 2;
   box-shadow: 0 -10px 16px -4px rgba(31, 42, 36, 0.28), 0 6px 20px rgba(0, 0, 0, 0.2);
@@ -499,21 +501,22 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
   .summit .mfoot { margin-top: 6px; gap: 6px; }
 }
 @media (max-width: 760px) and (max-height: 680px) {
-  body.scene-game #modal.dock { padding-top: 4px; padding-bottom: calc(4px + var(--sab)); }
-  #modal.dock .qcard { border-top-width: 5px; padding: 0 10px 6px; }
+  body.scene-game #modal.dock { padding-top: 3px; padding-bottom: calc(3px + var(--sab)); }
+  #modal.dock .qcard { border-top-width: 4px; padding: 0 10px 6px; }
   #modal.dock .qcard.has-art { padding-top: 0; }
-  #modal.dock .qcard:has(.timer) { --clock-height: calc(1.05rem + 6px); }
-  #modal.dock .qcard .timer { font-size: .88rem; }
-  #modal.dock .qcard .qhead { padding-top: 2px; gap: 3px 6px; }
+  #modal.dock .qcard:has(.timer) { --clock-height: calc(1rem + 4px); }
+  #modal.dock .qcard .timer { font-size: .86rem; }
+  #modal.dock .qcard .qhead { padding-top: 1px; gap: 2px 6px; }
   #modal.dock .qcard .timer + .qhead, #modal.dock .qcard.has-art .qhead { padding-top: 0; }
-  #modal.dock .qcard .qhead .ico, #modal.dock .qcard.has-art .qhead .ico { width: 22px !important; height: 22px !important; }
-  #modal.dock .qcard .qcat { font-size: .92rem; line-height: 1.1; }
-  #modal.dock .qcard .purpose { margin-top: 2px; padding: 2px 6px; font-size: .8rem; line-height: 1.15; }
-  #modal.dock .qtext { margin-block: 3px; font-size: .98rem; line-height: 1.16; }
-  #modal.dock .qcard .answers { gap: 4px; }
+  #modal.dock .qcard .qhead .ico, #modal.dock .qcard.has-art .qhead .ico { width: 20px !important; height: 20px !important; }
+  #modal.dock .qcard .qcat { font-size: .9rem; line-height: 1.08; }
+  #modal.dock .qcard .purpose { margin-top: 1px; padding: 1px 6px; font-size: .76rem; line-height: 1.1; }
+  #modal.dock .qtext { margin-block: 2px; font-size: .93rem; line-height: 1.12; }
+  #modal.dock .qcard .answers { gap: 3px; }
   #modal.dock .qcard .ans { min-height: 44px; padding: 4px 6px; font-size: .92rem; line-height: 1.14; }
-  #modal.dock .qcard .qtools { margin-top: 4px; }
+  #modal.dock .qcard .qtools { margin-top: 3px; }
   #modal.dock .qcard .qtools .btn { min-height: 44px; padding: 4px 8px; font-size: .86rem; }
+  #modal.dock .qcard .qmeta { margin-top: 4px; font-size: .74rem; line-height: 1.15; }
 }
 
 /* Reserve top-rail space (--toast-h) above full pages and non-game centered sheets,
