@@ -62,11 +62,11 @@ export const ECON = {
   WAGER_ALL_IN_TARGET: 8, // S3-14: on a trip of this many stamps (the Grand Tour) a traveler may stake the whole hoard at Post Time (0 turns it off: the cap stays at most 10 whatever the hoard)
   SUMMIT_REDRAWS: 1, // S3-07: how many times a human may spin the Summit vane again for another category (0 turns the button off)
   FINAL_LAP_EXPRESS: 3, // S3-03: when the first traveler holds every stamp, the bell rings and each of the others may ride this many free Expresses (0 turns the Final Lap off; before wave 3 there was none)
-  AI_EASY_RANDOM_MOVE: 0.1, // how often an Easy computer picks its destination at random instead of the best-scored one (S3-09: was 0.6)
+  AI_EASY_RANDOM_MOVE: 0.15, // how often an Easy computer picks its destination at random instead of the best-scored one (S3-09: was 0.6; retuned from 0.1 so Medium holds clean >55% edge over Easy with surplus spending)
   AI_REROLL_KEEP: 3, // minimum tickets Hard keeps after re-rolling (Medium keeps +AI_MEDIUM_REROLL_EXTRA_KEEP)
   AI_REROLL_CHANCE: { easy: 0, medium: 0.2, hard: 1 }, // bounded landmark-pursuit re-rolls for Medium; Hard stays 1
   AI_MEDIUM_REROLL_EXTRA_KEEP: 3, // extra ticket reserve Medium keeps when re-rolling
-  AI_EXPRESS_CHANCE: { easy: 0.4, medium: 0.4, hard: 1 }, // how readily each level buys an Express ticket when it can
+  AI_EXPRESS_CHANCE: { easy: 0.3, medium: 0.4, hard: 1 }, // how readily each level buys an Express ticket when it can
   AI_EXPRESS_KEEP: { easy: 5, medium: 0, hard: 0 }, // excess tickets kept after buying paid Express (Easy only drains large >=11 hoards)
   AI_EXPRESS_MIN_HOPS: { easy: 4, medium: 4, hard: 0 }, // minimum weighted hops to missing landmark before Easy/Medium buys paid Express
   AI_HINT_SCOPE: { easy: 'core', medium: 'key', hard: 'landmark-hard' }, // which questions each level pays to 50/50 (Summit always; never routine 1-ticket easy districts)
