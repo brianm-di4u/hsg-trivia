@@ -1,6 +1,8 @@
-# REPORT — Valley of Vapors Trivia Trail (`games/trivia`)
+# REPORT — Valley of Vapors Trivia Trail (`hsg-trivia`, originally `games/trivia`)
 
-> **Visual pass (2026-10-29).** The board, tokens, cards, passport and win screen were rebuilt. See [VISUAL-PLAN.md](VISUAL-PLAN.md) and [VISUAL-REPORT.md](VISUAL-REPORT.md). The rules and the question bank are unchanged, except for district space names and two outer-loop links. The game now loads its art from `assets/` (4.8 MB of WebP, 41 files) beside `index.html` (534 KB), and works from `file://` (`tools/check-file-url.mjs`). Final run: 70/70 tests at both viewports; 59–60 fps in the busiest scene.
+> **Historical snapshot — Visual pass (2026-10-29, archival).** The board, tokens, cards, passport and win screen were rebuilt. See [VISUAL-PLAN.md](VISUAL-PLAN.md) and [VISUAL-REPORT.md](VISUAL-REPORT.md). At that milestone, the game loaded its art from `assets/` (4.8 MB of WebP, 41 files) beside `index.html` (534 KB), worked from `file://` (`tools/check-file-url.mjs`), and passed 70/70 tests at both viewports at 59–60 fps. The milestone sections below ("What was built" through "Files") are preserved as the archival 2026-10 build record; dated follow-up sections document later changes.
+>
+> **Current repository snapshot.** Shipped art in `assets/` is **37 WebP files** (`4.44 MB` / `4,435,190 B`) matching all 37 keys in `assets/manifest.json` (verified over `file://` by `npm run check:file-url`, wired as a blocking CI step). The built self-contained `index.html` is **1,091,112 B** (`1.09 MB`; verified byte-identical to `src/` by `npm run build:check`). The audited bank in `data/questions.json` holds **608 questions** (`576` confirmed, `32` claim, `0` summary) alongside `data/timeline-lite.json` (`7` eras, `348` events) and `data/board-geo.json` (`70` nodes). The automated suite has expanded to `180+` test files (`1,100+` desktop, mobile, and Node checks via `npm test`, plus `npm run sim`). For live module layout, rules, and hooks, see [MECHANICS.md](MECHANICS.md) and [README.md](README.md).
 
 ## Fix: Android Back gesture could leave the game (2026-12-10, branch `fix/android-edge-back`)
 
