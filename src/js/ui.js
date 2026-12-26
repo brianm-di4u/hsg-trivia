@@ -749,7 +749,7 @@ function chooseStampPlanHTML(t, p) {
     const note = indirect.length ? ` (${indirect.join(' / ')} is indirect, not a direct stamp)` : '';
     onRoll = `On this roll (${t.roll}): no stamp landmark reachable${note}.`;
   }
-  const future = opp.nearest
+  const future = opp.nearest && !(opp.nearestReachable && opp.available.includes(opp.nearest.id))
     ? `<div class="future-plan${opp.nearestReachable ? ' reachable' : ''}">`
       + `<p class="hint plan-kicker">${opp.nearestReachable ? `Future planning (also reachable on this ${t.roll}):` : `Future planning (not reachable on a ${t.roll}):`}</p>`
       + `<p class="hint nearest">Nearest missing stamp: <strong>${esc(NODES[opp.nearest.id].name)}</strong>, ${plural(opp.nearest.spaces, 'space')} away.</p>`

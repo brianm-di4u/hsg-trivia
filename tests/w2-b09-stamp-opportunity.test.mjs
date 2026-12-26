@@ -106,7 +106,7 @@ export const tests = [
       };
 
       // --- Case A: 0 stamps ---
-      // 1) Roll 1: Arlington Hotel is legal and available; future planning acknowledges reachability without reordering.
+      // 1) Roll 1: Arlington Hotel is legal and available; W6-S2-08 suppresses redundant future-planning duplication without reordering.
       await resetRoll([], 'light');
       await t.game('act', 'roll', 1);
       const s1Zero = await phase(t, 'choose');
@@ -116,10 +116,10 @@ export const tests = [
       const r1Arl = v1Zero.rows.find((r) => r.id === arlington);
       t.expect(r1Arl && r1Arl.stampAttr === 'available' && /Stamp available · \+2 tickets/i.test(r1Arl.stampText), 'roll 1 flags Arlington stamp available: ' + JSON.stringify(r1Arl));
       t.expect(v1Zero.hasPlan && /On this roll \(1\):/i.test(v1Zero.rollText) && /Arlington Hotel/.test(v1Zero.rollText), 'roll 1 summary names Arlington Hotel: ' + v1Zero.rollText);
-      t.expect(/reachable on this 1/i.test(v1Zero.kickerText), 'roll 1 kicker notes nearest is reachable on this roll: ' + v1Zero.kickerText);
-      t.equal(v1Zero.nearestText, 'Nearest missing stamp: Arlington Hotel, 1 space away.', 'roll 1 nearest stays exact');
-      t.expect(r1Arl.stampContrast >= 4.5 && v1Zero.rollContrast >= 4.5 && v1Zero.kickerContrast >= 4.5 && v1Zero.nearestContrast >= 4.5,
-        `Day contrast >= 4.5: stamp=${r1Arl.stampContrast} roll=${v1Zero.rollContrast} kicker=${v1Zero.kickerContrast} nearest=${v1Zero.nearestContrast}`);
+      t.equal(v1Zero.kickerText, '', 'roll 1 suppresses redundant future-planning kicker when Arlington Hotel is already reachable on this roll');
+      t.equal(v1Zero.nearestCount, 0, 'roll 1 omits duplicate nearest line inside stamp-plan');
+      t.expect(r1Arl.stampContrast >= 4.5 && v1Zero.rollContrast >= 4.5,
+        `Day roll-1 contrast >= 4.5: stamp=${r1Arl.stampContrast} roll=${v1Zero.rollContrast}`);
       await maybeShot(t, 'w2b09-day-roll1-zero');
 
       // 2) Roll 3: Arlington is NOT legal; summary says no stamp landmark reachable + distinguishes indirect spring ride;
@@ -136,6 +136,8 @@ export const tests = [
       t.expect(!/Arlington Hotel/.test(v3Zero.rollText), 'roll 3 current-roll line never suggests Arlington landing: ' + v3Zero.rollText);
       t.expect(/Future planning \(not reachable on a 3\)/i.test(v3Zero.kickerText), 'roll 3 labels nearest as future planning not reachable on 3: ' + v3Zero.kickerText);
       t.equal(v3Zero.nearestText, 'Nearest missing stamp: Arlington Hotel, 1 space away.', 'roll 3 future distance stays truthful');
+      t.expect(v3Zero.rollContrast >= 4.5 && v3Zero.kickerContrast >= 4.5 && v3Zero.nearestContrast >= 4.5,
+        `Day roll-3 contrast >= 4.5: roll=${v3Zero.rollContrast} kicker=${v3Zero.kickerContrast} nearest=${v3Zero.nearestContrast}`);
       await maybeShot(t, 'w2b09-day-roll3-zero');
 
       // 3) Roll 5 with 0 stamps (Night theme): Quapaw Baths is available; Arlington is clearly future planning.
