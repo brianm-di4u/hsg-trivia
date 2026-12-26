@@ -132,8 +132,8 @@ kbd { font-family: var(--font-mono); font-size: 0.85rem; border: 1px solid var(-
 .seat input, .seat select { min-height: 44px; border: 2px solid var(--color-border); border-radius: var(--radius-md); padding: 6px 10px; background: var(--color-bg); width: 100%; min-width: 0; }
 .seat select { padding-right: 4px; }
 .seat input::placeholder { color: var(--color-muted); opacity: 1; }
-#scene-setup { scroll-padding-bottom: 96px; }
-.setup-card { padding-bottom: 0; }
+#scene-setup { scroll-padding-bottom: 96px; padding-bottom: 0; }
+.setup-card { padding-bottom: 0; margin-bottom: 0; }
 .setup-card > .row {
   position: sticky; bottom: 0; z-index: 2;
   background: var(--color-bg); border-top: 1px solid var(--color-border);
@@ -141,6 +141,7 @@ kbd { font-family: var(--font-mono); font-size: 0.85rem; border: 1px solid var(-
   padding: 10px var(--space-6) 12px;
   border-radius: 0 0 calc(var(--radius-lg) - 2px) calc(var(--radius-lg) - 2px);
 }
+.setup-card.has-more > .row { border-radius: 0; }
 .setup-bar-meta { display: none; flex: 1 0 100%; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.78rem; line-height: 1.15; font-weight: 700; color: var(--color-muted); }
 .setup-plan, .scroll-more { display: none; }
 .scroll-more { margin-left: auto; white-space: nowrap; }
