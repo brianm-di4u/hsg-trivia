@@ -326,13 +326,25 @@ export function announceNewerSave(on) {
   live.prepend(span);
 }
 let announceTimer = 0;
+const announceQueue = [];
 export function announce(msg) {
   const live = $('#live');
   if (!live) return;
-  clearTimeout(announceTimer);
+  const text = String(msg);
   const clear = () => { if (live.lastChild?.nodeType === Node.TEXT_NODE) live.lastChild.remove(); };
-  clear();
-  announceTimer = setTimeout(() => { announceTimer = 0; clear(); live.append(msg); }, 30);
+  if (!announceTimer) clear();
+  if (announceQueue[announceQueue.length - 1] !== text) announceQueue.push(text);
+  if (announceQueue.length > 8) announceQueue.shift();
+  if (announceTimer) return;
+  const flush = () => {
+    announceTimer = 0;
+    const next = announceQueue.shift();
+    if (next === undefined) return;
+    clear();
+    live.append(next);
+    if (announceQueue.length) announceTimer = setTimeout(flush, 30);
+  };
+  announceTimer = setTimeout(flush, 30);
 }
 
 // ---------- scenes ----------
