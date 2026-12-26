@@ -1287,9 +1287,9 @@ function markSlot(x, y, rx, size, boxes) {
       fitTicket(Math.round(y + dy * u * (rx * SQ + size + 2)), size, view.h));
     if (!least) break;
   }
-  // On a shallow map or near a wide scroll plate, all eight rim positions can touch the zoom control or a plate.
-  // Try the nearest clear edges/corners around any colliding zoom box or scroll plate.
-  const pushBoxes = view.zoomBox ? [view.zoomBox, ...boxes.filter((b) => b.plate)] : boxes.filter((b) => b.plate);
+  // On a shallow map or near a wide scroll plate, all eight rim positions can touch the zoom control, a plate, or another mark.
+  // Try the nearest clear edges/corners around any colliding zoom box, scroll plate, or placed mark.
+  const pushBoxes = view.zoomBox ? [view.zoomBox, ...boxes.filter((b) => b.plate || b.mark)] : boxes.filter((b) => b.plate || b.mark);
   for (const z of pushBoxes) {
     if (best[0] + size > z.l && best[0] - size < z.r && best[1] + size > z.t && best[1] - size < z.b) {
       const l = Math.floor(z.l - size), r = Math.ceil(z.r + size), t = Math.floor(z.t - size), b2 = Math.ceil(z.b + size);
@@ -1300,7 +1300,7 @@ function markSlot(x, y, rx, size, boxes) {
     }
   }
   const [a, b] = best;
-  boxes.push({ l: a - size, r: a + size, t: b - size, b: b + size, weight: 50 });
+  boxes.push({ l: a - size, r: a + size, t: b - size, b: b + size, weight: 50, mark: true });
   return best;
 }
 function drawTravelMarks(ctx, trail, active, s) {

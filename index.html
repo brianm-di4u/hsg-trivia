@@ -4099,7 +4099,7 @@ consider(fitTicket(Math.round(x+dx*u*(rx+size+2)),size,view.w),
 fitTicket(Math.round(y+dy*u*(rx*SQ+size+2)),size,view.h));
 if(!least)break;
 }
-const pushBoxes=view.zoomBox?[view.zoomBox,...boxes.filter((b)=>b.plate)]:boxes.filter((b)=>b.plate);
+const pushBoxes=view.zoomBox?[view.zoomBox,...boxes.filter((b)=>b.plate||b.mark)]:boxes.filter((b)=>b.plate||b.mark);
 for(const z of pushBoxes){
 if(best[0]+size>z.l&&best[0]-size<z.r&&best[1]+size>z.t&&best[1]-size<z.b){
 const l=Math.floor(z.l-size),r=Math.ceil(z.r+size),t=Math.floor(z.t-size),b2=Math.ceil(z.b+size);
@@ -4110,7 +4110,7 @@ consider(Math.round(a),Math.round(b),Math.hypot(a-x,b-y));
 }
 }
 const[a,b]=best;
-boxes.push({l:a-size,r:a+size,t:b-size,b:b+size,weight:50});
+boxes.push({l:a-size,r:a+size,t:b-size,b:b+size,weight:50,mark:true});
 return best;
 }
 function drawTravelMarks(ctx,trail,active,s){
