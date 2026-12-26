@@ -180,18 +180,27 @@ export function setAudio({ on, volume, effects, music, ambience, softSteam }) {
 // cue, so sfx() holds one cue (the latest) while a resume is pending and plays it when the context is running.
 let resuming = null, pending = null;
 let pageAway = false, held = typeof document !== 'undefined' && document.visibilityState === 'hidden', paused = false, hostHold = false;
+const CUE_FADE_S = 0.012;
 const liveCues = new Set();
+const retiringCues = new Set();
 const liveGauge = new Set();
 const liveAnswer = new Set();
-let activeCue = null, activeGroup = null, activeGaugeSeq = null;
-function track(source, onEnd) {
-  if (source.context !== ac || typeof ac.startRendering === 'function') return;
-  liveCues.add(source);
-  source.onended = () => { liveCues.delete(source); onEnd?.(); };
+let activeCue = null, activeGroup = null, activeGaugeSeq = null, activeCueSet = liveCues;
+function track(source, g, startAt, onEnd, set = activeCueSet) {
+  if (set === liveCues && (source.context !== ac || typeof ac.startRendering === 'function')) return;
+  const rec = { source, g, startAt };
+  set.add(rec);
+  if (set === liveCues) {
+    source.onended = () => {
+      liveCues.delete(rec);
+      retiringCues.delete(rec);
+      onEnd?.();
+    };
+  }
 }
 function retireGroup(set, tNow = ac ? ac.currentTime : 0) {
   if (!set.size) return;
-  const rel = 0.012;
+  const rel = CUE_FADE_S;
   for (const v of set) {
     try {
       v.g.gain.cancelScheduledValues(tNow);
@@ -215,7 +224,7 @@ function retireGroup(set, tNow = ac ? ac.currentTime : 0) {
 function cancelGauge(tNow = ac ? ac.currentTime : 0, set = liveGauge) {
   if (set === liveGauge && pending?.name === 'gauge') pending = null;
   if (!set.size) return;
-  const rel = 0.012;
+  const rel = CUE_FADE_S;
   for (const seq of set) {
     try {
       seq.out.gain.cancelScheduledValues(tNow);
@@ -231,18 +240,75 @@ export function cancelAnswerCues() {
   retireGroup(liveAnswer);
   if (kit?.music.cancelDuck) kit.music.cancelDuck('answer', { futureOnly: true });
 }
-export function cancelCues() {
-  pending = null;
-  liveGauge.clear();
-  liveAnswer.clear();
-  if (kit?.music.cancelDuck) {
-    kit.music.cancelDuck('answer', { futureOnly: true });
-    kit.music.cancelDuck('result', { futureOnly: false });
+// On a visible running AudioContext, ramp already-started cue voices down over 12 ms while
+// cancelling future-scheduled voices at tNow; hidden/suspended contexts cut immediately at 0 ms.
+export function cancelCues({ immediate = false, tNow, set = liveCues } = {}) {
+  const isLive = set === liveCues;
+  if (isLive) {
+    pending = null;
+    liveGauge.clear();
+    liveAnswer.clear();
+    if (kit?.music.cancelDuck) {
+      kit.music.cancelDuck('answer', { futureOnly: true });
+      kit.music.cancelDuck('result', { futureOnly: false });
+    }
   }
-  for (const source of liveCues) {
-    try { source.stop(); source.disconnect(); } catch (e) { /* already retired */ }
+  const ctx = isLive ? ac : (set.values().next().value?.source?.context || null);
+  const offline = !!ctx && typeof ctx.startRendering === 'function';
+  const now = typeof tNow === 'number' ? tNow : (ctx ? ctx.currentTime : 0);
+  const soft = !immediate && !!ctx && (offline || (ctx.state === 'running' && !hiddenNow()));
+  if (isLive && !soft && retiringCues.size) {
+    for (const rec of retiringCues) {
+      try { rec.source.stop(); rec.source.disconnect(); } catch (e) { /* already retired */ }
+    }
+    retiringCues.clear();
   }
-  liveCues.clear();
+  const ramped = new Set();
+  for (const rec of set) {
+    try {
+      if (!soft) {
+        if (offline && typeof tNow === 'number') {
+          if (rec.startAt > now) {
+            if (rec.g && !ramped.has(rec.g)) {
+              ramped.add(rec.g);
+              rec.g.gain.cancelScheduledValues(0);
+              rec.g.gain.setValueAtTime(0, 0);
+            }
+            try { rec.source.stop(rec.startAt); } catch (e) { /* already stopped */ }
+          } else {
+            try { rec.source.stop(now); } catch (e) { /* already stopped */ }
+          }
+        } else {
+          rec.source.stop();
+          rec.source.disconnect();
+        }
+      } else if (rec.startAt > now + 0.002) {
+        if (rec.g && !ramped.has(rec.g)) {
+          ramped.add(rec.g);
+          rec.g.gain.cancelScheduledValues(now);
+          rec.g.gain.setValueAtTime(0, now);
+        }
+        try { rec.source.stop(now); } catch (e) { /* already stopped */ }
+        try { rec.source.disconnect(); } catch (e) { /* already disconnected */ }
+      } else {
+        const rampFrom = Math.max(now, rec.startAt);
+        if (rec.g && !ramped.has(rec.g)) {
+          ramped.add(rec.g);
+          const gp = rec.g.gain;
+          if (rampFrom > 0 && typeof gp.cancelAndHoldAtTime === 'function') {
+            gp.cancelAndHoldAtTime(rampFrom);
+          } else {
+            gp.cancelScheduledValues(rampFrom);
+            gp.setValueAtTime(Math.max(0.0001, gp.value), rampFrom);
+          }
+          gp.exponentialRampToValueAtTime(0.0001, rampFrom + CUE_FADE_S);
+        }
+        try { rec.source.stop(rampFrom + CUE_FADE_S + 0.005); } catch (e) { /* already stopped */ }
+        if (isLive) retiringCues.add(rec);
+      }
+    } catch (e) { /* already retired */ }
+  }
+  set.clear();
 }
 // State change may precede the resume promise. Consume the current event once,
 // whichever notification arrives first. Never replay an action to recover audio.
@@ -257,7 +323,7 @@ function reconcileResume() {
 }
 function parkHidden() {
   cancelResultCadence({ notify: true });
-  cancelCues();
+  cancelCues({ immediate: true });
   if (!ac) return;
   kit.hold({ immediate: true });
   // A suspended clock cannot finish a fade. Silence the bus before a late start.
@@ -347,7 +413,7 @@ function tone({ type = 'sine', f = 440, f2 = null, t = 0, a = 0.005, d = 0.15, v
     const o = ac.createOscillator(); o.type = type; o.detune.value = c; o.frequency.setValueAtTime(f, now);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, now + a + d);
     if (handle) oscs.push(o);
-    o.connect(node); track(o, done); o.start(now); o.stop(now + a + d + 0.05);
+    o.connect(node); track(o, g, now, done); o.start(now); o.stop(now + a + d + 0.05);
   }
 }
 
@@ -362,7 +428,7 @@ function noise({ t = 0, d = 0.3, v = 0.25, type = 'bandpass', f = 1200, f2 = nul
   const liveSet = ac && typeof ac.startRendering !== 'function' && activeGroup === 'answer' ? liveAnswer : null;
   const handle = liveSet ? { g, oscs: [s], startAt: now } : null;
   if (handle) liveSet.add(handle);
-  track(s, handle ? () => liveSet.delete(handle) : null); s.start(now, at); s.stop(now + d + 0.05);
+  track(s, g, now, handle ? () => liveSet.delete(handle) : null); s.start(now, at); s.stop(now + d + 0.05);
 }
 
 // o: { i: step along a walk, pan: screen position -1..1, streak: right answers in a row, tier: 0 easy, 1 medium, 2 hard, n: the roll or the run,
@@ -492,10 +558,10 @@ const PRESETS = {
 const STEAM_SOFT_TRIM = 1.29; // the softer steam's level against the classic one (the classic is 1); retuned for tighter median parity at default and full volume
 const TRIM = { click: 1.22, hop: 0.65, correct: 0.7, wrong: 0.62, stamp: 0.76, steam: 3.4, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 0.82, express: 1.6, descent: 1.4, bell: 0.85, trolley: 0.9, bugle: 1.2, warp: 1.95, gavel: 0.81, win: 0.85, consolation: 0.85, page: 2.65, vane: 1.55, gauge: 3.2, tick: 0.33, timeout: 0.8, streak: 1.5, turn: 0.95, ask: 1.65, chip: 1.28, achieve: 1.2 };
 // Sample the clock once so a render quantum cannot stretch a delayed roll.
-const play = (name, o, group = null, gaugeSet = liveGauge) => {
+const play = (name, o, group = null, gaugeSet = liveGauge, cueSet = liveCues) => {
   trim = TRIM[name] || 1;
-  const base = cueBase, prevCue = activeCue, prevGroup = activeGroup, prevGauge = activeGaugeSeq;
-  activeCue = name; activeGroup = group;
+  const base = cueBase, prevCue = activeCue, prevGroup = activeGroup, prevGauge = activeGaugeSeq, prevCueSet = activeCueSet;
+  activeCue = name; activeGroup = group; activeCueSet = cueSet;
   if (name === 'gauge') {
     const out = ac.createGain(); out.gain.value = 1; out.connect(sfxIn);
     activeGaugeSeq = { out, voices: new Set() };
@@ -504,7 +570,7 @@ const play = (name, o, group = null, gaugeSet = liveGauge) => {
     activeGaugeSeq = null;
   }
   cueBase += ac.currentTime + (o.at || 0);
-  try { PRESETS[name](o); } finally { trim = 1; cueBase = base; activeCue = prevCue; activeGroup = prevGroup; activeGaugeSeq = prevGauge; }
+  try { PRESETS[name](o); } finally { trim = 1; cueBase = base; activeCue = prevCue; activeGroup = prevGroup; activeGaugeSeq = prevGauge; activeCueSet = prevCueSet; }
 };
 // The big cues the music steps back for.
 const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, stamp: 5 };
@@ -571,10 +637,10 @@ export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAUL
     const offlineGauge = new Set();
     const offlineRng = makeRng(renderSeed).next;
     // A cue is built by the same preset code as in play: point it at the offline context and seeded PRNG, then restore live state.
-    const cue = (n, at, co = {}) => {
+    const cue = (n, at, co = {}, cueSet = liveCues) => {
       const live = { ac, sfxIn, noiseBuf, cueRng };
       ac = oc; sfxIn = s; cueRng = offlineRng; noiseBuf = makeNoise(oc, offlineRng); cueBase = at;
-      try { play(n, co, null, offlineGauge); }
+      try { play(n, co, null, offlineGauge, cueSet); }
       finally { ({ ac, sfxIn, noiseBuf, cueRng } = live); cueBase = 0; }
     };
     if (SCORES[name]) {
@@ -633,7 +699,17 @@ export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAUL
       cue('gauge', cut, { n: 1 });
       return () => ({ first, replacement: 1, cut, settleAt: +(cut + 0.24).toFixed(3) });
     }
-    if (name.startsWith('cue:') && PRESETS[name.slice(4)]) { cue(name.slice(4), 0, o); return () => ({ cue: name.slice(4) }); }
+    if (name.startsWith('cue:') && PRESETS[name.slice(4)]) {
+      const cueName = name.slice(4);
+      if (typeof o?.cancelAt === 'number') {
+        const offlineSet = new Set();
+        cue(cueName, 0, o, offlineSet);
+        cancelCues({ immediate: !!o.immediate, tNow: o.cancelAt, set: offlineSet });
+        return () => ({ cue: cueName, cancelAt: o.cancelAt, immediate: !!o.immediate });
+      }
+      cue(cueName, 0, o);
+      return () => ({ cue: cueName });
+    }
     throw new Error('unknown audio piece: ' + name);
   };
   return measureAudio(build, seconds, { wav: wantWav });
