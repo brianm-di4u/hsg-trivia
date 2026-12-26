@@ -198,7 +198,10 @@ function saveQuiz(q) {
   const result = noted(applyCommittedSettings(G.save.commitQuiz({ cats, today: G.today(), kind: q.kind, era: q.era, date: q.date, score: q.score, total: q.total, timer: q.timer,
     right, marks: q.results.map((r) => r.correct ? '1' : '0').join('') })));
   if (result.dailyConflict) q.practice = true;
-  if (result.ok) UI.toastAchievements(result.earned);
+  if (result.ok && result.earned?.length) {
+    q.earned = result.earned.slice();
+    for (const id of result.earned) if (!deferredFinishEarned.includes(id)) deferredFinishEarned.push(id);
+  }
   return result;
 }
 
@@ -259,7 +262,7 @@ function scene(name, opts = {}) {
   const detour = name === 'settings' || name === 'help';
   if (detour && G.state && !['help', 'settings'].includes(G.state.scene)) prevScene = G.state.scene;
   if (activeResultCadence()?.scene !== name) cancelResultCadence();
-  if (name !== 'win' && !detour) { deferredFinishEarned = []; UI.clearFinishToasts(); }
+  if (name !== 'win' && name !== 'results' && !detour) { deferredFinishEarned = []; UI.clearFinishToasts(); }
   if (name !== 'game' && !detour) {
     Game.stopAI();
     if (name !== 'win' && name !== 'results' && !opts.keepCues) cancelCues();
@@ -275,7 +278,7 @@ function scene(name, opts = {}) {
   UI.showScene(name);
   syncPause();
   syncSoundscape();
-  if (name === 'win' && deferredFinishEarned.length) {
+  if ((name === 'win' || name === 'results') && deferredFinishEarned.length) {
     const earned = deferredFinishEarned.splice(0);
     const cad = activeResultCadence();
     const delayMs = cad ? (cad.kind === 'consolation' ? 950 : 2200) : 0;

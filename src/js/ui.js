@@ -1299,6 +1299,15 @@ function quizHTML() {
 
 // A line for how a quiz went, on the postcard header of its results (S4-07).
 export const quizTier = (right, total) => { const k = total ? right / total : 0; return k >= 0.9 ? 'Spa City local' : k >= 0.7 ? 'Bathhouse Row regular' : k >= 0.4 ? 'Getting to know the Row' : 'Visiting for the first time'; };
+function quizEarnedHTML(qz) {
+  const ids = (qz?.earned || []).filter((id) => ACH[id]);
+  if (!ids.length) return '';
+  const lines = ids.map((id) => {
+    const a = ACH[id], unlock = achUnlocks(a);
+    return `<li>${esc(`Achievement: ${a.name}. ${a.text}${unlock ? ` Unlocked ${unlock}.` : ''}`)}</li>`;
+  });
+  return `<div class="win-record results-earned"><h3>Trail record</h3><ul>${lines.join('')}</ul></div>`;
+}
 function resultsHTML() {
   const qz = G.state.quiz; if (!qz) return '';
   if (ui.reviewQuiz !== qz) { ui.reviewQuiz = qz; ui.reviewOpen = {}; }
@@ -1315,6 +1324,7 @@ function resultsHTML() {
     ${qz.kind === 'daily' && !qz.practice ? `<p>Daily streak: <strong>${(G.save.data.daily && G.save.data.daily.streak) || 1}</strong></p><label for="share" class="sr-only">Share text</label><textarea id="share" readonly rows="3" data-key="share">${esc(Quiz.shareText(qz))}</textarea>${btn('copy-share', 'Copy result')}<p class="hint" id="share-note" aria-hidden="true"></p>` : ''}
     ${saveWarn()}
     <div class="row results-actions">${qz.kind === 'daily' ? '' : btn(qz.kind === 'era' ? 'era-start' : 'quick', 'Play again', { arg: qz.era || '', cls: 'primary', auto: true })}${btn('goto', 'Play Trail Game', { arg: 'setup', cls: qz.kind === 'daily' ? 'primary' : '', auto: qz.kind === 'daily' })}${shareScore(qz)}${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}</div>
+    ${quizEarnedHTML(qz)}
     <ol class="review">${rows}</ol></div>`;
 }
 
