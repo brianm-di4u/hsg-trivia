@@ -67,6 +67,8 @@ body[data-theme="dark"] .mcard.passport { background: repeating-linear-gradient(
 .passport .stamps::before { content: ""; position: absolute; left: 50%; top: -6px; bottom: -6px; border-left: 2px dashed rgba(140,100,50,0.45); }
 .stampimg { display: block; flex: 0 0 auto; transform: rotate(var(--rot)); }
 .stamp:not(.have) .stampimg { opacity: 0.13; filter: grayscale(1) contrast(0.6); transform: none; }
+/* Night-theme warm-vellum toning for earned stamp surfaces without altering raw WebP pixels (W6-S4-02 / CD-WF6-21). */
+body[data-theme="dark"] :is(.slam .stampimg, .stamp.have .stampimg, .win-stamps .stampimg) { filter: brightness(0.84) sepia(0.14) contrast(1.02); }
 .passport .stamp small { color: inherit; opacity: 0.78; }
 
 /* Title: a painted hero of Bathhouse Row across the top of the card. */
