@@ -460,18 +460,20 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
 }
 
 
-/* Put both actions below the scroll area. The warning and category come
-   before the longer climb description, including on the second spin. */
+/* Put both actions below the scroll area; concise lead above the spun category
+   keeps prose coherent top-to-bottom while keeping .vane, .hint, and .mbanner in view. */
 .sheet:has(.summit) { display: flex; flex-direction: column; }
 .summit { min-height: 0; display: flex; flex-direction: column; }
 .vane-copy { min-height: 0; overflow-y: auto; }
 .vane-copy:focus-visible { outline-offset: -4px; }
+.summit .vane-lead { margin: 4px 0 6px; }
 .summit .mbanner { margin: 6px 0 0; border-radius: 8px; }
 .summit .mfoot { margin-top: 8px; justify-content: center; flex: none; }
 .summit .mfoot .btn { padding: 5px 8px; flex: 1 1 155px; line-height: 1.15; }
 @media (max-height: 640px) {
   .summit .mbanner { height: 76px; }
   .summit .mhead, .summit .vane { margin: 0 0 5px; }
+  .summit .vane-lead { margin: 2px 0 4px; }
   .summit .vane { font-size: 1rem; }
   .summit .ico { width: 32px !important; height: 32px !important; }
   #modal.dock .qcard.has-art { padding-top: 0; }
@@ -483,6 +485,7 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
   .mcard.summit { padding: 10px 12px; }
   .summit .mhead, .summit .vane { margin: 0 0 3px; }
   .summit p { margin-block: 3px; font-size: .88rem; line-height: 1.15; }
+  .summit .vane-lead { margin: 2px 0 3px; }
   .summit .mbanner { margin-top: 4px; height: 70px; }
   .summit .mfoot { margin-top: 6px; gap: 6px; }
 }
