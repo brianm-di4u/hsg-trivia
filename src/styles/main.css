@@ -172,7 +172,7 @@ body[data-theme="dark"] #panel[inert] { filter: brightness(0.58) saturate(0.75);
 .dest .climb-note { color: var(--color-text); font-weight: 700; }
 .dest .special-cue { color: var(--color-text); font-weight: 600; }
 .dest .stamp-state.avail { color: var(--color-primary); font-weight: 700; }
-.dest .stamp-state.held { color: var(--color-muted); font-weight: 600; }
+.dest .stamp-state.held, .dest .stamp-state.bonus { color: var(--color-muted); font-weight: 600; }
 .stamp-plan { display: grid; gap: 4px; padding: 6px 8px; border-radius: var(--radius-md); background: var(--color-bg); border: 1px solid var(--color-border); }
 .stamp-plan .hint { margin: 0; font-size: 0.84rem; line-height: 1.25; }
 .stamp-plan .roll-stamps { color: var(--color-text); }

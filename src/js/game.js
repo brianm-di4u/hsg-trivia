@@ -509,11 +509,15 @@ export function answer(choice) {
         p.tickets += ECON.LANDMARK_PAY;
         if (isLandmarkCat(cat) && !p.stamps.includes(cat)) {
           const dist = DISTRICTS.find((d) => d.cat === cat);
+          const wasEligible = eligible(p);
           p.stamps.push(cat);
           earnedNewStamp = true;
           out.push(`Stamp earned: ${dist.stamp}!`);
-          const bell = finalLap(p);
-          if (bell) { earnedFinalLap = true; out.push(bell); }
+          const unlock = finalLap(p, wasEligible);
+          if (unlock) {
+            if (unlock.bell) earnedFinalLap = true;
+            out.push(unlock.text);
+          }
           pendingRecords.push({ ev: 'stamp', count: stampCount(p), d: dist.key });
         }
         out.push(`+${ECON.LANDMARK_PAY} tickets`);
@@ -752,14 +756,24 @@ export function rollOpportunities(dests, p = cur()) {
 }
 export const expressCost = (p = cur()) => (p.lap > 0 ? 0 : ECON.EXPRESS_COST); // a traveler holding the Final Lap ride pays nothing
 export function canExpress(p = cur()) { return T().phase === 'roll' && p.tickets >= expressCost(p) && expressTarget(p) !== null; }
-// S3-03 / W1-S5-07: the first traveler to hold every stamp rings the Final Lap bell: when trailing rivals exist, each may ride free Expresses; in solo (or when no trailing rivals exist), announce the open mountain climb without offering rival rides.
-function finalLap(p) {
-  const t = T(); if (!(ECON.FINAL_LAP_EXPRESS > 0) || t.lapBell || !eligible(p)) return '';
-  t.lapBell = true;
-  const others = t.players.filter((o) => o !== p && !eligible(o));
-  if (!others.length) return 'The Final Lap bell rings: the Mountain Trail is open — climb from Grand Promenade to the Tower!';
-  others.forEach((o) => { o.lap = ECON.FINAL_LAP_EXPRESS; });
-  return `The Final Lap bell rings: everyone else may ride ${ECON.FINAL_LAP_EXPRESS === 1 ? 'one free Express' : ECON.FINAL_LAP_EXPRESS + ' free Expresses'}.`;
+// S3-03 / W1-S5-07 / W6-S2-04: when a traveler crosses the stamp target, announce that the Mountain Trail is open from Grand Promenade to the Tower.
+// The first qualifier also rings the Final Lap bell so trailing rivals may ride free Expresses; subsequent qualifiers still receive the open-trail callout without a second bell.
+function finalLap(p, wasEligible = false) {
+  const t = T();
+  if (wasEligible || !eligible(p)) return null;
+  if (ECON.FINAL_LAP_EXPRESS > 0 && !t.lapBell) {
+    t.lapBell = true;
+    const others = t.players.filter((o) => o !== p && !eligible(o));
+    if (!others.length) {
+      return { text: 'The Final Lap bell rings: the Mountain Trail is open — climb from Grand Promenade to the Tower!', bell: true };
+    }
+    others.forEach((o) => { o.lap = ECON.FINAL_LAP_EXPRESS; });
+    return {
+      text: `The Final Lap bell rings: everyone else may ride ${ECON.FINAL_LAP_EXPRESS === 1 ? 'one free Express' : ECON.FINAL_LAP_EXPRESS + ' free Expresses'}. Your Mountain Trail is open — climb from Grand Promenade to the Tower!`,
+      bell: true,
+    };
+  }
+  return { text: 'Mountain Trail open: climb from Grand Promenade to the Tower!', bell: false };
 }
 export function express() {
   const t = T(); const p = cur(); if (!canExpress(p)) return false;

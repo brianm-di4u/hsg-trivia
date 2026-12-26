@@ -744,7 +744,7 @@ export const spaceLabel = (id) => {
     return cn ? `${base} · ${cn}` : base;
   }
   if (n.type === 'landmark') {
-    return `${base} · ${p.stamps.includes(n.cat) ? 'Stamp already held' : 'New stamp available'}`;
+    return `${base} · ${p.stamps.includes(n.cat) ? 'Stamp already held' : Game.eligible(p) ? 'Bonus stamp (optional)' : 'New stamp available'}`;
   }
   return labeled;
 };
@@ -828,8 +828,16 @@ function panelHTML() {
         const sc = specialCue(n);
         const specialTag = sc ? `<strong class="dsub special-cue">${esc(sc)}</strong>` : '';
         const stampHeld = n.type === 'landmark' && p.stamps.includes(n.cat);
+        const stampBonus = n.type === 'landmark' && !stampHeld && Game.eligible(p);
+        const stampCls = stampHeld ? 'held' : stampBonus ? 'bonus' : 'avail';
+        const stampAttr = stampHeld ? 'held' : stampBonus ? 'bonus' : 'available';
+        const stampText = stampHeld
+          ? `✔ Stamp held · +${ECON.LANDMARK_PAY} tickets`
+          : stampBonus
+            ? `Bonus stamp · +${ECON.LANDMARK_PAY} tickets`
+            : `Stamp available · +${ECON.LANDMARK_PAY} tickets`;
         const stampTag = n.type === 'landmark'
-          ? `<strong class="dsub stamp-state ${stampHeld ? 'held' : 'avail'}" data-stamp="${stampHeld ? 'held' : 'available'}">${stampHeld ? `✔ Stamp held · +${ECON.LANDMARK_PAY} tickets` : `Stamp available · +${ECON.LANDMARK_PAY} tickets`}</strong>`
+          ? `<strong class="dsub stamp-state ${stampCls}" data-stamp="${stampAttr}">${stampText}</strong>`
           : '';
         return `<li><button class="dest${i === t.sel ? ' sel' : ''}${n.type === 'landmark' ? ' lm' : ''}" data-act="choose" data-arg="${d.node}" data-key="dest${d.node}"${ai ? ' disabled' : ''} aria-current="${i === t.sel}">
           <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24, '', n.type === 'landmark') : ico(spIcon, '', 'currentColor', 24)}
@@ -963,7 +971,7 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
   const slam = answered && dist && (q.outcome || []).some((o) => o.startsWith('Stamp earned')) ? `<div class="slam" aria-hidden="true">${stampImg(dist, true, 104)}</div>` : '';
   const gain = answered && q.correct ? (q.outcome || []).find((o) => /^\+\d|^Won \d/.test(o)) : null;
   // Keep the stamp and payment together even on the last district.
-  const lap = (q.outcome || []).find(o => o.startsWith('The Final Lap'));
+  const lap = (q.outcome || []).find(o => o.startsWith('The Final Lap') || o.startsWith('Mountain Trail open'));
   const reward = (q.outcome || []).filter(o => o !== lap).map(o => o === gain ? `<span class="flyup">${esc(o)}</span>` : esc(o)).join(' · ');
   const fb = answered ? `<div class="fb ${q.correct ? 'ok' : 'bad'}" role="status">${slam}
       <p class="verdict">${verdict(q)} ${q.outcome && q.outcome.length ? `<span class="outcome">${reward}</span>` : ''}</p>

@@ -1154,14 +1154,19 @@ function drawTrailGate(ctx, open) {
   if (!pts.length) return;
   const mid = pts[Math.floor(pts.length / 2)];
   const x = mid[0], y = mid[1];
-  view.trailGate = { x, y, open: !!open };
+  view.trailGate = { x, y, open: !!open, promoted: !!open };
   const dark = view.theme === 'dark';
   ctx.save();
   ctx.translate(x, y);
+  if (open) {
+    ctx.strokeStyle = dark ? 'rgba(245,214,128,0.62)' : 'rgba(196,139,34,0.55)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(0, 0, 11.2, 0, Math.PI * 2); ctx.stroke();
+  }
   ctx.fillStyle = open ? (dark ? '#2B2316' : '#FBF6EA') : (dark ? '#252736' : '#EAE4D6');
   ctx.strokeStyle = open ? (dark ? '#E5B44A' : '#8A5A14') : (dark ? '#9CA6BC' : '#3B4458');
   ctx.lineWidth = 1.8;
-  ctx.beginPath(); ctx.arc(0, 0, 8.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, open ? 8.8 : 8.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   const ink = open ? (dark ? '#F5D680' : '#5A3808') : (dark ? '#E4E8F2' : '#1F2F5C');
   ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (open) {
@@ -1306,14 +1311,25 @@ function markSlot(x, y, rx, size, boxes) {
 function drawTravelMarks(ctx, trail, active, s) {
   const ids = destIds(trail);
   view.offsetTickets = [];
-  view.travelMarks = { tickets: [], checks: [], uncollected: [] };
+  view.travelMarks = { tickets: [], checks: [], uncollected: [], beacons: [] };
   const earnedCats = active ? new Set(distinctStamps(active.stamps)) : new Set();
   const landmarks = Object.entries(LANDMARK)
     .map(([cat, id]) => ({ cat, n: NODES[id] }))
     .filter(({ n }) => n && Number.isFinite(n.x) && Number.isFinite(n.y));
   const earned = active ? landmarks.filter(({ cat }) => earnedCats.has(cat)).map(({ n }) => n) : [];
   const uncollected = active ? landmarks.filter(({ cat }) => !earnedCats.has(cat)).map(({ n }) => n) : [];
-  if (!ids.length && !earned.length && !uncollected.length) return;
+  const el = !!(active && stampCount(active) >= trail.target);
+  const beacons = [];
+  if (el) {
+    const here = NODES[active.node];
+    if (!here?.spur && active.node !== TRAILHEAD && NODES[TRAILHEAD]) {
+      beacons.push({ kind: 'trailhead', n: NODES[TRAILHEAD] });
+    }
+    if (active.node !== TOWER && NODES[TOWER]) {
+      beacons.push({ kind: 'tower', n: NODES[TOWER] });
+    }
+  }
+  if (!ids.length && !earned.length && !uncollected.length && !beacons.length) return;
   const boxes = tokenLayout(trail).map(it => {
     const [x, y] = worldToScreen(it.x, it.y);
     const k = s * TOK.r * it.scale / TOK.unit;
@@ -1329,7 +1345,7 @@ function drawTravelMarks(ctx, trail, active, s) {
   }
   const targets = ids.map(id => NODES[id]).filter(n => n && Number.isFinite(n.x) && Number.isFinite(n.y));
   const seenSpace = new Set();
-  for (const n of [...targets, ...earned, ...uncollected]) {
+  for (const n of [...targets, ...beacons.map(b => b.n), ...earned, ...uncollected]) {
     if (seenSpace.has(n.id)) continue;
     seenSpace.add(n.id);
     const [x, y] = worldToScreen(n.x, n.y), r = spaceR(n) * s;
@@ -1359,6 +1375,30 @@ function drawTravelMarks(ctx, trail, active, s) {
     ctx.fillStyle = ctx.strokeStyle; ctx.fillText(String(i + 1), x, y);
   });
   ctx.globalAlpha = 1;
+  // W6-S2-04: once active stamps reach target, promote static high-contrast beacons on Grand Promenade (trailhead) and Mountain Tower.
+  for (const { kind, n } of beacons) {
+    const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 10, boxes);
+    view.travelMarks.beacons.push({ id: n.id, kind, x, y, r: 9.5 });
+    ctx.strokeStyle = '#F4C852'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, 8.8, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = CHOICE_INK; ctx.beginPath(); ctx.arc(x, y, 8.1, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = CHOICE_PAPER; ctx.lineWidth = 1.6; ctx.stroke();
+    if (kind === 'trailhead') {
+      ctx.strokeStyle = '#F4C852'; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x - 3.6, y + 0.6); ctx.lineTo(x, y - 3.4); ctx.lineTo(x + 3.6, y + 0.6);
+      ctx.moveTo(x - 3.6, y + 3.8); ctx.lineTo(x, y - 0.2); ctx.lineTo(x + 3.6, y + 3.8);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#F4C852'; ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? 2.1 : 4.9;
+        if (k) ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+        else ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      }
+      ctx.closePath(); ctx.fill();
+    }
+  }
   for (const n of earned) {
     const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 8, boxes);
     view.travelMarks.checks.push({ id: n.id, x, y, r: 7.5 });
@@ -1366,19 +1406,35 @@ function drawTravelMarks(ctx, trail, active, s) {
     ctx.strokeStyle = CHOICE_PAPER; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 3.5, y); ctx.lineTo(x - 0.6, y + 2.4); ctx.lineTo(x + 3.2, y - 2.6); ctx.stroke();
   }
-  // Static non-pulsing stamp-star pip on uncollected landmarks (LEGACY-CD-WF2-03, W6-S2-09); clears when earned.
+  // Static non-pulsing stamp-star pip on uncollected landmarks (LEGACY-CD-WF2-03, W6-S2-09).
+  // Post-target (W6-S2-04, CD-WF0-15): visually demote optional valley landmarks rather than erasing them.
+  const dark = view.theme === 'dark';
   for (const n of uncollected) {
-    const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 8, boxes);
-    view.travelMarks.uncollected.push({ id: n.id, cat: n.cat, x, y, r: 7.5 });
-    ctx.fillStyle = CHOICE_INK; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = CHOICE_PAPER; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.fillStyle = '#F4C852'; ctx.beginPath();
-    for (let k = 0; k < 10; k++) {
-      const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? 1.85 : 4.2;
-      if (k) ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-      else ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    if (el) {
+      const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 6, boxes);
+      view.travelMarks.uncollected.push({ id: n.id, cat: n.cat, x, y, r: 5.5, demoted: true });
+      ctx.fillStyle = dark ? '#2D3447' : '#DFD6C3'; ctx.beginPath(); ctx.arc(x, y, 4.6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = dark ? '#8D96AA' : '#6E6557'; ctx.lineWidth = 1.1; ctx.stroke();
+      ctx.fillStyle = dark ? '#B59A5A' : '#9A7B3C'; ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? 1.25 : 2.8;
+        if (k) ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+        else ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      }
+      ctx.closePath(); ctx.fill();
+    } else {
+      const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 8, boxes);
+      view.travelMarks.uncollected.push({ id: n.id, cat: n.cat, x, y, r: 7.5, demoted: false });
+      ctx.fillStyle = CHOICE_INK; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = CHOICE_PAPER; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#F4C852'; ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? 1.85 : 4.2;
+        if (k) ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+        else ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      }
+      ctx.closePath(); ctx.fill();
     }
-    ctx.closePath(); ctx.fill();
   }
   ctx.restore();
 }
