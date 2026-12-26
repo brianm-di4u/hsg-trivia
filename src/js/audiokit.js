@@ -376,7 +376,7 @@ export function makeAudioKit(ctx, out, opt = {}) {
     lap: (dst, t, v) => { const d = rr(1.4, 2.6), e = gain(0.0001, lowpass(rr(300, 520), dst)); e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(v, t + d * 0.4); e.gain.linearRampToValueAtTime(0.0001, t + d); noise(t, d + 0.05).connect(e); },
   };
   let scene = null;
-  const params = {};
+  const params = { day: 1, night: 0 };
   function aStart(def, at, fade) {
     const bus = gain(0.0001, ambBus), nodes = [bus], beds = [];
     for (const b of def.beds || []) {
@@ -388,7 +388,7 @@ export function makeAudioKit(ctx, out, opt = {}) {
       beds.push({ def: b, g });
     }
     bus.gain.setValueAtTime(0.0001, at); bus.gain.linearRampToValueAtTime(1, at + Math.max(fade, 0.02));
-    const sc = { def, bus, nodes, beds, spots: (def.spots || []).map((d) => ({ d, next: at + rr(0.3, d.every[1]) })) };
+    const sc = { def, bus, nodes, beds, spotCounts: {}, spots: (def.spots || []).map((d) => ({ d, next: at + rr(0.3, d.every[1]) })) };
     for (const k of Object.keys(params)) applyParam(sc, k, params[k], at, 0.01);
     return sc;
   }
@@ -403,6 +403,7 @@ export function makeAudioKit(ctx, out, opt = {}) {
     stop(fade = 1.5) { amb.play(null, { fade }); },
     level(v) { aLevel = v; if (!held) ambBus.gain.setTargetAtTime(v, ctx.currentTime, 0.05); },
     set(name, v, tc = 0.5) { params[name] = v; if (scene) applyParam(scene, name, v, ctx.currentTime, tc); },
+    info() { return { params: { ...params }, spots: scene ? { ...scene.spotCounts } : {} }; },
     get scene() { return scene && scene.def; },
   };
 
@@ -416,7 +417,12 @@ export function makeAudioKit(ctx, out, opt = {}) {
         let guard = 0;
         while (sp.next < T && guard++ < 400) {
           const on = sp.d.param ? (params[sp.d.param] ?? 0) : 1;
-          if (on > 0 && rnd() < on) { const p = sp.d.pan || [-0.5, 0.5], dst = panTo(rr(p[0], p[1]), scene.bus), v = (sp.d.gain ?? 0.05) * rr(0.6, 1); if (typeof sp.d.make === 'function') sp.d.make(ctx, dst, sp.next, rnd, v); else SPOT[sp.d.make](dst, sp.next, v); }
+          if (on > 0 && rnd() < on) {
+            const p = sp.d.pan || [-0.5, 0.5], dst = panTo(rr(p[0], p[1]), scene.bus), v = (sp.d.gain ?? 0.05) * rr(0.6, 1) * (on < 1 ? Math.sqrt(on) : 1);
+            if (typeof sp.d.make === 'function') sp.d.make(ctx, dst, sp.next, rnd, v); else SPOT[sp.d.make](dst, sp.next, v);
+            const mk = typeof sp.d.make === 'string' ? sp.d.make : 'fn';
+            scene.spotCounts[mk] = (scene.spotCounts[mk] || 0) + 1;
+          }
           sp.next += rr(sp.d.every[0], sp.d.every[1]);
         }
       }

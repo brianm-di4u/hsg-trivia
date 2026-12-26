@@ -231,7 +231,7 @@ function applySettings() {
   document.body.classList.toggle('motion-full', s.motion === 'full');
   document.body.classList.toggle('reduced', reduced);
   document.documentElement.style.fontSize = (16 * s.textScale) + 'px';
-
+  if (G.state && !ui.crash) syncSoundscape();
 }
 
 function syncSavedSettings() {
@@ -1324,10 +1324,12 @@ function syncSoundscape() {
     clockRem = q ? Math.max(0, q.timeLeft) : 0;
     tension = q && q.timeLeft <= 5 ? 1 : 0;
   }
-  const key = [music || 'none', ambience, wind.toFixed(2), tension, clock, clock ? Math.ceil(clockRem) : 0].join('|');
+  const rawNight = R.view.theme === 'dark' ? 1 : R.view.duskOn ? Math.max(0, Math.min(1, R.view.duskA || 0)) : 0;
+  const night = Math.round(rawNight * 20) / 20;
+  const key = [music || 'none', ambience, wind.toFixed(2), night.toFixed(2), tension, clock, clock ? Math.ceil(clockRem) : 0].join('|');
   if (key !== soundKey) {
     soundKey = key;
-    setSoundscape(musicFade !== undefined ? { music, ambience, wind, tension, clock, clockRem, musicFade } : { music, ambience, wind, tension, clock, clockRem });
+    setSoundscape(musicFade !== undefined ? { music, ambience, wind, night, tension, clock, clockRem, musicFade } : { music, ambience, wind, night, tension, clock, clockRem });
   }
 }
 onResultCadenceEnd(syncSoundscape);

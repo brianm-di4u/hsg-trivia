@@ -95,7 +95,12 @@ function applyGains(now) {
 // Tier 2 win has a long pad running from 0.6 s + 0.45 s attack + 2.1 s decay = 3.15 s.
 export const RESULT_CADENCE_MS = { consolation: 950, win0: 2050, win1: 2050, win2: 3250 };
 export const RESULT_OUTGOING_FADE = 0.35;
-let want = { music: null, ambience: null, wind: 0, tension: 0, clock: 0, clockRem: 0 };
+// W6-S5-06: Daytime bird spots attenuate smoothly through Dusk and silence at grade >= 0.7 (matching sky flock fade).
+export const dayLevelFromNight = (night = 0) => {
+  const g = Math.max(0, Math.min(1, Number(night) || 0));
+  return g >= 0.7 ? 0 : +((0.7 - g) / 0.7).toFixed(4);
+};
+let want = { music: null, ambience: null, wind: 0, night: 0, tension: 0, clock: 0, clockRem: 0 };
 let resultCadence = null, resultCadenceSeq = 0, resultCadenceCb = null;
 export function onResultCadenceEnd(fn) { resultCadenceCb = typeof fn === 'function' ? fn : null; }
 export function activeResultCadence() {
@@ -138,12 +143,19 @@ function syncLayerLevels() {
   kit.music.level(m ? MUSIC_LEVEL : 0);
   kit.amb.level(a ? AMB_LEVEL : 0);
 }
+function applyAmbParams() {
+  if (!kit) return;
+  const night = Math.max(0, Math.min(1, Number(want.night) || 0));
+  kit.amb.set('wind', want.wind);
+  kit.amb.set('night', night);
+  kit.amb.set('day', dayLevelFromNight(night));
+}
 function applyLayers(stopFade = 0.6) {
   if (!kit || kit.held || !ac || ac.state !== 'running') return;
   const m = opts.on && opts.music, a = opts.on && opts.ambience;
   kit.music.level(m ? MUSIC_LEVEL : 0); kit.amb.level(a ? AMB_LEVEL : 0);
   kit.music.setClock(!!want.clock, want.clock ? want.clockRem : 0);
-  kit.music.intensity(want.tension); kit.amb.set('wind', want.wind);
+  kit.music.intensity(want.tension); applyAmbParams();
   if (m && want.music && SCORES[want.music]) kit.music.play(SCORES[want.music], { fade: 1.8 }); else kit.music.stop(stopFade);
   if (a && want.ambience && SCENES[want.ambience]) kit.amb.play(SCENES[want.ambience], { fade: 3 }); else kit.amb.stop(1);
   if ((m && want.music && SCORES[want.music]) || (a && want.ambience && SCENES[want.ambience]) || kit.retiring > 0) kit.start();
@@ -155,7 +167,7 @@ export function setSoundscape(next) {
   const changed = ['music', 'ambience'].some((k) => rest[k] !== undefined && rest[k] !== want[k]);
   want = { ...want, ...rest };
   if (changed) applyLayers(typeof musicFade === 'number' ? musicFade : 0.6);
-  else if (kit) { kit.music.setClock(!!want.clock, want.clock ? want.clockRem : 0); kit.music.intensity(want.tension); kit.amb.set('wind', want.wind); }
+  else if (kit) { kit.music.setClock(!!want.clock, want.clock ? want.clockRem : 0); kit.music.intensity(want.tension); applyAmbParams(); }
 }
 
 export function setAudio({ on, volume, effects, music, ambience, softSteam }) {
@@ -604,6 +616,8 @@ export const audioInfo = () => ({
   holds: { hidden: held, paused, host: hostHold, muted: !opts.on, interrupted: !!ac && ac.state !== 'running' },
   music: kit && kit.music.score ? Object.keys(SCORES).find((k) => SCORES[k] === kit.music.score) : null,
   ambience: kit && kit.amb.scene ? Object.keys(SCENES).find((k) => SCENES[k] === kit.amb.scene) : null,
+  ambParams: kit?.amb.info ? kit.amb.info().params : { day: dayLevelFromNight(want.night), night: Math.max(0, Math.min(1, Number(want.night) || 0)) },
+  ambSpots: kit?.amb.info ? kit.amb.info().spots : {},
   gains: { master: master ? master.gain.value : null, sfx: sfxIn ? sfxIn.gain.value : null },
   musicBus: kit?.music.levels ? kit.music.levels() : null,
   cadence: activeResultCadence(),
@@ -652,9 +666,19 @@ export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAUL
     }
     if (SCENES[name]) {
       if (typeof o?.wind === 'number') k.amb.set('wind', o.wind, 0.01);
+      if (typeof o?.night === 'number') {
+        const n = Math.max(0, Math.min(1, o.night));
+        k.amb.set('night', n, 0.01);
+        k.amb.set('day', dayLevelFromNight(n), 0.01);
+      }
       k.amb.play(SCENES[name], { fade: 0.02, at: 0 });
       k.scheduleUntil(seconds);
-      return () => ({ scene: name, ...(typeof o?.wind === 'number' ? { wind: o.wind } : {}) });
+      return () => ({
+        scene: name,
+        ...(typeof o?.wind === 'number' ? { wind: o.wind } : {}),
+        ...(typeof o?.night === 'number' ? { night: Math.max(0, Math.min(1, o.night)), day: dayLevelFromNight(o.night) } : {}),
+        spots: k.amb.info().spots,
+      });
     }
     if (name === 'mix') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); cue('win', 5, { tier: 2 }); return () => k.music.info(); }
     if (name === 'busy' || name === 'final-lap') { k.music.play(SCORES.board, { fade: 0.02, at: 0 }); k.amb.play(SCENES.row, { fade: 0.02, at: 0 }); k.scheduleUntil(seconds); for (const n of ['stamp', 'correct']) cue(n, 5, { streak: 3, i: 2 }); if (name === 'final-lap') cue('bell', 5); cue('coin', 5.34); return () => k.music.info(); }

@@ -57,7 +57,7 @@ const steamAir = { type: 'bandpass', freq: 2400, q: 0.6, gain: 0.012, pan: 0.3, 
 
 export const SCENES = {
   // Title and menus: the whole valley at once, a long way off.
-  valley: { beds: [water, steamAir], spots: [{ make: 'burble', every: [3, 8], gain: 0.04 }, { make: 'hiss', every: [10, 22], gain: 0.03 }, { make: 'bird', every: [9, 20], gain: 0.02 }, trolley] },
+  valley: { beds: [water, steamAir], spots: [{ make: 'burble', every: [3, 8], gain: 0.04 }, { make: 'hiss', every: [10, 22], gain: 0.03 }, { make: 'bird', every: [9, 20], gain: 0.02, param: 'day' }, trolley] },
   // Bathhouse Row: warm water in stone, steam, drips.
   row: { beds: [water, steamAir], spots: [{ make: 'drip', every: [1.5, 5], gain: 0.045 }, { make: 'hiss', every: [8, 16], gain: 0.035 }, trolley] },
   // Bridge Street: the creek under the street.
@@ -71,18 +71,18 @@ export const SCENES = {
     spots: [{ make: 'swell', every: [5, 10], gain: 0.05 }, { make: 'bell', every: [14, 30], gain: 0.03 }] },
   // The Lakes: small waves on a shore, birds.
   lakes: { beds: [{ type: 'lowpass', freq: 300, gain: 0.07, lfo: { rate: 0.2, depth: 0.8 }, flfo: { rate: 0.03, depth: 80 } }, { type: 'lowpass', freq: 900, gain: 0.02, lfo: { rate: 0.13, depth: 0.6 }, pan: -0.3 }],
-    spots: [{ make: 'lap', every: [2, 5], gain: 0.05 }, { make: 'bird', every: [3, 8], gain: 0.025 }, { make: 'bird', every: [7, 15], gain: 0.018, pan: [0.3, 0.8] }] },
+    spots: [{ make: 'lap', every: [2, 5], gain: 0.05 }, { make: 'bird', every: [3, 8], gain: 0.025, param: 'day' }, { make: 'bird', every: [7, 15], gain: 0.018, pan: [0.3, 0.8], param: 'day' }] },
   // The Ballfields: open air, a faint far crowd.
   ballfields: { beds: [{ type: 'lowpass', freq: 380, gain: 0.05, lfo: { rate: 0.09, depth: 0.7 }, flfo: { rate: 0.04, depth: 120 } }, { type: 'bandpass', freq: 800, q: 0.5, gain: 0.012, lfo: { rate: 0.17, depth: 0.8 }, pan: 0.4 }],
-    spots: [{ make: 'bird', every: [5, 12], gain: 0.025 }, { make: 'swell', every: [10, 20], gain: 0.03, pan: [0.3, 0.8] }, trolley] },
+    spots: [{ make: 'bird', every: [5, 12], gain: 0.025, param: 'day' }, { make: 'swell', every: [10, 20], gain: 0.03, pan: [0.3, 0.8] }, trolley] },
   // Happy Hollow: a cold spring in the trees.
   hollow: { beds: [{ type: 'bandpass', freq: 700, q: 0.8, gain: 0.04, lfo: { rate: 0.1, depth: 0.5 }, flfo: { rate: 0.07, depth: 180 } }, { type: 'lowpass', freq: 340, gain: 0.04, lfo: { rate: 0.06, depth: 0.7 } }],
-    spots: [{ make: 'burble', every: [2, 6], gain: 0.04 }, { make: 'bird', every: [4, 11], gain: 0.025 }, { make: 'drip', every: [5, 12], gain: 0.03 }] },
+    spots: [{ make: 'burble', every: [2, 6], gain: 0.04 }, { make: 'bird', every: [4, 11], gain: 0.025, param: 'day' }, { make: 'drip', every: [5, 12], gain: 0.03 }] },
   // Park Avenue: breeze, birds, the trolley.
   park: { beds: [{ type: 'lowpass', freq: 420, gain: 0.05, lfo: { rate: 0.08, depth: 0.6 }, flfo: { rate: 0.05, depth: 130 } }, steamAir],
-    spots: [{ make: 'bird', every: [3, 9], gain: 0.025 }, { make: 'trolley', every: [12, 26], gain: 0.03, pan: [-0.8, -0.3] }] },
+    spots: [{ make: 'bird', every: [3, 9], gain: 0.025, param: 'day' }, { make: 'trolley', every: [12, 26], gain: 0.03, pan: [-0.8, -0.3] }] },
   // The mountain spur: wind that grows toward the Tower, birds.
   mountain: { beds: [{ type: 'lowpass', freq: 380, gain: 0.06, lfo: { rate: 0.09, depth: 0.7 }, flfo: { rate: 0.04, depth: 120 }, param: 'wind', range: [0.5, 1.6] },
       { type: 'bandpass', freq: 1100, q: 0.5, gain: 0.01, lfo: { rate: 0.12, depth: 0.9 }, param: 'wind', range: [0.2, 1.8], pan: -0.3 }],
-    spots: [{ make: 'bird', every: [5, 14], gain: 0.022 }, { make: 'bird', every: [9, 20], gain: 0.016, pan: [-0.8, -0.3] }] },
+    spots: [{ make: 'bird', every: [5, 14], gain: 0.022, param: 'day' }, { make: 'bird', every: [9, 20], gain: 0.016, pan: [-0.8, -0.3], param: 'day' }] },
 };
