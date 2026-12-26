@@ -1586,7 +1586,7 @@ export function toastAchievements(ids, { delayMs = 0, finish = false } = {}) {
       const unlock = achUnlocks(a);
       return {
         kind: 'achievement', id: a.id, k: 'Achievement', name: a.name,
-        text: unlock ? `${unlock} · ${a.text}` : a.text, unlock,
+        text: unlock ? `${unlock} · ${a.text}` : a.text, unlock, desc: a.text,
         ms: 4200, announced: false, seenMs: 0, delayLeft: Math.max(0, delayMs), readyAt: 0,
         finish: !!finish,
         originTrip: ep?.trip || null,
@@ -1635,7 +1635,10 @@ function nextToast() {
   if (a.kind === 'departure' && !departureAllowed()) { nextToast(); return; }
   toastBusy = true; toastExiting = false; toastNow = a; toastShownAt = performance.now();
   el.dataset.kind = a.kind || 'notice';
-  el.innerHTML = `<div class="toast-i">${a.k ? `<span class="toast-k">${esc(a.k)}</span>` : ''}<strong>${esc(a.name)}</strong>${a.text ? `<span>${esc(a.text)}</span>` : ''}</div>`;
+  const body = a.unlock && a.desc
+    ? `<span class="toast-body"><span class="toast-unlock">${esc(a.unlock)}</span><span class="toast-desc"> · ${esc(a.desc)}</span></span>`
+    : a.text ? `<span class="toast-body">${esc(a.text)}</span>` : '';
+  el.innerHTML = `<div class="toast-i">${a.k ? `<span class="toast-k">${esc(a.k)}</span>` : ''}<strong>${esc(a.name)}</strong>${body}</div>`;
   el.classList.add('on');
   syncToastHeight();
   if (a.kind === 'achievement' && !a.announced) {
