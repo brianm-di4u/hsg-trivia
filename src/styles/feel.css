@@ -552,7 +552,9 @@ body.scene-game:has(#modal:not([hidden]):not(.dock):not(.blocking)) #toast {
   }
 }
 @media (max-width: 540px) {
-  body.scene-game #toast .toast-i > span:not(.toast-k) { display: none; }
+  body.scene-game #toast .toast-i { gap: 4px 6px; padding: 2px 8px; }
+  body.scene-game #toast .toast-i:has(> span:not(.toast-k)) strong { flex: 0 0 auto; max-width: 68%; }
+  body.scene-game #toast .toast-i > span:not(.toast-k) { flex: 0 1 auto; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   :root { --toast-lane: 28px; }
