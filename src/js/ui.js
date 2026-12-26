@@ -77,6 +77,15 @@ function cardArt(q) {
   for (const [re, key, name] of SUBJECT_ART) if (re.test(text) && Assets.has('land-' + key)) return { key: 'land-' + key, src: readyArtSrc('land-' + key), name };
   const d = DIST_OF[q.category]; return d && Assets.has('land-' + d.key) ? { key: 'land-' + d.key, src: readyArtSrc('land-' + d.key), name: d.name } : null;
 }
+// Unified pre-answer metadata fairness guard (W6-P-N01 / CD-WF6-27): withhold spoiling/misdirecting metadata until answered.
+const CHOICE_DATE_RE = /\b(?:1[4-9]\d{2}|20[012]\d|1[4-9]\d0s|20[012]0s)\b/;
+export function hasDateChoice(q) {
+  return Array.isArray(q?.choices) && q.choices.some((c) => CHOICE_DATE_RE.test(String(c || '')));
+}
+export function preAnswerMetadataGuard(q) {
+  const answered = q?.chosen !== null && q?.chosen !== undefined;
+  return { showPeriod: answered || !hasDateChoice(q), showBanner: true };
+}
 const STAMP_ROT = { row: -9, bridge: 6, central: -4, oaklawn: 8, lakes: -7, ballfields: 5, hollow: -11, park: 7 };
 const stampImg = (d, have, size = 92) => {
   const key = 'stamp-' + d.key;
@@ -966,7 +975,9 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
     return `<button class="${cls}" data-act="answer" data-arg="${i}" data-key="ans${i}"${answered || gone || !canAnswer ? ' disabled' : ''}${!answered && !gone && canAnswer && i === q.choices.findIndex((_, j) => !q.removed.includes(j)) ? ' data-autofocus' : ''}><span class="key">${'ABCD'[i]}</span><span class="atext">${esc(txt)}</span>${mark}</button>`;
   }).join('');
   const dist = DIST_OF[q.category];
-  const art = cardArt(q); const banner = art && art.src;
+  const art = cardArt(q);
+  const { showPeriod } = preAnswerMetadataGuard(q, art);
+  const banner = art && art.src;
   const prefix = q.purpose === 'quiz' ? 'solo-' : '';
   const slam = answered && dist && (q.outcome || []).some((o) => o.startsWith('Stamp earned')) ? `<div class="slam" aria-hidden="true">${stampImg(dist, true, 104)}</div>` : '';
   const gain = answered && q.correct ? (q.outcome || []).find((o) => /^\+\d|^Won \d/.test(o)) : null;
@@ -995,7 +1006,7 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
     <div class="answers">${answers}</div>
     ${!answered && allowLifeline ? `<div class="qtools">${btn('lifeline', `${q.purpose === 'summit' ? 'Summit hint' : 'Ask the bellhop · 50/50'} · ${plural(Game.lifelineCost(q), 'ticket')}`, { cls: 'ghost small', hint: 'F', dis: tickets < Game.lifelineCost(q) || q.removed.length > 0 })}</div>` : ''}
     ${restored}${notes}
-    <div class="qmeta">${DIFF_LABEL[q.difficulty]} · <span class="qperiod">Question period: ${esc(eraTag(q.era) || eraName(q.era))}</span></div>
+    <div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${showPeriod ? `<span class="qperiod">Question period: ${esc(eraTag(q.era) || eraName(q.era))}</span>` : 'Period shown after answer'}</div>
     ${banner ? `<div class="qbanner"><img class="qart" data-art="${art.key}" src="${banner}" alt="" aria-hidden="true"><span class="qcap">Illustration · ${esc(art.name)}</span></div>` : ''}
   </div>`;
 }

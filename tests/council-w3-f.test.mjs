@@ -247,11 +247,12 @@ export const tests = [
       t.expect(!/♨/.test(share) && /^[●○]{7} {2}/m.test(share), 'the share row is seven plain circles: ' + JSON.stringify(share));
     },
   },
-  // ---------------- S4-04 (updated per W2-S2-03 / CD-WF2-15) ----------------
+  // ---------------- S4-04 (updated per W2-S2-03 / CD-WF2-15; seeded per W6-P-N01 / CD-WF6-27) ----------------
   {
     name: 'S4-04 the painting under a question takes the colour of its era and says the period',
     async run(t) {
-      await t.game('newGame', { mode: 'era', era: 'gilded-spa' });
+      await t.game('setState', { asked: [] });
+      await t.game('newGame', { mode: 'era', era: 'gilded-spa', seed: 1 });
       await waitFor(t, (s) => s.scene === 'quiz' && s.question, 6000, 'the era quiz');
       await t.waitForStable(8000);
       const look = () => t.page.evaluate(() => {
@@ -273,7 +274,8 @@ export const tests = [
       t.expect(a.periodB <= a.capT, 'the question period sits above the illustration caption');
       await t.shot('S4-04-era-gilded');
       for (const [era, wantPeriod] of [['modern', /Modern Spa City 2000–2026/], ['roaring', /Roaring Spa Town 1921–1946/], ['midcentury', /Midcentury Vapors 1947–1967/]]) {
-        await t.game('newGame', { mode: 'era', era });
+        await t.game('setState', { asked: [] });
+        await t.game('newGame', { mode: 'era', era, seed: 1 });
         await waitFor(t, (s) => s.scene === 'quiz' && s.question, 6000, 'the ' + era + ' quiz');
         await t.waitForStable(8000);
         const b = await look();
