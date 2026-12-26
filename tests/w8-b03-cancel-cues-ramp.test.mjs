@@ -194,6 +194,10 @@ export const tests = [
         return res;
       }
 
+      const hasSoftStop = (s, rampEnd) => s.stops.some(
+        (st) => st.rawWhen !== null && st.rawWhen >= rampEnd + 0.004 && st.rawWhen <= rampEnd + 0.015 && st.dt >= 0.006 && st.dt <= 0.03,
+      );
+
       // 1. Live Pause (setAudioPaused(true) via Pause menu) during win tier 2:
       const pauseRes = await runTrigger({
         label: 'pause/win',
@@ -209,7 +213,7 @@ export const tests = [
         `pause/win: scheduled ~12 ms exponential ramp to <=0.0001 on started voices: ${JSON.stringify(pauseRes.newRamps)}`);
       t.expect(pauseRes.started.every((s) => s.disconnectedAt === null),
         `pause/win: zero immediate 0 ms disconnect on started voices: ${JSON.stringify(pauseRes.started)}`);
-      t.expect(pauseRes.started.every((s) => s.stops.some((st) => st.rawWhen !== null && st.dt >= 0.012 && st.dt <= 0.03)),
+      t.expect(pauseRes.started.every((s) => hasSoftStop(s, pauseStartedRamps[0].endTime)),
         `pause/win: started voices schedule stop(~tNow+17ms) after 12ms ramp: ${JSON.stringify(pauseRes.started)}`);
       t.expect(pauseRes.future.every((s) => s.disconnectedAt !== null),
         `pause/win: future-scheduled voices canceled and disconnected immediately`);
@@ -228,7 +232,7 @@ export const tests = [
         `mute/steam: scheduled ~12 ms exponential ramp on started steam voice: ${JSON.stringify(muteRes.newRamps)}`);
       t.expect(muteRes.started.every((s) => s.disconnectedAt === null),
         `mute/steam: zero immediate 0 ms disconnect on running context`);
-      t.expect(muteRes.started.every((s) => s.stops.some((st) => st.rawWhen !== null && st.dt >= 0.012 && st.dt <= 0.03)),
+      t.expect(muteRes.started.every((s) => hasSoftStop(s, muteRamps[0].endTime)),
         `mute/steam: started steam schedules stop(~tNow+17ms) after ramp`);
 
       // 3. Live Scene exit (scene('title')) during win tier 2:
@@ -244,6 +248,8 @@ export const tests = [
         `scene/win: scheduled ~12 ms exponential ramp on started voices during scene('title'): ${JSON.stringify(sceneRes.newRamps)}`);
       t.expect(sceneRes.started.every((s) => s.disconnectedAt === null),
         `scene/win: zero immediate 0 ms disconnect on started voices during scene('title')`);
+      t.expect(sceneRes.started.every((s) => hasSoftStop(s, sceneRamps[0].endTime)),
+        `scene/win: started voices schedule stop(~tNow+17ms) after 12ms ramp during scene('title')`);
 
       // 4. Hidden tab parkHidden(): MUST retain immediate 0 ms stop() + disconnect() with zero 12 ms ramp before suspend!
       const hideRes = await runTrigger({
