@@ -48,6 +48,8 @@ export const tests = [
     try {
       await other.goto(t.page.url());
       await other.evaluate(([k, raw, backup]) => { localStorage.setItem(k + '.bad', backup); localStorage.setItem(k, raw); }, [key, future, sentinel]);
+      await t.page.bringToFront();
+      await t.page.waitForFunction(() => document.visibilityState === 'visible', null, { timeout: 3000 });
       await t.page.keyboard.press('m');
       await t.page.waitForFunction(() => document.querySelector('#live').textContent.includes('newer version'), null, { timeout: 3000 });
       assert.match(await t.page.locator('.save-warn:visible').innerText(), /newer version/);

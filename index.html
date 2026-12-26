@@ -5889,6 +5889,7 @@ return true;
 }
 function announceStorageFailure(on){
 const live=$('#live');
+if(!live)return;
 const warning=live.querySelector('[data-save]');
 if(!on){warning?.remove();return;}
 if(warning)return;
@@ -5897,12 +5898,25 @@ span.dataset.save='';
 span.textContent='Progress is not being saved in this browser. ';
 live.prepend(span);
 }
+function announceNewerSave(on){
+const live=$('#live');
+if(!live)return;
+const warning=live.querySelector('[data-newer]');
+if(!on){warning?.remove();return;}
+if(warning)return;
+const span=document.createElement('span');
+span.dataset.newer='';
+span.textContent=NEWER_SAVE_NOTE+' ';
+live.prepend(span);
+}
+let announceTimer=0;
 function announce(msg){
 const live=$('#live');
 if(!live)return;
+clearTimeout(announceTimer);
 const clear=()=>{if(live.lastChild?.nodeType===Node.TEXT_NODE)live.lastChild.remove();};
 clear();
-setTimeout(()=>{clear();live.append(msg);},30);
+announceTimer=setTimeout(()=>{announceTimer=0;clear();live.append(msg);},30);
 }
 const SCENES=['title','setup','game','quiz','era','results','help','settings','win','record'];
 function showScene(name){
@@ -7306,7 +7320,7 @@ if(num){const words=left+' s';if(num.textContent!==words)num.textContent=words;n
 bar.style.width=(100*Math.max(0,q.timeLeft)/q.timeMax).toFixed(1)+'%';bar.classList.toggle('low',q.timeLeft<5);}
 }
 
-return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, repaintIcons, spaceLabel, quizTier, DEPARTURE_MS, coachTexts, objective, markDestination, previewTravelStop, resetGauge, settleGauge, announceStorageFailure, announce, showScene, blockingSheet, passportLocked, update, revealControl, syncScrollCue, fitChoices, leaderOf, confidenceBadgeHTML, confidenceNoteHTML, reviewRowHTML, questionCardHTML, showCrash, winOrder, winLine, syncToastHeight, toastAchievements, clearFinishToasts, notice, syncToast, departure, coachTick, coachAction, syncLifecycle, updateTimerBar };
+return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, repaintIcons, spaceLabel, quizTier, DEPARTURE_MS, coachTexts, objective, markDestination, previewTravelStop, resetGauge, settleGauge, announceStorageFailure, announceNewerSave, announce, showScene, blockingSheet, passportLocked, update, revealControl, syncScrollCue, fitChoices, leaderOf, confidenceBadgeHTML, confidenceNoteHTML, reviewRowHTML, questionCardHTML, showCrash, winOrder, winLine, syncToastHeight, toastAchievements, clearFinishToasts, notice, syncToast, departure, coachTick, coachAction, syncLifecycle, updateTimerBar };
 })();
 
 // ── js/main.js
@@ -7340,10 +7354,13 @@ else if(typeof d==='boolean')out[k]=typeof v==='boolean'?v:k==='seenCoach'||k===
 }
 return out;
 };
-G.save=createSaveStore({onNewer(){UI.announce(UI.NEWER_SAVE_NOTE);},onConflict(){
+G.save=createSaveStore({onNewer(){
+UI.announceNewerSave(true);
+if(G.state)UI.update();
+},onConflict(){
 ui.saveConflict=true;
 UI.announce('The saved trip changed in another tab. This trip will not overwrite it.');
-UI.update();
+if(G.state)UI.update();
 }});
 G.today=()=>(window.__TEST_DATE__||todayISO());
 let saveWarned=false;

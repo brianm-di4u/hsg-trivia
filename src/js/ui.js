@@ -305,6 +305,7 @@ function write(el, html, key) {
 // in the live region until recovery, independent of short gameplay messages.
 export function announceStorageFailure(on) {
   const live = $('#live');
+  if (!live) return;
   const warning = live.querySelector('[data-save]');
   if (!on) { warning?.remove(); return; }
   if (warning) return;
@@ -313,12 +314,25 @@ export function announceStorageFailure(on) {
   span.textContent = 'Progress is not being saved in this browser. ';
   live.prepend(span);
 }
+export function announceNewerSave(on) {
+  const live = $('#live');
+  if (!live) return;
+  const warning = live.querySelector('[data-newer]');
+  if (!on) { warning?.remove(); return; }
+  if (warning) return;
+  const span = document.createElement('span');
+  span.dataset.newer = '';
+  span.textContent = NEWER_SAVE_NOTE + ' ';
+  live.prepend(span);
+}
+let announceTimer = 0;
 export function announce(msg) {
   const live = $('#live');
   if (!live) return;
+  clearTimeout(announceTimer);
   const clear = () => { if (live.lastChild?.nodeType === Node.TEXT_NODE) live.lastChild.remove(); };
   clear();
-  setTimeout(() => { clear(); live.append(msg); }, 30);
+  announceTimer = setTimeout(() => { announceTimer = 0; clear(); live.append(msg); }, 30);
 }
 
 // ---------- scenes ----------

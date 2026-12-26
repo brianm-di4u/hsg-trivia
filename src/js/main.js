@@ -36,10 +36,13 @@ const validSettings = (s) => {
 };
 
 // ---------- save ----------
-G.save = createSaveStore({ onNewer() { UI.announce(UI.NEWER_SAVE_NOTE); }, onConflict() {
+G.save = createSaveStore({ onNewer() {
+  UI.announceNewerSave(true);
+  if (G.state) UI.update();
+}, onConflict() {
   ui.saveConflict = true;
   UI.announce('The saved trip changed in another tab. This trip will not overwrite it.');
-  UI.update();
+  if (G.state) UI.update();
 } });
 G.today = () => (window.__TEST_DATE__ || todayISO());
 
