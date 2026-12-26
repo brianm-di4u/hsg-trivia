@@ -101,8 +101,8 @@ export const AI_PACE = {
   fast: { factor: 1, cap: 220, hop: 0.35 },
 };
 export const DEFAULT_AI_SPEED = 'brisk';
-// S3-11: roughly how long a trip takes. Median rounds are from tools/econ-sim.mjs (Medium travelers, 80 games a row, seeds 1000 and up; index = travelers - 1).
-export const TRIP_ROUNDS = { 4: [28, 23, 20, 20, 19, 18], 6: [41, 36, 34, 33, 31, 29], 8: [58, 50, 45, 43, 42, 42] };
+// S3-11 / W6-S3-07: roughly how long a trip takes. Median rounds recalibrated from tools/econ-sim.mjs (Medium travelers, 300+ games a cell, seeds 1000+; index = travelers - 1).
+export const TRIP_ROUNDS = { 4: [24, 19, 17, 16, 15, 14], 6: [36, 29, 26, 25, 24, 23], 8: [51, 42, 40, 37, 36, 33] };
 const LEVEL_ROUNDS = { easy: 1.2, medium: 1, hard: 0.8 }; // a table of Easy computers took 43 rounds where Medium took 36, Hard 28 to 29
 const TURN_SECONDS = { human: 20, normal: 6.6, brisk: 3.7, fast: 1.5 }; // computer turns are measured (PACE=... tools/econ-sim.mjs); a human turn (roll, choose, answer, read) is a plain guess
 // Minutes for a trip: the seats are { kind, level }, the target is 4, 6 or 8.
