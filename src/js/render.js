@@ -18,7 +18,7 @@ export const TOK = { w: 208, h: 240, fx: 104, fy: 169.5, unit: 66.67, r: 20 };
 export const view = {
   canvas: null, ctx: null, w: 0, h: 0, dpr: 1, theme: 'light', T: THEMES.light, fontsReady: false,
   cache: null, cacheKey: '', cacheBase: '', cacheBuilds: 0, resizedAt: -1e9, settleMs: 150, settleTimer: 0, cam: { x: BW / 2, y: BH / 2, z: 1 }, camTarget: { x: BW / 2, y: BH / 2, z: 1 },
-  duskOn: false, duskA: 0, duskStep: 0, mode: 'fit', backdrop: true, reduced: false, tok: {}, anims: [], particles: [], fx: { slump: 0, chill: 0 }, drag: null, manual: false, time: 0,
+  duskOn: false, duskA: 0, duskStep: 0, duskGliding: false, mode: 'fit', backdrop: true, reduced: false, tok: {}, anims: [], particles: [], fx: { slump: 0, chill: 0 }, drag: null, manual: false, time: 0,
   edge: 0, gl: 0, gr: 0, lost: false, recoveries: 0, onRestore: null, travelOffer: null, rev: 0, paintedRev: 0, dirty: true,
 };
 export function markDirty() { view.rev = (view.rev | 0) + 1; view.dirty = true; }
@@ -29,7 +29,7 @@ for (const e of GEO.edges || []) { EDGE_PTS.set(e.a + ',' + e.b, e.pts); EDGE_PT
 const edgePts = (a, b) => EDGE_PTS.get(a + ',' + b) || [[NODES[a].x, NODES[a].y], [NODES[b].x, NODES[b].y]];
 
 export function initView(canvas) {
-  view.canvas = canvas; view.ctx = canvas.getContext('2d');
+  view.canvas = canvas; view.ctx = canvas.getContext('2d', { alpha: false });
   const ro = new ResizeObserver(() => { view.resizedAt = performance.now(); resize(); }); ro.observe(canvas.parentElement);
   // Zoom's label changes width with the view, the font and the text size.
   const tools = new ResizeObserver(measureZoom);
@@ -85,15 +85,18 @@ export function setTheme(name) {
   view.theme = name; view.T = THEMES[name]; view.cacheKey = ''; markDirty();
 }
 
-// S4-08 / W3-P-N03: the 'Day to dusk' theme lets the painted night come in over the day board as the trip goes on:
+// S4-08 / W3-P-N03 / W6-S6-01: the 'Day to dusk' theme lets the painted night come in over the day board as the trip goes on:
 // the leader's stamps as a share of the target take it to DUSK_AT_STAMPS (golden hour when the last stamp lands),
-// and a qualified occupant standing on the Mountain Tower (TOWER, node 69) takes it to DUSK_AT_SUMMIT. The cache is rebuilt each 0.1.
+// and a qualified occupant standing on the Mountain Tower (TOWER, node 69) takes it to DUSK_AT_SUMMIT.
+// While view.duskA glides or pawn motion is active, drawDuskGlide() renders a lightweight viewport-sized twilight/lantern
+// pass and defers the single view.cache rebake until settled (avoiding 7-9 stepped synchronous cache rebuilds).
 export const DUSK_AT_STAMPS = 0.55, DUSK_AT_SUMMIT = 0.85, DUSK_SPEED = 0.25; // per second: a stamp's step takes a couple of seconds to arrive
+const DUSK_SETTLE_EPS = 0.005;
 export function setDusk(on) {
   const next = !!on;
   if (view.duskOn !== next) {
     view.duskOn = next;
-    if (!next) { view.duskA = 0; view.duskStep = 0; }
+    if (!next) { view.duskA = 0; view.duskStep = 0; view.duskGliding = false; }
     view.cacheKey = ''; markDirty();
   }
 }
@@ -106,10 +109,24 @@ export function duskGoal(st) {
   return atTower ? DUSK_AT_SUMMIT : DUSK_AT_STAMPS * Math.min(1, most / target);
 }
 function stepDusk(st, dt) {
+  if (!view.duskOn) { view.duskGliding = false; return; }
   const goal = duskGoal(st);
   view.duskA = view.reduced ? goal : view.duskA + Math.max(-DUSK_SPEED * dt, Math.min(DUSK_SPEED * dt, goal - view.duskA));
-  const step = Math.round(view.duskA * 10) / 10;
-  if (step !== view.duskStep) { view.duskStep = step; markDirty(); }
+  const targetStep = Math.round(goal * 10) / 10;
+  const atGoal = Math.abs(view.duskA - goal) <= DUSK_SETTLE_EPS;
+  const needsBake = targetStep !== view.duskStep;
+  if (atGoal && !needsBake) {
+    if (view.duskGliding) { view.duskGliding = false; markDirty(); }
+    return;
+  }
+  const moving = !view.reduced && isAnimating();
+  if (atGoal && !moving) {
+    view.duskGliding = false;
+    view.duskStep = targetStep;
+    markDirty();
+  } else {
+    view.duskGliding = true;
+  }
 }
 
 // The edge guard applies in play only: the title backdrop is not touched.
@@ -200,7 +217,7 @@ function ensureCache() {
   }
   const c = view.cache && view.cache.width === res ? view.cache : document.createElement('canvas');
   c.width = res; c.height = Math.round(res * BH / BW);
-  const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+  const g = c.getContext('2d', { alpha: false }); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
   g.scale(res / BW, res / BW);
   const T = view.T;
   if (art) { g.imageSmoothingQuality = 'high'; g.drawImage(art, 0, 0, BW, BH); }
@@ -1032,12 +1049,12 @@ export function frame(dt, st, held = false) {
   if (document.hidden || view.lost) return;
   if (!held && view.journey?.settle) view.journey.finish();
   if (!held) view.time += dt;
-  stepDusk(st, held ? 0 : dt);
   if (!held) for (const a of view.anims.slice()) {
     a.t += dt * 1000;
     const k = Math.min(1, a.t / a.dur); a.update(k);
     if (k >= 1) { view.anims.splice(view.anims.indexOf(a), 1); a.done && a.done(); }
   }
+  stepDusk(st, held ? 0 : dt);
   const trail = st && st.trail;
   const active = trail && st.mode === 'trail' && !view.backdrop ? trail.players[trail.turn] : null;
   const previewNode = view.travelOffer && view.travelOffer.panned && !view.backdrop && view.travelOffer.selected != null ? NODES[view.travelOffer.selected] : null;
@@ -1067,22 +1084,111 @@ export function frame(dt, st, held = false) {
   } else view.lastSkip = dt;
 }
 
+// W6-S6-01: lightweight viewport-sized directional twilight/lantern pass during Dusk transitions while
+// ensureCache() rebakes are coalesced until settle (zero offscreen allocations, zero shadowBlur,
+// honoring LEGACY-CD-WF3-02 and LEGACY-CD-WF3-04). Uses non-overlapping directional bands (1.0x pixel fill)
+// rather than a full-viewport per-pixel linearGradient shader so software 2x rendering stays smooth.
+function drawDuskGlide(ctx, liveGrade, bakedGrade) {
+  const delta = liveGrade - bakedGrade;
+  if (Math.abs(delta) < 0.004) return;
+  const [wx0, wy0] = screenToWorld(0, 0);
+  const [wx1, wy1] = screenToWorld(view.w, view.h);
+  const x0 = Math.max(0, Math.min(BW, wx0)), y0 = Math.max(0, Math.min(BH, wy0));
+  const x1 = Math.max(0, Math.min(BW, wx1)), y1 = Math.max(0, Math.min(BH, wy1));
+  if (x1 <= x0 || y1 <= y0) return;
+  const bands = 16;
+  const stepY = (y1 - y0) / bands;
+  ctx.save();
+  if (delta > 0) {
+    const d = Math.min(1, delta);
+    const golden = Math.max(0, 1 - Math.abs(2 * liveGrade - 1));
+    const nightMix = Math.max(0, Math.min(1, (liveGrade - 0.50) / 0.35));
+    const topStop = [14, 20, 52, 0.54 * d + 0.10 * golden * d];
+    const midStop = [20, 26, 56, 0.38 * d];
+    const botStop = [
+      48 + (24 - 48) * nightMix,
+      46 + (32 - 46) * nightMix,
+      62 + (64 - 62) * nightMix,
+      (0.16 * d) * (1 - nightMix) + (0.34 * d) * nightMix,
+    ];
+    for (let i = 0; i < bands; i++) {
+      const sy0 = y0 + i * stepY;
+      const sy1 = i === bands - 1 ? y1 : y0 + (i + 1) * stepY;
+      const u = Math.max(0, Math.min(1, ((sy0 + sy1) * 0.5) / BH));
+      ctx.fillStyle = u <= 0.55 ? mixRgba(topStop, midStop, u / 0.55) : mixRgba(midStop, botStop, (u - 0.55) / 0.45);
+      ctx.fillRect(x0, sy0, x1 - x0, sy1 - sy0);
+    }
+  } else {
+    const lift = Math.min(0.45, -delta);
+    const topStop = [232, 216, 184, 0.12 * lift];
+    const botStop = [255, 232, 176, 0.28 * lift];
+    for (let i = 0; i < bands; i++) {
+      const sy0 = y0 + i * stepY;
+      const sy1 = i === bands - 1 ? y1 : y0 + (i + 1) * stepY;
+      const u = Math.max(0, Math.min(1, ((sy0 + sy1) * 0.5) / BH));
+      ctx.fillStyle = mixRgba(topStop, botStop, u);
+      ctx.fillRect(x0, sy0, x1 - x0, sy1 - sy0);
+    }
+  }
+  const tt = towerTopY();
+  if (tt && liveGrade >= 0.4) {
+    const liveLantern = Math.min(1, (liveGrade - 0.35) / 0.65);
+    const bakedLantern = bakedGrade >= 0.4 ? Math.min(1, (bakedGrade - 0.35) / 0.65) : 0;
+    const addLantern = Math.max(0, liveLantern - bakedLantern);
+    if (addLantern > 0.02) {
+      const [tx, ty] = tt;
+      if (tx + 78 >= x0 && tx - 78 <= x1 && ty + 78 >= y0 && ty - 78 <= y1) {
+        ctx.beginPath();
+        ctx.rect(x0, y0, x1 - x0, y1 - y0);
+        ctx.clip();
+        const lg = ctx.createRadialGradient(tx, ty, 3, tx, ty, 78);
+        lg.addColorStop(0, `rgba(255,214,132,${(0.24 * addLantern).toFixed(3)})`);
+        lg.addColorStop(0.45, `rgba(255,176,84,${(0.09 * addLantern).toFixed(3)})`);
+        lg.addColorStop(1, 'rgba(255,176,84,0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 78, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+// Fill the visible portion of rect [rx, ry, rw, rh] outside the opaque board cutout [ix0, iy0, ix1, iy1]
+// so software 2x rendering skips millions of occluded pixels behind view.cache every frame.
+function fillOutside(ctx, rx, ry, rw, rh, ix0, iy0, ix1, iy1) {
+  const r1 = rx + rw, b1 = ry + rh;
+  const cx0 = Math.max(rx, ix0), cy0 = Math.max(ry, iy0);
+  const cx1 = Math.min(r1, ix1), cy1 = Math.min(b1, iy1);
+  if (cx1 <= cx0 || cy1 <= cy0) { ctx.fillRect(rx, ry, rw, rh); return; }
+  if (cy0 > ry) ctx.fillRect(rx, ry, rw, cy0 - ry);
+  if (b1 > cy1) ctx.fillRect(rx, cy1, rw, b1 - cy1);
+  if (cx0 > rx) ctx.fillRect(rx, cy0, cx0 - rx, cy1 - cy0);
+  if (r1 > cx1) ctx.fillRect(cx1, cy0, r1 - cx1, cy1 - cy0);
+}
+
 export const PRINT_INSET = 12;
 function draw(st, dt, held = false) {
   const { ctx, dpr } = view; const T = view.T;
   ensureCache();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = table(ctx); ctx.fillRect(0, 0, view.w, view.h);
   const s = baseScale() * view.cam.z;
+  const [x0, y0] = worldToScreen(0, 0), [x1, y1] = worldToScreen(BW, BH);
+  const ix0 = x0 + 1, iy0 = y0 + 1, ix1 = x1 - 1, iy1 = y1 - 1;
+  ctx.fillStyle = table(ctx);
+  fillOutside(ctx, 0, 0, view.w, view.h, ix0, iy0, ix1, iy1);
   if (!view.backdrop) {   // board edge: thickness, a drop shadow, then a thin brass bevel
-    const [x0, y0] = worldToScreen(0, 0), [x1, y1] = worldToScreen(BW, BH);
     // soft shadow from stacked translucent rects (shadowBlur on a full-screen rect costs ~15 fps)
-    for (let i = 4; i >= 1; i--) { ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(x0 - i * 2, y0 - i * 1.5 + 6, x1 - x0 + i * 4, y1 - y0 + i * 3 + 4); }
-    ctx.fillStyle = view.theme === 'dark' ? '#1d1a14' : '#5a4630'; ctx.fillRect(x0 - 4, y0 - 4, x1 - x0 + 8, y1 - y0 + 12);
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let i = 4; i >= 1; i--) fillOutside(ctx, x0 - i * 2, y0 - i * 1.5 + 6, x1 - x0 + i * 4, y1 - y0 + i * 3 + 4, ix0, iy0, ix1, iy1);
+    ctx.fillStyle = view.theme === 'dark' ? '#1d1a14' : '#5a4630';
+    fillOutside(ctx, x0 - 4, y0 - 4, x1 - x0 + 8, y1 - y0 + 12, ix0, iy0, ix1, iy1);
   }
   ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (midX() - view.cam.x * s), dpr * (view.h / 2 - view.cam.y * s));
   ctx.imageSmoothingQuality = 'low';
   ctx.drawImage(view.cache, 0, 0, BW, BH);
+  if (view.duskOn && view.theme !== 'dark' && view.duskGliding) drawDuskGlide(ctx, view.duskA, view.duskStep);
   const trail = st && st.mode === 'trail' && !view.backdrop ? st.trail : null;
   const active = trail ? trail.players[trail.turn] : null;
   const el = active && stampCount(active) >= trail.target;
@@ -1095,7 +1201,7 @@ function draw(st, dt, held = false) {
   drawSteam(ctx);
   stepParticles(held ? 0 : dt);
   if (trail) {
-    const grade = view.theme === 'dark' ? 1 : view.duskOn ? view.duskStep : 0;
+    const grade = view.theme === 'dark' ? 1 : view.duskOn ? Math.max(view.duskStep, view.duskA) : 0;
     const chooseOpen = trail.phase === 'choose' && !view.travelOffer;
     const chooseAlpha = chooseOpen ? syncDestAlpha(trail) : 0;
     if (!chooseOpen) { view.destSig = ''; view.ringFirst = null; view.ringAlpha = 0; }
@@ -1791,7 +1897,7 @@ function figure(ctx, name, x, y, w, flip, rot = 0, alpha = 1, grade = 0) {
 }
 function drawAmbient(ctx, dt) {
   if (!AMB) return;
-  const grade = view.theme === 'dark' ? 1 : view.duskOn ? view.duskStep : 0;
+  const grade = view.theme === 'dark' ? 1 : view.duskOn ? view.duskA : 0;
   if (view.hasTrack) streetcar(ctx, view.reduced ? 30 : view.time, grade);
   if (view.reduced) return;
   const t = view.time, S = sky();
