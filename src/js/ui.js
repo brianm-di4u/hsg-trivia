@@ -1088,16 +1088,30 @@ function modalHTML() {
       return `${card}${q.chosen !== null ? `<div class="mfoot">${foot}</div>` : ''}`;
     }
     case 'vent': {
+      const from = NODES[p.node];
       const to = NODES[pd.to];
       const cold = isColdSpring(p.node);
+      const el = Game.eligible(p);
+      const goalOf = (id) => {
+        const near = !el ? Game.nearestStampFrom(id, p) : null;
+        return near
+          ? `${plural(near.spaces, 'space')} to ${NODES[near.id].name}`
+          : `${plural(hops(id, TOWER, true), 'movement point')} to Mountain Tower`;
+      };
+      const compare = `<ul class="vent-compare" aria-label="Distance to your next objective">`
+        + `<li data-side="ride"><strong>Ride to ${esc(to.name)}:</strong> ${esc(goalOf(pd.to))}</li>`
+        + `<li data-side="stay"><strong>Stay at ${esc(from.name)}:</strong> ${esc(goalOf(p.node))}</li>`
+        + `</ul>`;
       if (cold) {
         return `<div class="mcard"><div class="mhead">${ico('ripple', '#1D6F9A', '#FFFFFF', 44)}<h2 id="mtitle">Cold spring ride</h2></div>
           <p>Take the free spring ride across town to <strong>${esc(to.name)}</strong> in ${esc(DISTRICT[to.district].name)}?</p>
+          ${compare}
           <p class="fact"><strong>Happy Hollow:</strong> ${esc(DISTRICT.hollow.blurb)}</p>
           <div class="row">${ai ? '<p class="hint">Deciding…</p>' : btn('vent', 'Ride the spring', { arg: '1', cls: 'primary', hint: 'Y', auto: true }) + btn('vent', 'Stay here', { arg: '0', cls: 'ghost', hint: 'N' })}</div></div>`;
       }
       return `<div class="mcard"><div class="mhead">${ico('vent', '#2A9D8F', '#FFFFFF', 44)}<h2 id="mtitle">Steam vent ride</h2></div>
         <p>Take the free steam ride across town to <strong>${esc(to.name)}</strong> in ${esc(DISTRICT[to.district].name)}?</p>
+        ${compare}
         <p class="fact">Hot Springs’ thermal springs average about 143 °F. Hot Springs Creek runs in a tunnel under Bathhouse Row and empties into Lake Hamilton.</p>
         <div class="row">${ai ? '<p class="hint">Deciding…</p>' : btn('vent', 'Ride the steam', { arg: '1', cls: 'primary', hint: 'Y', auto: true }) + btn('vent', 'Stay here', { arg: '0', cls: 'ghost', hint: 'N' })}</div></div>`;
     }
