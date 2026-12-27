@@ -216,7 +216,7 @@ export const tests = [
       await gotoFresh(t);
       t.equal(await t.page.locator('[data-act="continue-trail"]').count(), 1, 'intact 4-stamp control offers Continue');
       const titleBefore = await t.page.locator('#scene-title').textContent();
-      t.expect(titleBefore.includes('1850'), 'unrelated best Quick 10 survives on title');
+      t.expect(titleBefore.includes('Best Quick 10: 1,850') && !titleBefore.includes('1850'), 'unrelated best Quick 10 survives on title');
       await activate(t, '[data-act="continue-trail"]');
       await waitFor(t, s => s.scene === 'game', 4000, 'enters game');
       await phase(t, 'roll');
