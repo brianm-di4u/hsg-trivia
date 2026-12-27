@@ -39,17 +39,19 @@ export const tests = [
       const { makeRng } = await imp('util.js');
       const { G } = Game;
 
-      function asksHint(level, purpose, difficulty, { tickets = 12, hadStamp = false, node = 0, wager = 0 } = {}) {
+      function asksHint(level, purpose, difficulty, { tickets = 12, hadStamp = false, node = 0, wager = 0, oppStamps = null } = {}) {
         q = []; now = 0; G.rng = makeRng(23);
         G.state = { settings: { aiSpeed: 'fast', timer: 0, passScreen: false }, asked: [], scene: 'game', mode: 'trail', question: null };
         G.hooks.moveToken = (p, pth, cb) => { cb(); };
         G.hooks.announce = () => {}; G.hooks.scene = () => {}; G.hooks.effect = () => {}; G.hooks.save = () => {}; G.hooks.update = () => {};
-        Game.newTrail({ players: [{ kind: 'ai', level }], target: 6 });
+        const players = oppStamps === null ? [{ kind: 'ai', level }] : [{ kind: 'ai', level }, { kind: 'ai', level: 'medium' }];
+        Game.newTrail({ players, target: 6 });
         Game.stopAI();
         const t = G.state.trail;
         const p = t.players[0];
         p.node = node;
         p.tickets = tickets;
+        if (oppStamps !== null) t.players[1].stamps = ['History', 'Sports', 'People', 'Entertainment', 'Nature & Lakes', 'Food & Culture'].slice(0, oppStamps);
         t.phase = 'question';
         G.state.question = {
           id: 'test-q', category: 'History', difficulty, purpose, wager, hadStamp,
@@ -85,12 +87,14 @@ export const tests = [
       };
 
       const summit = {
-        hard3: asksHint('hard', 'summit', 'hard', { tickets: 3, node: 69 }),
-        hard4: asksHint('hard', 'summit', 'hard', { tickets: 4, node: 69 }),
-        med5: asksHint('medium', 'summit', 'hard', { tickets: 5, node: 69 }),
-        med6: asksHint('medium', 'summit', 'hard', { tickets: 6, node: 69 }),
-        easy7: asksHint('easy', 'summit', 'hard', { tickets: 7, node: 69 }),
-        easy8: asksHint('easy', 'summit', 'hard', { tickets: 8, node: 69 }),
+        hard3: asksHint('hard', 'summit', 'hard', { tickets: 3, node: 69, oppStamps: 3 }),
+        hard4: asksHint('hard', 'summit', 'hard', { tickets: 4, node: 69, oppStamps: 3 }),
+        medRace6: asksHint('medium', 'summit', 'hard', { tickets: 6, node: 69, oppStamps: 6 }),
+        medRace7: asksHint('medium', 'summit', 'hard', { tickets: 7, node: 69, oppStamps: 6 }),
+        medLead8: asksHint('medium', 'summit', 'hard', { tickets: 8, node: 69, oppStamps: 4 }),
+        medLead9: asksHint('medium', 'summit', 'hard', { tickets: 9, node: 69, oppStamps: 4 }),
+        easy7: asksHint('easy', 'summit', 'hard', { tickets: 7, node: 69, oppStamps: 6 }),
+        easy8: asksHint('easy', 'summit', 'hard', { tickets: 8, node: 69, oppStamps: 6 }),
       };
 
       // Instrumented 60-game 2p Medium mirror verifying 0 zero-gain 50/50s in real simulated play
@@ -144,12 +148,14 @@ export const tests = [
     assert.equal(r.preserved.medFreshLandmark, true, 'Medium preserves unstamped landmark 50/50');
     assert.equal(r.preserved.hardFreshHardLandmark, true, 'Hard preserves unstamped hard landmark 50/50');
 
-    assert.ok(r.summitKeep && r.summitKeep.hard === 0 && r.summitKeep.medium === 2 && r.summitKeep.easy === 4,
-      `tiered monotonic AI_SUMMIT_HINT_KEEP { easy: 4, medium: 2, hard: 0 } (got ${JSON.stringify(r.summitKeep)})`);
+    assert.ok(r.summitKeep && r.summitKeep.hard === 0 && r.summitKeep.medium === 3 && r.summitKeep.easy === 4,
+      `tiered monotonic AI_SUMMIT_HINT_KEEP { easy: 4, medium: 3, hard: 0 } (got ${JSON.stringify(r.summitKeep)})`);
     assert.equal(r.summit.hard3, false, 'Hard skips Summit hint at 3 tickets');
     assert.equal(r.summit.hard4, true, 'Hard buys Summit hint at 4 tickets (reserve 0)');
-    assert.equal(r.summit.med5, false, 'Medium skips Summit hint at 5 tickets (reserve 2)');
-    assert.equal(r.summit.med6, true, 'Medium buys Summit hint at 6 tickets (reserve 2)');
+    assert.equal(r.summit.medRace6, false, 'Medium skips Summit hint at 6 tickets under race pressure (reserve 3)');
+    assert.equal(r.summit.medRace7, true, 'Medium buys Summit hint at 7 tickets under race pressure (reserve 3)');
+    assert.equal(r.summit.medLead8, false, 'Medium keeps +2 unchallenged solo-leader Summit cushion at 8 tickets (reserve 5)');
+    assert.equal(r.summit.medLead9, true, 'Medium buys Summit hint at 9 tickets when racing unchallenged (reserve 5)');
     assert.equal(r.summit.easy7, false, 'Easy skips Summit hint at 7 tickets (reserve 4)');
     assert.equal(r.summit.easy8, true, 'Easy buys Summit hint at 8 tickets (reserve 4)');
 

@@ -63,15 +63,15 @@ export const ECON = {
   SUMMIT_REDRAWS: 1, // S3-07: how many times a human may spin the Summit vane again for another category (0 turns the button off)
   FINAL_LAP_EXPRESS: 3, // S3-03: when the first traveler holds every stamp, the bell rings and each of the others may ride this many free Expresses (0 turns the Final Lap off; before wave 3 there was none)
   AI_EASY_RANDOM_MOVE: 0.15, // how often an Easy computer picks its destination at random instead of the best-scored one (S3-09: was 0.6; retuned from 0.1 so Medium holds clean >55% edge over Easy with surplus spending)
-  AI_REROLL_KEEP: 4, // minimum tickets Hard keeps after re-rolling (protects 4-ticket Summit hint; Medium keeps +AI_MEDIUM_REROLL_EXTRA_KEEP = 6)
+  AI_REROLL_KEEP: 3, // minimum tickets Hard keeps after re-rolling (Medium keeps +AI_MEDIUM_REROLL_EXTRA_KEEP)
   AI_REROLL_CHANCE: { easy: 0, medium: 0.2, hard: 1 }, // bounded landmark-pursuit re-rolls for Medium; Hard stays 1
-  AI_MEDIUM_REROLL_EXTRA_KEEP: 2, // extra ticket reserve Medium keeps when re-rolling (total 6)
+  AI_MEDIUM_REROLL_EXTRA_KEEP: 3, // extra ticket reserve Medium keeps when re-rolling
   AI_EXPRESS_CHANCE: { easy: 0.3, medium: 0.4, hard: 1 }, // how readily each level buys an Express ticket when it can
   AI_EXPRESS_KEEP: { easy: 5, medium: 0, hard: 0 }, // excess tickets kept after buying paid Express (Easy only drains large >=11 hoards)
   AI_EXPRESS_MIN_HOPS: { easy: 4, medium: 4, hard: 0 }, // minimum weighted hops to missing landmark before Easy/Medium buys paid Express
   AI_HINT_SCOPE: { easy: 'core', medium: 'key', hard: 'landmark-hard' }, // which questions each level pays to 50/50 (Summit always; never routine 1-ticket easy districts)
   AI_HINT_KEEP: { easy: 2, medium: 4, hard: 0 }, // tickets an AI keeps after buying a 50/50
-  AI_SUMMIT_HINT_KEEP: { easy: 4, medium: 2, hard: 0 }, // tiered tickets an AI keeps after buying the 4-ticket Summit hint
+  AI_SUMMIT_HINT_KEEP: { easy: 4, medium: 3, hard: 0 }, // tiered tickets an AI keeps after buying the 4-ticket Summit hint under race pressure
   AI_PERSONA_SWING: 0.1, // S3-04: a named computer traveler is this much more likely to answer right in its strong categories and as much less in its weak ones (0 turns the personalities off; before wave 3 there were none)
   AI_PERSONA_STEER: 6, // S3-04: and its destination score gets this much for an ordinary space of a strong category (0 for none)
 };
@@ -974,8 +974,10 @@ function decideAI(t, p) {
       const reply = () => { const acc = aiChance(p, q.difficulty, q.category) * (q.purpose === 'summit' ? 0.9 : 1); const a = q.removed.length ? acc + (1 - acc) / 2 : acc; answer(G.rng.next() < a ? q.correctIndex : pickWrong()); };
       // An AI buys the 50/50 (the Summit hint on the Summit question) where its level's scope says so, if it can pay and still keep its reserve.
       const lm = ['landmark', 'warpLandmark', 'expressLandmark', 'summit'].includes(q.purpose);
+      const soloLeader = p.level === 'medium' && t.players.length > 1 && t.players.every((o) => o === p || stampCount(o) < t.target);
+      const summitKeep = ECON.AI_SUMMIT_HINT_KEEP ? (ECON.AI_SUMMIT_HINT_KEEP[p.level] ?? ECON.AI_HINT_KEEP[p.level]) : ECON.AI_HINT_KEEP[p.level];
       const hintReserve = q.purpose === 'summit'
-        ? (ECON.AI_SUMMIT_HINT_KEEP ? (ECON.AI_SUMMIT_HINT_KEEP[p.level] ?? ECON.AI_HINT_KEEP[p.level]) : ECON.AI_HINT_KEEP[p.level])
+        ? summitKeep + (soloLeader ? 2 : 0)
         : ECON.AI_HINT_KEEP[p.level] + (p.level === 'easy' && !lm ? 2 : 0);
       const wantsHint = !q.removed.length && freeTickets(p, q) >= lifelineCost(q) + hintReserve
         && aiHintAllowed(p.level, q, p.node);
