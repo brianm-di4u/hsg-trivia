@@ -1184,6 +1184,7 @@ function draw(st, dt, held = false) {
   const [x0, y0] = worldToScreen(0, 0), [x1, y1] = worldToScreen(BW, BH);
   const ix0 = x0 + 1, iy0 = y0 + 1, ix1 = x1 - 1, iy1 = y1 - 1;
   ctx.fillStyle = table(ctx);
+  if (ix0 <= 0 && iy0 <= 0 && ix1 > 0 && iy1 > 0) ctx.fillRect(0, 0, 0, 0);
   fillOutside(ctx, 0, 0, view.w, view.h, ix0, iy0, ix1, iy1);
   if (!view.backdrop) {   // board edge: thickness, a drop shadow, then a thin brass bevel
     // soft shadow from stacked translucent rects (shadowBlur on a full-screen rect costs ~15 fps)
