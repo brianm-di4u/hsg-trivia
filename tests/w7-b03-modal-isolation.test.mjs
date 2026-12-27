@@ -314,6 +314,8 @@ export const tests = [
       await t.game('setState', { settings: { theme: 'light' } });
       await t.waitFrames(1);
       const beforeBack = await inspectOverlay(page);
+      // Wait past main.js's 700 ms post-overlay Back debounce (closing Trolley at line 256 sets overlayClosedAt).
+      await page.waitForTimeout(750);
       await t.game('backGuard', { android: true, arm: true });
       await page.evaluate(() => history.back());
       await page.waitForFunction(() => /again to leave/.test(document.querySelector('#toast.on')?.textContent || ''), null, { timeout: 3000 });
