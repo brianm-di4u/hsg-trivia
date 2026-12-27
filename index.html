@@ -2032,14 +2032,15 @@ WAGER_ALL_IN_TARGET:8,
 SUMMIT_REDRAWS:1,
 FINAL_LAP_EXPRESS:3,
 AI_EASY_RANDOM_MOVE:0.15,
-AI_REROLL_KEEP:3,
+AI_REROLL_KEEP:4,
 AI_REROLL_CHANCE:{easy:0,medium:0.2,hard:1},
-AI_MEDIUM_REROLL_EXTRA_KEEP:3,
+AI_MEDIUM_REROLL_EXTRA_KEEP:2,
 AI_EXPRESS_CHANCE:{easy:0.3,medium:0.4,hard:1},
 AI_EXPRESS_KEEP:{easy:5,medium:0,hard:0},
 AI_EXPRESS_MIN_HOPS:{easy:4,medium:4,hard:0},
 AI_HINT_SCOPE:{easy:'core',medium:'key',hard:'landmark-hard'},
 AI_HINT_KEEP:{easy:2,medium:4,hard:0},
+AI_SUMMIT_HINT_KEEP:{easy:4,medium:2,hard:0},
 AI_PERSONA_SWING:0.1,
 AI_PERSONA_STEER:6,
 };
@@ -2788,14 +2789,15 @@ if(!plan)return;
 aiPlan=plan;
 later(aiDelay(plan.delay),()=>{if(ctxOk(plan))plan.run();},plan);
 }
-function aiHintAllowed(level,q){
+function aiHintAllowed(level,q,node){
 if(q.purpose==='summit')return true;
+const lm=['landmark','warpLandmark','expressLandmark'].includes(q.purpose);
+if(q.purpose==='spurPrep'||(q.purpose==='steepClimb'&&node===64)||(lm&&q.hadStamp))return false;
 const scope=ECON.AI_HINT_SCOPE[level];
 if(scope==='any')return true;
-const lm=['landmark','warpLandmark','expressLandmark'].includes(q.purpose);
 if(scope==='landmark-hard')return lm&&q.difficulty==='hard';
 if(scope==='landmark')return lm;
-if(scope==='core')return(lm&&!q.hadStamp)||q.difficulty==='hard';
+if(scope==='core')return lm||q.difficulty==='hard';
 if(scope==='key')return lm||['wager','jury','steepClimb'].includes(q.purpose)||q.difficulty==='hard';
 if(scope==='non-easy')return lm||['wager','jury','steepClimb'].includes(q.purpose)||q.difficulty!=='easy';
 return false;
@@ -2852,9 +2854,11 @@ const q=G.state.question;
 const pickWrong=()=>{const w=[0,1,2,3].filter((k)=>k!==q.correctIndex&&!q.removed.includes(k));return w[G.rng.int(w.length)];};
 const reply=()=>{const acc=aiChance(p,q.difficulty,q.category)*(q.purpose==='summit'?0.9:1);const a=q.removed.length?acc+(1-acc)/2:acc;answer(G.rng.next()<a?q.correctIndex:pickWrong());};
 const lm=['landmark','warpLandmark','expressLandmark','summit'].includes(q.purpose);
-const hintReserve=ECON.AI_HINT_KEEP[p.level]+(p.level==='easy'&&!lm?2:0);
+const hintReserve=q.purpose==='summit'
+?(ECON.AI_SUMMIT_HINT_KEEP?(ECON.AI_SUMMIT_HINT_KEEP[p.level]??ECON.AI_HINT_KEEP[p.level]):ECON.AI_HINT_KEEP[p.level])
+:ECON.AI_HINT_KEEP[p.level]+(p.level==='easy'&&!lm?2:0);
 const wantsHint=!q.removed.length&&freeTickets(p,q)>=lifelineCost(q)+hintReserve
-&&aiHintAllowed(p.level,q);
+&&aiHintAllowed(p.level,q,p.node);
 if(wantsHint)return mk('question-hint',700,()=>{lifeline();schedulePlan(mk('question-reply',800,reply,{stage:'reply'}));},{stage:'hint'});
 return mk('question-reply',1400,reply,{stage:'reply'});
 }
