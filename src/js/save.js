@@ -113,9 +113,12 @@ export function restoreDecision(t, rules) {
       extra.wager = q.wager;
       break;
     }
-    case 'jury':
-      if (at.type !== 'jury' || pd?.kind !== 'jury' || bank.category !== 'Legends & Oddities') return null;
+    case 'jury': {
+      // Grand Jury routes to History; tolerate legacy in-flight Legends & Oddities saves from prior builds.
+      const juryCat = rules.JURY_CAT || 'History';
+      if (at.type !== 'jury' || pd?.kind !== 'jury' || (bank.category !== juryCat && bank.category !== 'Legends & Oddities')) return null;
       break;
+    }
     case 'district':
       if (at.type !== 'cat' || at.cat !== bank.category) return null;
       t.pending = null;

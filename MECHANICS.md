@@ -138,7 +138,7 @@ pass? → roll ──(roll gauge 1–6)──▶ choose ──(pick dest)──�
   - `warp`: order three undated events (`ORDER_MIN_GAP = 5` years, drawn from adjacent non-ancient eras);
     success → choose an uncollected landmark (or Grand Promenade trailhead once eligible) and answer its question.
   - `postcard`: `+1` ticket and a timeline fact.
-  - `jury`: Legends & Oddities question; wrong → skip next turn.
+  - `jury`: History question; wrong → skip next turn.
   - `trolley` / `start`: auto-ends on landing; on a later turn's `roll` phase, may ride to any other trolley stop
     for `2` tickets (ends turn).
   - `trail` (Mountain Spur): once per ascent, first landing on Short Cut (`steep`) asks a strict hard `steepClimb`

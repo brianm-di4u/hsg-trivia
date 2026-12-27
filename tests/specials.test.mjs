@@ -94,7 +94,7 @@ export const tests = [
       await t.shot('13-grandjury');
       await t.game('act', 'continue');
       s = await phase(t, 'question');
-      t.equal(s.question.category, 'Legends & Oddities', 'legends question');
+      t.equal(s.question.category, 'History', 'history question');
       await t.game('act', 'answer', 'wrong');
       s = await phase(t, 'feedback');
       t.expect(s.trail.players[0].skip, 'will skip next turn');

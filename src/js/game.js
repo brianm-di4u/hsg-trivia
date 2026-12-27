@@ -422,9 +422,11 @@ function ask(category, purpose, extra = {}, events = null) {
   G.hooks.update(); aiMaybe();
 }
 
+export const JURY_CAT = 'History';
+
 export function startPendingQuestion() {
   const t = T(); const pd = t.pending; if (!pd) return;
-  if (t.phase === 'jury') return ask('Legends & Oddities', 'jury');
+  if (t.phase === 'jury') return ask(JURY_CAT, 'jury');
   if (t.phase === 'summit') return ask(pd.cat, 'summit');
 }
 
