@@ -163,7 +163,7 @@ export const tests = [
       await phase(t, 'choose');
       await t.waitForStable(4000);
       const mChoose = await inspectLastline(t);
-      t.equal(mChoose.clamp, '1', '320 choose phase (.rolled) retains 1-line .lastline clamp');
+      t.equal(mChoose.lastline, null, '320 human choose suppresses redundant roll .lastline (W6-S2-05)');
       t.equal(mChoose.coachId, 'move', '320 choose phase has COACH[1] active');
       t.expect(mChoose.coach && mChoose.coach.bottom <= 568 && !overlap(mChoose.coach, mChoose.dests),
         `320 choose phase keeps COACH[1] <= 568px (bottom=${mChoose.coach?.bottom?.toFixed(1)})`);

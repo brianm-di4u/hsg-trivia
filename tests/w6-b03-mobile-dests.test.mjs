@@ -120,7 +120,10 @@ export const tests = [
         t.expect(top.destsOverflowY > 2, `320 ${tag}: 4-destination list overflows bounded .dests`);
         t.equal(top.hasMore, true, `320 ${tag}: .dests carries .has-more while off-fold rows exist`);
         t.equal(top.cueVisible, true, `320 ${tag}: visible scroll cue renders below .dests`);
-        t.equal(top.cueText, 'More below ↓', `320 ${tag}: scroll cue reads "More below ↓"`);
+        const hiddenRows = top.rows.filter((x) => !x.full);
+        const hiddenLms = hiddenRows.filter((x) => x.lm).length;
+        const wantCue = `${hiddenRows.length} more ${hiddenRows.length === 1 ? 'stop' : 'stops'} below${hiddenLms ? ` · ${hiddenLms} ${hiddenLms === 1 ? 'stamp' : 'stamps'}` : ''} ↓`;
+        t.equal(top.cueText, wantCue, `320 ${tag}: scroll cue reports exact hidden stops/stamps`);
         t.expect(!overlap(top.cueRect, top.dests) && !overlap(top.cueRect, top.coach),
           `320 ${tag}: scroll cue overlaps neither .dests nor .coach`);
         if (roll === 4) await maybeShot(t, 'w6b03-320-turn1-roll4-top');
@@ -203,7 +206,7 @@ export const tests = [
         if (top.destsOverflowY > 2) {
           t.equal(top.hasMore, true, `${theme} 390x844: overflowing .dests carries .has-more`);
           t.equal(top.cueVisible, true, `${theme} 390x844: visible scroll cue renders for off-fold Stamp Landmark`);
-          t.equal(top.cueText, 'More below ↓', `${theme} 390x844: scroll cue reads "More below ↓"`);
+          t.expect(/^\d+ more stops? below · 1 stamp ↓$/.test(top.cueText), `${theme} 390x844: scroll cue reports hidden stops and Quapaw Baths stamp (got "${top.cueText}")`);
           t.expect(!overlap(top.cueRect, top.dests) && !overlap(top.cueRect, top.coach),
             `${theme} 390x844: scroll cue overlaps neither .dests nor .coach`);
         }

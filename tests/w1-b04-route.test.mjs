@@ -42,14 +42,21 @@ export const tests = [true, false].map(art => ({
     const stamps = ['Places & Landmarks'];
     await soloGame(t, { seed: 297, settings, players: [H1, H2] });
     await t.game('setState', { trail: { players: [{ stamps }, { node: 5 }] } });
+    if (t.viewport === 'mobile') {
+      const pre = await t.page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        return [rect('.turn').bottom, rect('.lastline').top];
+      });
+      t.expect(pre[1] >= pre[0] && pre[1] - pre[0] < 12, 'log sits under turn header before roll');
+    }
     await t.game('act', 'roll', 5);
     const { trail } = await phase(t, 'choose');
     if (t.viewport === 'mobile') {
       const line = await t.page.evaluate(() => {
         const rect = selector => document.querySelector(selector).getBoundingClientRect();
-        return [rect('.turn').bottom, rect('.lastline').top, rect('.dname').bottom, innerHeight];
+        return [rect('.turn').bottom, rect('.status.rolled').top, rect('.dname').bottom, innerHeight];
       });
-      t.expect(line[1] >= line[0] && line[1] - line[0] < 12 && line[2] <= line[3], 'log and first name in view together');
+      t.expect(line[1] >= line[0] && line[1] - line[0] < 12 && line[2] <= line[3], 'roll status and first name in view together');
     }
     const row = t.page.locator('.dest[data-arg="5"]');
     const label = await row.ariaSnapshot();

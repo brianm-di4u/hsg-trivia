@@ -497,19 +497,39 @@ export function revealControl(el) {
 
 const hasMore = (e) => e.clientHeight > 0 && e.scrollHeight - e.clientHeight - e.scrollTop > 2;
 const px = (v) => parseFloat(v) || 0;
+function updateDestsCue(d) {
+  const more = hasMore(d);
+  d.classList.toggle('has-more', more);
+  const cue = d.parentElement?.querySelector('.dests-cue');
+  if (!cue) return;
+  if (!more) { cue.textContent = 'More below ↓'; return; }
+  const dr = d.getBoundingClientRect();
+  let hidden = 0, availStamps = 0;
+  for (const li of d.children) {
+    const r = li.getBoundingClientRect();
+    if (r.bottom > dr.bottom + 2) {
+      hidden++;
+      if (li.querySelector('[data-stamp="available"]')) availStamps++;
+    }
+  }
+  if (!hidden) { cue.textContent = 'More below ↓'; return; }
+  const stopPart = `${hidden} more ${hidden === 1 ? 'stop' : 'stops'} below`;
+  const stampPart = availStamps ? ` · ${availStamps} ${availStamps === 1 ? 'stamp' : 'stamps'}` : '';
+  cue.textContent = `${stopPart}${stampPart} ↓`;
+}
 function syncDests() {
   if (typeof document === 'undefined') return;
   const p = $('#panel'), d = p?.querySelector('.dests');
   if (!d) return;
   const f = d.closest('.panel-fold'), rows = [...d.children], st = d.style;
   st.maxHeight = ''; st.removeProperty('--dest-min'); if (f) f.style.maxHeight = '';
-  if (innerWidth > 760 || innerWidth > innerHeight && innerHeight <= 520 || !rows.length || p.clientHeight <= 0) return d.classList.remove('has-more');
+  if (innerWidth > 760 || innerWidth > innerHeight && innerHeight <= 520 || !rows.length || p.clientHeight <= 0) return updateDestsCue(d);
   const a = d.parentElement, cs = getComputedStyle, g = px(cs(a).rowGap), dcs = cs(d), pT = px(dcs.paddingTop), pB = px(dcs.paddingBottom);
   if (f) f.style.maxHeight = 'none';
   const bot = p.getBoundingClientRect().top + p.clientTop - p.scrollTop + p.clientHeight - px(cs(p).paddingBottom);
   const c = a.querySelector('.coach'), av0 = Math.floor(bot - d.getBoundingClientRect().top - (c && px(cs(c).marginTop) < 50 ? c.offsetHeight + g : 0));
   const nat = d.scrollHeight;
-  if (nat <= av0 + 1) { if (f) f.style.maxHeight = ''; return d.classList.remove('has-more'); }
+  if (nat <= av0 + 1) { if (f) f.style.maxHeight = ''; return updateDestsCue(d); }
   d.classList.add('has-more');
   const cue = a.querySelector('.dests-cue'), av = Math.floor(av0 - (cue ? cue.offsetHeight + g : 0));
   const snap = (i) => i + 1 < rows.length ? Math.min(rows[i].offsetTop + rows[i].offsetHeight + pB, rows[i + 1].offsetTop - 1) : nat;
@@ -518,7 +538,7 @@ function syncDests() {
   if (k === 1) { const w = Math.min(Math.max(...rows.map((r) => r.offsetHeight)), av - pT - pB); if (w > rows[0].offsetHeight) st.setProperty('--dest-min', `${w}px`); }
   if (f) f.style.maxHeight = k >= 1 ? '' : 'none';
   st.maxHeight = `${snap(Math.max(0, k - 1))}px`;
-  d.classList.toggle('has-more', hasMore(d));
+  updateDestsCue(d);
 }
 
 const PAGE_SCROLL_CUES = [
@@ -532,7 +552,7 @@ const PAGE_SCROLL_CUES = [
 const PAGE_SCROLL_SEL = PAGE_SCROLL_CUES.map(([id]) => id).join(',');
 export function syncScrollCue(t) {
   if (typeof document === 'undefined') return;
-  if (t?.classList?.contains('dests')) return t.classList.toggle('has-more', hasMore(t));
+  if (t?.classList?.contains('dests')) return updateDestsCue(t);
   if (!t) syncDests();
   if (!t || t.classList?.contains('qcard')) {
     for (const el of t?.classList?.contains('qcard') ? [t] : [...document.querySelectorAll('.qcard')]) el.classList.toggle('has-more', hasMore(el));
@@ -939,8 +959,10 @@ function panelHTML() {
   const herecard = `<figure class="here${hsrc ? '' : ' no-art'}">${hsrc ? `<img data-art="${hkey}" src="${hsrc}" alt="" aria-hidden="true">` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
   const sharedNote = mates.length ? ` · <span class="shared-count">${plural(mates.length, 'other')} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map((m) => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>` : '';
   const ppLock = passportLocked(), ch = t.phase === 'choose';
+  const latestLog = t.log[0] || '';
+  const dupRoll = ch && !ai && t.roll != null && latestLog === `${p.name} ${t.rerolled ? 're-rolled' : 'rolled'} a ${t.roll}.`;
   return `${ch ? '<div class="panel-fold">' : ''}<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sharedNote}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
-    ${saveWarn()}<p class="lastline" aria-hidden="true">${esc(t.log[0] || '')}</p>
+    ${saveWarn()}${dupRoll ? '' : `<p class="lastline" aria-hidden="true">${esc(latestLog)}</p>`}
     <div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>${ch ? '</div>' : ''}${belowFold}
     ${coachPlaced ? '' : panelCoach}<p class="objective">${esc(objective(t))}</p>
     ${herecard}

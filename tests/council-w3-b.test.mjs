@@ -26,13 +26,12 @@ const atSummit = async (t) => {
 const firstOf = async (t, type) => (await t.state()).board.types.indexOf(type);
 
 export const tests = [
-  // ---------------- S2-06 ----------------
+  // ---------------- S2-06 (updated per W6-S2-05: human choose suppresses redundant roll .lastline; roll/AI keep .lastline under .turn) ----------------
   {
     name: 'S2-06 the latest log line sits under the turn header on a phone and is not repeated on a wide screen',
     async run(t) {
       await soloGame(t, { settings: { seenCoach: true } });
-      await t.game('act', 'roll', 3);
-      await phase(t, 'choose');
+      await phase(t, 'roll');
       const r = await t.page.evaluate(() => {
         const l = document.querySelector('#panel .lastline'); const h = document.querySelector('#panel .turn'); const p = document.querySelector('#panel');
         const lr = l.getBoundingClientRect(); const hr = h.getBoundingClientRect(); const pr = p.getBoundingClientRect();
