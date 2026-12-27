@@ -768,13 +768,20 @@ export function setTravelOffer(offer, pan = false) {
   if (!same) { view.travelOffer = offer; markDirty(); }
   else if (pan && offer) markDirty();
 }
+function followBiasY(focus, s) {
+  if (!focus || focus.exact || view.backdrop || view.mode !== 'follow') return 0;
+  // W6-S4-06: On shallow portrait phone viewports in Follow mode, bias target center slightly upward
+  // in world space (8% of canvas height) near downtown/summit so Bathhouse Row plates clear #btn-zoom.
+  if (view.w >= 600 || view.h >= 420 || (window.innerHeight || view.h) <= (window.innerWidth || view.w)) return 0;
+  return focus.y <= 560 ? 0.08 * view.h / s : 0;
+}
 function camGoal(focus) {
   if (view.backdrop) return { ...backdropCenter(), z: 1 };
   if (view.mode === 'follow' && focus) {
     const z = followZoom();
     const s = baseScale() * z; const hw = (view.w - guardL() - guardR()) / 2 / s, hh = view.h / 2 / s;
     const cx = hw * 2 >= BW ? BW / 2 : Math.min(Math.max(focus.x, hw), BW - hw);
-    const cy = hh * 2 >= BH ? BH / 2 : Math.min(Math.max(focus.y, hh), BH - hh);
+    const cy = hh * 2 >= BH ? BH / 2 : Math.min(Math.max(focus.y - followBiasY(focus, s), hh), BH - hh);
     return { x: cx, y: cy, z };
   }
   return { x: BW / 2, y: BH / 2, z: 1 };
@@ -804,7 +811,7 @@ function chooseFocus(active, trail) {
   const mx = Math.max(0, hw - pX), my = Math.max(0, hh - pY);
   const fx = offX ? Math.min(Math.max(bc.x, n.x - mx), n.x + mx) : bc.x;
   const fy = offY ? Math.min(Math.max(bc.y, n.y - my), n.y + my) : bc.y;
-  return { x: fx, y: fy };
+  return { x: fx, y: fy, exact: true };
 }
 export function snapCamera(focus) { markDirty(); const g = camGoal(focus || view.focus); Object.assign(view.cam, g); Object.assign(view.camTarget, g); }
 export const camSettled = () => view.backdrop || Math.abs(view.cam.x - view.camTarget.x) < 0.5 && Math.abs(view.cam.y - view.camTarget.y) < 0.5 && Math.abs(view.cam.z - view.camTarget.z) < 0.003;

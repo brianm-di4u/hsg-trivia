@@ -139,10 +139,10 @@ body[data-theme="dark"] .btn.primary { background: linear-gradient(180deg, #e3c2
 .page-card { background: radial-gradient(ellipse at 20% 0%, rgba(255,255,255,0.4), transparent 55%), var(--page-bg); }
 body[data-theme="dark"] .page-card { background: var(--page-bg); }
 
-/* Mobile: the map toggle is a compact chip in the board corner; long dialogs keep their footer in view. */
+/* Mobile: compact translucent map toggle in the board corner; long dialogs keep their footer in view. */
 @media (max-width: 760px) {
   #board-tools { right: 6px; bottom: auto; top: 6px; }
-  #board-tools .btn { min-height: 44px; padding: 4px 12px; font-size: 0.85rem; opacity: 0.94; }
+  #board-tools .btn { min-height: 44px; padding: 4px 7px; font-size: 0.8rem; line-height: 1.1; white-space: nowrap; opacity: 1; background: color-mix(in srgb, var(--page-bg) 86%, transparent); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 }
 .mcard.passport { container-type: inline-size; overflow-wrap: anywhere; }
 .pp-journal { border-block: 1px dashed currentColor; padding-block: 6px; font-size: .9rem; }
