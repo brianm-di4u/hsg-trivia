@@ -1533,7 +1533,7 @@ window.__game = {
       case 'aiSample': return Game.aiAccuracySample(args[0], args[1], args[2]);
       // board geometry for tests: node positions and radii (board units), and a node's position on screen (CSS px)
       case 'geo': return { w: BOARD_W, h: BOARD_H, squash: BOARD_SQUASH, horizon: GEO_META && GEO_META.horizon || 0, tracks: GEO_META ? GEO_META.tracks || [] : [],
-        edges: GEO_META ? GEO_META.edges : [], nodes: NODES.map((n) => ({ x: n.x, y: n.y, r: R.spaceR(n), type: n.type })),
+        edges: GEO_META ? GEO_META.edges : [], nodes: NODES.map((n) => ({ x: n.x, y: n.y, r: R.spaceR(n), drawR: R.drawSpaceR(n), type: n.type })),
         plates: (R.view.plateBoxes || []).map((b) => ({ ...b })),
         plateRects: (R.view.plateBoxes || []).map((b) => { const mx = b.key === 'credits' ? 2 : 5, my = b.key === 'credits' ? 2 : 3; const [l, tp] = R.worldToScreen(b.x - b.w / 2 - mx, b.y - b.h / 2 - my); const [r, bt] = R.worldToScreen(b.x + b.w / 2 + mx, b.y + b.h / 2 + my); return { key: b.key, text: b.text, l, t: tp, r, b: bt }; }),
         travelMarks: R.view.travelMarks ? { tickets: R.view.travelMarks.tickets.map((m) => ({ ...m })), checks: R.view.travelMarks.checks.map((m) => ({ ...m })), uncollected: (R.view.travelMarks.uncollected || []).map((m) => ({ ...m })), beacons: (R.view.travelMarks.beacons || []).map((m) => ({ ...m })) } : { tickets: [], checks: [], uncollected: [], beacons: [] },

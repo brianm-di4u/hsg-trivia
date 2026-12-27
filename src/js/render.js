@@ -665,6 +665,7 @@ export function rowPlate(g = null, size = 14, text = 'Bathhouse Row', accent = t
 // ---------- spaces (static): colour medallions on the painted path's stone seats ----------
 const RADIUS = { landmark: 19, start: 16.5, trail: 7 };   // the painted seats are ~3 u wider (tools/map/illustrate/page.js)
 export const spaceR = (n) => RADIUS[n.type] || 15.2;
+export const drawSpaceR = (n) => spaceR(n) + (n && n.steep ? 2.2 : 0);
 function ell(g, x, y, r) { g.beginPath(); g.ellipse(x, y, r, r * SQ, 0, 0, Math.PI * 2); }
 function icon(g, kind, x, y, s, ink) { g.save(); g.translate(x, y); g.scale(1, SQ); drawIcon(g, kind, 0, 0, s, ink); g.restore(); }
 function drawSpaces(g, T, grade = 0, art = true) {
@@ -687,15 +688,23 @@ function drawSpaces(g, T, grade = 0, art = true) {
       icon(g, 'tower', n.x, n.y, tr * 0.62, '#1F2F5C');
       continue;
     }
-    const r = spaceR(n) + (n.steep ? 1.5 : 0);
+    const r = drawSpaceR(n);
     // Soft contact shadow where each stone seat meets the map + upper-left cast shadow matching lower-right sun.
     g.fillStyle = softCol; ell(g, n.x - 0.5, n.y - 0.35, r + 1.1); g.fill();
     g.fillStyle = shCol; ell(g, n.x - 1.6, n.y - 1.2, r + 0.4); g.fill();
     if (n.type === 'trail') {
+      if (n.steep) {
+        // W6-S4-02 / LEGACY-CD-WF2-06: high-contrast dual-coded steep '2' badge (r = 9.2u < 10.5u) legible at Fit scale & grayscale.
+        g.fillStyle = mixRgb([251, 246, 234], [238, 233, 220], grade); ell(g, n.x, n.y, r); g.fill();
+        g.strokeStyle = '#8E3622'; g.lineWidth = 1.25; ell(g, n.x, n.y, r - 1.9); g.stroke();
+        g.strokeStyle = '#132039'; g.lineWidth = 2.2; ell(g, n.x, n.y, r); g.stroke();
+        g.fillStyle = '#132039'; g.font = '800 10px system-ui, -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('2', n.x, n.y + 0.5);
+        continue;
+      }
       g.fillStyle = '#6b5139'; ell(g, n.x, n.y, r); g.fill();
       g.strokeStyle = '#f4e6c4'; g.lineWidth = 1.1; ell(g, n.x, n.y, r - 1.4); g.stroke();
       g.strokeStyle = INK; g.lineWidth = 1.1; ell(g, n.x, n.y, r); g.stroke();
-      if (n.steep) { g.fillStyle = '#f4e6c4'; g.font = `700 7px ${HAND}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('2', n.x, n.y + 0.4); }
       continue;
     }
     const cat = n.cat && CAT[n.cat];
