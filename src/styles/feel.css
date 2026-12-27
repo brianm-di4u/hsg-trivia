@@ -363,6 +363,7 @@ body[data-theme="dark"] .qcard.has-more { box-shadow: inset 0 -16px 16px -10px r
   position: relative; z-index: 2;
   box-shadow: 0 -10px 16px -4px rgba(31, 42, 36, 0.28), 0 6px 20px rgba(0, 0, 0, 0.2);
 }
+.sheet:has(.mcard.passport) { scroll-padding-bottom: 68px; }
 #modal.dock .sheet:has(.trolley-list) { scroll-padding-bottom: 64px; }
 .mcard.trolley-list { padding-bottom: 0; }
 .mcard.trolley-list .mfoot {

@@ -1191,15 +1191,23 @@ function passportHTML() {
   // The journal spans trips and belongs to the human player only. Never backfill from p.stamps or expose on AI turns (LEGACY-CD-WF0-08 / CD-WF6-17).
   const jr = rec.journal || {};
   const pages = human ? DISTRICTS.filter((d) => jr[d.key]).length : 0;
-  const stamps = DISTRICTS.map((d) => {
+  const ordered = human
+    ? [...DISTRICTS].sort((a, b) => {
+        const ra = jr[a.key] ? (p.stamps.includes(a.cat) ? 0 : 1) : (p.stamps.includes(a.cat) ? 2 : 3);
+        const rb = jr[b.key] ? (p.stamps.includes(b.cat) ? 0 : 1) : (p.stamps.includes(b.cat) ? 2 : 3);
+        return ra - rb;
+      })
+    : DISTRICTS;
+  const stamps = ordered.map((d) => {
     const have = p.stamps.includes(d.cat); const cs = p.catStats[d.cat] || [0, 0];
     const unlocked = human && Boolean(jr[d.key]);
     const open = unlocked && !!ui.journalFacts[d.key];
+    const lockHint = human && !unlocked ? `<small class="pp-lock">Win the ${esc(d.stamp)} stamp to open its journal page.</small>` : '';
     return `<li class="stamp${have ? ' have' : ''}${open ? ' open' : ''}">${stampImg(d, have)}
-      <div><strong>${esc(d.name)}</strong><small>${esc(d.cat)} · ${have ? 'stamped' : 'not yet'}</small><small>${d.name !== d.stamp ? esc(d.stamp) + ' · ' : ''}${esc(d.blurb)}</small><small>${cs[1] ? `${cs[0]}/${cs[1]} right` : 'no questions yet'}</small>${unlocked ? factsHTML(d) : ''}</div></li>`;
+      <div><strong>${esc(d.name)}</strong><small>${esc(d.cat)} · ${have ? 'stamped' : 'not yet'}</small><small>${d.name !== d.stamp ? esc(d.stamp) + ' · ' : ''}${esc(d.blurb)}</small><small>${cs[1] ? `${cs[0]}/${cs[1]} right` : 'no questions yet'}</small>${unlocked ? factsHTML(d) : lockHint}</div></li>`;
   }).join('');
   return `<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${esc(p.name)}’s passport</h2><span class="pp-sub">${worn ? esc(worn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>
-    <p>${stampCount(p)} of ${t.target} stamps needed · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>
+    <p class="pp-stats">${stampCount(p)} of ${t.target} stamps needed · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>
     ${pages ? `<p class="pp-journal">Read ${plural(pages, 'earned page')} below or in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>` : ''}
     <ul class="stamps">${stamps}</ul>
     <p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${Game.eligible(p)
