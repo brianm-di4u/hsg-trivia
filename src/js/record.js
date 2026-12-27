@@ -105,6 +105,12 @@ export function applyIntent(data, intent) {
   const st = data.stats, earned = [], best = [], journal = [];
   const earn = (id) => { if (!data.ach[id]) { data.ach[id] = DAY.test(intent.today || '') ? intent.today : '2026-01-01'; earned.push(id); } };
   const bump = (k, by = 1) => { st[k] = Math.min(CAP, st[k] + by); };
+  const wellRounded = () => {
+    const q = data.quizCat || {};
+    let ok = 0;
+    for (const c of new Set([...Object.keys(st.cat), ...Object.keys(q)])) if ((st.cat[c]?.[0] || 0) + (q[c]?.[0] || 0) >= 10) ok++;
+    return ok >= 8;
+  };
   if (intent.kind === 'event') {
     if (intent.ev === 'stamp') {
       bump('stamps');
@@ -141,7 +147,7 @@ export function applyIntent(data, intent) {
     }
     if (st.games >= 10) earn('regular');
     if (st.wins >= 10) earn('old-hand');
-    if (Object.values(st.cat).filter((a) => a[0] >= 10).length >= 8) earn('well-rounded');
+    if (wellRounded()) earn('well-rounded');
   } else if (intent.kind === 'quiz') {
     for (const [cat, pair] of Object.entries(cleanCategories(intent.cats))) {
       const counts = data.quizCat || (data.quizCat = {});
@@ -150,6 +156,7 @@ export function applyIntent(data, intent) {
     }
     if (intent.mode !== 'daily' && intent.total >= 10 && intent.right >= intent.total) earn('perfect-ten');
     if (intent.dailyStreak >= 7) earn('daily-7');
+    if (wellRounded()) earn('well-rounded');
   } else if (intent.kind === 'profile') {
     const t = TITLES.find((x) => x.id === intent.title); const c = COVERS.find((x) => x.id === intent.cover);
     if (intent.title === null || (t && data.ach[t.need])) data.profile.title = t ? t.id : null;

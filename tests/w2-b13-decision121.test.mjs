@@ -95,7 +95,7 @@ export const tests = [
       assert.deepEqual(cleaned.Sports, [0, 1e6]);
       assert.equal(Object.hasOwn(cleaned, 'Bad'), false);
 
-      // 3. Quiz category pairs never alter stats.cat or trigger well-rounded
+      // 3. Quiz category pairs never alter stats.cat, and combined Trail+Quiz totals unlock well-rounded (W6-P-N03)
       const rec = cleanRecord({
         stats: {
           cat: {
@@ -113,8 +113,8 @@ export const tests = [
       const res = applyIntent(rec, { kind: 'quiz', mode: 'quick', right: 8, total: 10, today: DATE, cats: { History: [5, 5] } });
       assert.deepEqual(rec.stats.cat.History, [9, 10], 'Trail stats.cat untouched by quiz');
       assert.deepEqual(rec.quizCat.History, [5, 5], 'quizCat updated');
-      assert.equal(rec.ach['well-rounded'], undefined, 'well-rounded stays Trail-only');
-      assert.equal(res.earned.includes('well-rounded'), false);
+      assert.equal(rec.ach['well-rounded'], DATE, 'well-rounded unlocks from combined Trail+Quiz totals (W6-P-N03)');
+      assert.equal(res.earned.includes('well-rounded'), true, 'quiz intent emits well-rounded when 8th category reaches 10 combined');
 
       // 4. Raw numerator/denominator combination (never averaged percentages)
       const combine = (tPair, qPair) => {
