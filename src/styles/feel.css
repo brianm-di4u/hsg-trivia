@@ -379,7 +379,13 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
   content: "More below ↓"; margin-right: auto; font-size: clamp(11px, 0.74rem, 13px);
   font-weight: 700; color: var(--card-muted); white-space: nowrap;
 }
-.win-card.has-more > .row::before { color: var(--color-muted); }
+.win-card.has-more > .row::before {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 1px);
+  display: flex; align-items: flex-end; justify-content: center;
+  height: 24px; margin: 0; padding: 0 12px 3px;
+  background: linear-gradient(to top, var(--color-bg) 62%, transparent);
+  color: var(--color-muted); pointer-events: none;
+}
 .mcard.map-list:not(:has(.mfoot)).has-more::after, :is(.settings-card, .results-card, .record-card, .help-card).has-more::after {
   content: "More below ↓"; position: sticky; bottom: 0; z-index: 2;
   display: flex; align-items: flex-end; justify-content: center;
