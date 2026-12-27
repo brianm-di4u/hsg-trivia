@@ -1064,7 +1064,7 @@ export function frame(dt, st, held = false) {
   stepDusk(st, held ? 0 : dt);
   const trail = st && st.trail;
   const active = trail && st.mode === 'trail' && !view.backdrop ? trail.players[trail.turn] : null;
-  const previewNode = view.travelOffer && view.travelOffer.panned && !view.backdrop && view.travelOffer.selected != null ? NODES[view.travelOffer.selected] : null;
+  const previewNode = view.travelOffer && !view.backdrop && view.travelOffer.selected != null ? NODES[view.travelOffer.selected] : null;
   view.focus = previewNode || (active ? chooseFocus(active, trail) : null);
   if (!view.manual) Object.assign(view.camTarget, camGoal(view.focus));
   const k = view.reduced ? 1 : (held && !view.travelOffer) ? 0 : Math.min(1, dt * 5);

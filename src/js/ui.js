@@ -246,9 +246,9 @@ function syncTravelOffer(t) {
   if (fresh || !offer.options.includes(ui.travelPreview)) {
     ui.travelSig = sig;
     ui.travelPreview = offer.options[0] ?? null;
-    ui.travelPanned = false;
+    ui.travelPanned = ui.travelPreview != null;
   }
-  G.hooks.setTravelOffer?.({ kind: offer.kind, from: offer.from, options: offer.options.slice(), selected: ui.travelPreview, panned: !!ui.travelPanned }, false);
+  G.hooks.setTravelOffer?.({ kind: offer.kind, from: offer.from, options: offer.options.slice(), selected: ui.travelPreview, panned: !!ui.travelPanned }, fresh);
   return { ...offer, selected: ui.travelPreview };
 }
 export function previewTravelStop(nodeId, { say = false, pan = true } = {}) {

@@ -4044,7 +4044,7 @@ a.done&&a.done();
 stepDusk(st,held?0:dt);
 const trail=st&&st.trail;
 const active=trail&&st.mode==='trail'&&!view.backdrop?trail.players[trail.turn]:null;
-const previewNode=view.travelOffer&&view.travelOffer.panned&&!view.backdrop&&view.travelOffer.selected!=null?NODES[view.travelOffer.selected]:null;
+const previewNode=view.travelOffer&&!view.backdrop&&view.travelOffer.selected!=null?NODES[view.travelOffer.selected]:null;
 view.focus=previewNode||(active?chooseFocus(active,trail):null);
 if(!view.manual)Object.assign(view.camTarget,camGoal(view.focus));
 const k=view.reduced?1:(held&&!view.travelOffer)?0:Math.min(1,dt*5);
@@ -6185,9 +6185,9 @@ const fresh=ui.travelSig!==sig;
 if(fresh||!offer.options.includes(ui.travelPreview)){
 ui.travelSig=sig;
 ui.travelPreview=offer.options[0]??null;
-ui.travelPanned=false;
+ui.travelPanned=ui.travelPreview!=null;
 }
-G.hooks.setTravelOffer?.({kind:offer.kind,from:offer.from,options:offer.options.slice(),selected:ui.travelPreview,panned:!!ui.travelPanned},false);
+G.hooks.setTravelOffer?.({kind:offer.kind,from:offer.from,options:offer.options.slice(),selected:ui.travelPreview,panned:!!ui.travelPanned},fresh);
 return{...offer,selected:ui.travelPreview};
 }
 function previewTravelStop(nodeId,{say=false,pan=true}={}){
