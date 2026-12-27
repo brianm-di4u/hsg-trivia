@@ -291,7 +291,7 @@ function scene(name, opts = {}) {
 let prevScene = 'title', detourReturn = null;
 const underlyingScene = () => ['help', 'settings'].includes(G.state.scene) ? prevScene : G.state.scene;
 const sceneEl = (name) => document.querySelector('#scene-' + name);
-const recordCaller = () => (ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : 'title');
+const recordCaller = () => (ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : ui.recordBack === 'results' && G.state.quiz?.done ? 'results' : 'title');
 const setupCaller = () => (ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title');
 function captureControl(sc) {
   const ae = document.activeElement;
@@ -347,7 +347,7 @@ function goto(name) {
     detourReturn = null;
   }
   if (name === 'record' && from !== 'record') {
-    ui.recordBack = from === 'win' && G.state.trail?.winner != null ? 'win' : 'title';
+    ui.recordBack = from === 'win' && G.state.trail?.winner != null ? 'win' : from === 'results' && G.state.quiz?.done ? 'results' : 'title';
     ui.recordReturn = { scene: ui.recordBack, scrollTop: sceneEl(ui.recordBack)?.scrollTop || 0, key: 'goto:record', id: null };
     ui.allModes = false;
     detourReturn = null;

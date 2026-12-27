@@ -7284,7 +7284,7 @@ return`<div class="page-card results-card"><p class="eyebrow">${title}${qz.pract
     ${qz.practice ? '<p class="practice">Practice (not counted): today’s Daily was already taken, so this run changes no result and no streak.</p>' : ''}
     ${qz.kind === 'daily' && !qz.practice ? `<p>Daily streak: <strong>${(G.save.data.daily && G.save.data.daily.streak) || 1}</strong></p><label for="share" class="sr-only">Share text</label><textarea id="share" readonly rows="3" data-key="share">${esc(Quiz.shareText(qz))}</textarea>${btn('copy-share', 'Copy result')}<p class="hint" id="share-note" aria-hidden="true"></p>` : ''}
     ${saveWarn()}
-    <div class="row results-actions">${qz.kind === 'daily' ? '' : btn(qz.kind === 'era' ? 'era-start' : 'quick', 'Play again', { arg: qz.era || '', cls: 'primary', auto: true })}${btn('goto', 'Play Trail Game', { arg: 'setup', cls: qz.kind === 'daily' ? 'primary' : '', auto: qz.kind === 'daily' })}${shareScore(qz)}${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}</div>
+    <div class="row results-actions">${qz.kind === 'daily' ? '' : btn(qz.kind === 'era' ? 'era-start' : 'quick', 'Play again', { arg: qz.era || '', cls: 'primary', auto: true })}${btn('goto', 'Play Trail Game', { arg: 'setup', cls: qz.kind === 'daily' ? 'primary' : '', auto: qz.kind === 'daily' })}${shareScore(qz)}${btn('goto', 'Trail Record', { arg: 'record', cls: 'ghost' })}${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}</div>
     ${quizEarnedHTML(qz)}
     <ol class="review">${rows}</ol></div>`;
 }
@@ -7408,7 +7408,7 @@ const wear=(kind,id,label,ok,cond,on)=>(ok
 :`<span class="locked-item"><strong>${esc(label)}</strong><small>Locked: ${esc(cond)}</small></span>`);
 const titles=wear('title','','No title',true,'',!d.profile.title)+TITLES.map((x)=>wear('title',x.id,x.name,!!d.ach[x.need],ACH[x.need].text,d.profile.title===x.id)).join('');
 const covers=COVERS.map((c)=>`<span class="cover-opt"><i class="cover-sw" style="background:linear-gradient(180deg,${c.from},${c.to})" aria-hidden="true"></i>${wear('cover', c.id, c.name, coverUnlocked(d, c), c.need ? ACH[c.need].text : '', coverOf(d).id === c.id)}</span>`).join('');
-const backTo=ui.recordBack==='win'&&G.state.trail?.winner!=null?'win':'title';
+const backTo=ui.recordBack==='win'&&G.state.trail?.winner!=null?'win':ui.recordBack==='results'&&G.state.quiz?.done?'results':'title';
 const boardAction=highScores();
 const jump=(id,label)=>`<button type="button" class="btn ghost small" data-act="record-jump" data-arg="${id}" data-key="jump-${id}">${label}</button>`;
 return`<div class="page-card record-card"><p class="eyebrow">${d.profile.title ? esc(titleName(d.profile.title)) : 'Valley of Vapors'}</p><h2>Trail record</h2>${saveWarn()}
@@ -7800,6 +7800,7 @@ return`<div class="page-card help-card"><h2>How to play</h2>
     <li>Two big buys: the <strong>Express ticket</strong> (6) jumps you to the nearest landmark you have no stamp for and asks its question; the <strong>Summit hint</strong> (4) is a 50/50 on the Summit question.</li>
     <li>After every answer you’ll see what’s true and where it comes from.</li>
     <li>When a computer traveler plays, tap the board or press any key to skip ahead. The <strong>AI speed</strong> button beside Passport and Menu (or Settings) picks Relaxed, Brisk or Fast.</li></ol>
+    <h3>Solo modes &amp; Trail Record</h3><ul class="rules"><li><strong>Quick 10 &amp; Era Express:</strong> ten adaptive questions across all eras or one chapter. Scoring: 100 Easy, 150 Medium or 200 Hard base points, plus a streak bonus (+10% per consecutive right answer, up to +50%) and up to +50 speed points when the timer is on.</li><li><strong>Daily Challenge:</strong> seven date-seeded questions using the same scoring. Your first try counts toward today’s score and streak; later replays that day are practice only.</li><li><strong>Trail Record &amp; Passport Journal:</strong> tracks Trail and solo stats, a 28-day Daily calendar, category accuracy (Trail only or All modes), achievements, unlockable Titles and covers, and eight Passport journal pages opened by earning each district’s stamp.</li></ul>
     <h3>Districts and categories</h3><ul class="legend">${legend}</ul>
     <h3>Special spaces</h3><ul class="legend">${sp.map(([, i, t]) => `<li>${ico(i, '', 'currentColor', 26)}<span>${t}</span></li>`).join('')}</ul>
     <h3>Map controls</h3><p class="keys">Hover, tap, or hold any space on the board to see what it is · Drag to pan in Close-up view · Tap Whole map / Close-up (or press <kbd>Z</kbd>) to switch zoom</p>
@@ -8126,7 +8127,7 @@ if(!opts.prepare&&BG.armed&&!backGuardLive())disarmBackGuard();
 let prevScene='title',detourReturn=null;
 const underlyingScene=()=>['help','settings'].includes(G.state.scene)?prevScene:G.state.scene;
 const sceneEl=(name)=>document.querySelector('#scene-'+name);
-const recordCaller=()=>(ui.recordBack==='win'&&G.state.trail?.winner!=null?'win':'title');
+const recordCaller=()=>(ui.recordBack==='win'&&G.state.trail?.winner!=null?'win':ui.recordBack==='results'&&G.state.quiz?.done?'results':'title');
 const setupCaller=()=>(ui.setupBack==='results'&&G.state.quiz?.done?'results':'title');
 function captureControl(sc){
 const ae=document.activeElement;
@@ -8182,7 +8183,7 @@ ui.setupReturn=null;
 detourReturn=null;
 }
 if(name==='record'&&from!=='record'){
-ui.recordBack=from==='win'&&G.state.trail?.winner!=null?'win':'title';
+ui.recordBack=from==='win'&&G.state.trail?.winner!=null?'win':from==='results'&&G.state.quiz?.done?'results':'title';
 ui.recordReturn={scene:ui.recordBack,scrollTop:sceneEl(ui.recordBack)?.scrollTop||0,key:'goto:record',id:null};
 ui.allModes=false;
 detourReturn=null;
