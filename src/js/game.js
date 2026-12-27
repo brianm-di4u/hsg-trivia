@@ -624,8 +624,7 @@ export function proceed() {
         p.ascentSteep = false;
         p.ascentPrep = false;
         const rem = hops(TRAILHEAD, TOWER, true);
-        const sc = stampCount(p);
-        log(`${p.name} returns to ${NODES[TRAILHEAD].name} — ${rem} movement points to the Mountain Tower (${sc} ${sc === 1 ? 'stamp' : 'stamps'}, ${p.tickets} ${p.tickets === 1 ? 'ticket' : 'tickets'}).`);
+        log(`${p.name} returns to ${NODES[TRAILHEAD].name} — ${rem} movement points to the Mountain Tower.`);
         endTurn();
       }, 'summitReturn');
       return;

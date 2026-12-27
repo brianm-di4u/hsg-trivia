@@ -132,6 +132,9 @@ body.reduced .timer .bar.low { animation: none; }
 @media (max-width: 760px) {
   .lastline { flex: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: -4px 2px; font-size: 0.88rem; line-height: 1.25; color: var(--color-text); }
 }
+@media (max-width: 360px) {
+  .lastline { font-size: 0.78rem; line-height: 1.2; }
+}
 
 /* S6-08 / W2-S4-01: on a short screen the painting gives way, keeping the local Hot Springs hook and whole title menu on the first screen. */
 @media (max-height: 640px) {
