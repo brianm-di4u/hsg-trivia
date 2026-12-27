@@ -635,10 +635,10 @@ function titleHTML() {
       ${btn('goto', 'Trail Game <small>board game · 1–6 players</small>', { arg: 'setup', cls: has ? '' : 'primary', auto: !has })}
       ${btn('quick', `Quick 10 <small>ten questions, solo${sv.best.quick ? ' · best ' + pts(sv.best.quick) : ''}</small>`)}
       ${btn('goto', 'Era Express <small>pick a period of history</small>', { arg: 'era' })}
-      ${btn('daily', `Daily Challenge <small>${daily ? `done today · ${daily.score} pts · replay is practice` : taken ? 'started today · replay is practice' : '7 questions for today · Only your first try counts, even if you quit.'}</small>`, { attrs: `data-daily-date="${esc(offerDate)}" data-daily-practice="${practice ? '1' : '0'}"` })}
+      ${btn('daily', `Daily Challenge <small>${daily ? `done today · ${pts(daily.score)} pts · replay is practice` : taken ? 'started today · replay is practice' : '7 questions for today · Only your first try counts, even if you quit.'}</small>`, { attrs: `data-daily-date="${esc(offerDate)}" data-daily-practice="${practice ? '1' : '0'}"` })}
     </div>
     <div class="menu small">${btn('goto', 'How to play', { arg: 'help' })}${btn('goto', 'Settings', { arg: 'settings' })}${btn('goto', 'Trail Record', { arg: 'record' })}</div>
-    <p class="foot">${BANK.length} sourced questions · Trail wins: ${sv.stats.wins} · Best Quick 10: ${sv.best.quick || '—'} · Daily streak: ${liveStreak(sv.daily, offerDate)}</p>
+    <p class="foot">${BANK.length} sourced questions · Trail wins: ${sv.stats.wins} · Best Quick 10: ${sv.best.quick ? pts(sv.best.quick) : '—'} · Daily streak: ${liveStreak(sv.daily, offerDate)}</p>
     ${saveWarn()}${savedTripNote()}
   </div>`;
 }
@@ -1332,7 +1332,7 @@ function quizHTML() {
   const qz = G.state.quiz; const q = G.state.question; if (!qz || !q) return '';
   const title = qz.kind === 'daily' ? `Daily Challenge · ${dayWords(qz.date)}` : qz.kind === 'era' ? `Era Express · ${esc((ERA_MODES.find((m) => m.id === qz.era) || {}).label || '')}` : 'Quick 10';
   const tint = qz.kind === 'era' ? qz.era : 'any';
-  const top = `<div class="quiz-top"><span class="qt-title">${title}</span><span class="qt-prog" aria-label="Question ${qz.idx + 1} of ${qz.total}">${qz.idx + 1} / ${qz.total}</span><span class="qt-score">${qz.score} pts${qz.streak > 1 ? ` · streak ${qz.streak}` : ''}</span></div>`;
+  const top = `<div class="quiz-top"><span class="qt-title">${title}</span><span class="qt-prog" aria-label="Question ${qz.idx + 1} of ${qz.total}">${qz.idx + 1} / ${qz.total}</span><span class="qt-score">${pts(qz.score)} pts${qz.streak > 1 ? ` · streak ${qz.streak}` : ''}</span></div>`;
   const intro = `${qz.practice ? '<p class="practice">Practice (not counted)</p>' : ''}${quizHistory(qz)}${saveWarn()}`;
   return `<div class="quiz-wrap" data-era="${tint}">
     ${top}
@@ -1520,7 +1520,7 @@ function recordHTML() {
     <div class="rec-scope" role="group" aria-label="Accuracy by category">${scope}</div>
     ${ui.allModes ? '<p class="hint">Includes completed quizzes since tracking began. Practice is excluded.</p>' : ''}
     <ul class="rec-cats">${cats}</ul>
-    <h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><strong>${d.best.quick || '—'}</strong></li><li><span>Era Express chapters scored</span><strong>${eraBest} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, today)}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>
+    <h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><strong>${d.best.quick ? pts(d.best.quick) : '—'}</strong></li><li><span>Era Express chapters scored</span><strong>${eraBest} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, today)}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>
     ${dailyCalendarHTML(dh)}
     <h3 id="rec-journal" tabindex="-1">Passport journal <small>${opened} of ${DISTRICTS.length} pages</small></h3>${opened === DISTRICTS.length ? `<p class="journal-done${ceremony ? ' ceremony' : ''}" role="status">All eight pages are open. Your passport journal is complete.</p>` : ''}<ul class="journal${ceremony ? ' ceremony' : ''}">${pages}</ul>
     <h3 id="rec-ach" tabindex="-1">Achievements <small>${earned.length} of ${ACHIEVEMENTS.length}</small></h3><ul class="ach-list">${ach}</ul>
