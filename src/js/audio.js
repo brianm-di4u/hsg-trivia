@@ -216,7 +216,7 @@ function retireGroup(set, tNow = ac ? ac.currentTime : 0) {
   for (const v of set) {
     try {
       v.g.gain.cancelScheduledValues(tNow);
-      if (v.startAt > tNow + 0.002) {
+      if (v.startAt > tNow) {
         v.g.gain.setValueAtTime(0, tNow);
         for (const o of v.oscs) {
           try { o.stop(tNow); } catch (e) { /* already stopped */ }
@@ -233,7 +233,7 @@ function retireGroup(set, tNow = ac ? ac.currentTime : 0) {
   }
   set.clear();
 }
-function cancelGauge(tNow = ac ? ac.currentTime : 0, set = liveGauge) {
+export function cancelGauge(tNow = ac ? ac.currentTime : 0, set = liveGauge) {
   if (set === liveGauge && pending?.name === 'gauge') pending = null;
   if (!set.size) return;
   const rel = CUE_FADE_S;
@@ -294,7 +294,7 @@ export function cancelCues({ immediate = false, tNow, set = liveCues } = {}) {
           rec.source.stop();
           rec.source.disconnect();
         }
-      } else if (rec.startAt > now + 0.002) {
+      } else if (rec.startAt > now) {
         if (rec.g && !ramped.has(rec.g)) {
           ramped.add(rec.g);
           rec.g.gain.cancelScheduledValues(now);

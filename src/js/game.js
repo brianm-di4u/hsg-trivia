@@ -4,7 +4,7 @@ import { makeRng, clamp } from './util.js';
 import { CATS, CAT, pickQuestion, makeQuestion, updateSkill, pickOrdering, pickPostcard, getQ, ERA, EVENTS } from './data.js';
 import { NODES, START, TOWER, TRAILHEAD, TRAIL_FORK, TROLLEYS, LANDMARK, DISTRICTS, DISTRICT, reachable, ventPartner, isColdSpring, hops, climbInfo, isLandmarkCat, stampCount } from './board.js';
 import { TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
-import { sfx } from './audio.js';
+import { sfx, cancelGauge } from './audio.js';
 import { AI_LINES } from './voices.js';
 
 export const STAMP_CONTACT_S = 0.3025; // matches .qcard.slammed thump delay (302.5 ms in art.css)
@@ -335,7 +335,7 @@ export function reroll() {
   const t = T(); const p = cur(); const cost = rerollCost(p);
   if (t.phase !== 'choose' || t.rerolled || p.tickets < cost) return false;
   clearTimers();
-  p.tickets -= cost; p.rerolls = (p.rerolls | 0) + 1; t.rerolled = true; t.phase = 'roll'; sfx('debit', { cost });
+  p.tickets -= cost; p.rerolls = (p.rerolls | 0) + 1; t.rerolled = true; t.phase = 'roll'; cancelGauge(); sfx('debit', { cost });
   log(`${p.name} spends ${cost === 1 ? 'a ticket' : cost + ' tickets'} to re-roll.`);
   return roll();
 }

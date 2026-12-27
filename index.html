@@ -1448,7 +1448,7 @@ const rel=CUE_FADE_S;
 for(const v of set){
 try{
 v.g.gain.cancelScheduledValues(tNow);
-if(v.startAt>tNow+0.002){
+if(v.startAt>tNow){
 v.g.gain.setValueAtTime(0,tNow);
 for(const o of v.oscs){
 try{o.stop(tNow);}catch(e){}
@@ -1524,7 +1524,7 @@ try{rec.source.stop(now);}catch(e){}
 rec.source.stop();
 rec.source.disconnect();
 }
-}else if(rec.startAt>now+0.002){
+}else if(rec.startAt>now){
 if(rec.g&&!ramped.has(rec.g)){
 ramped.add(rec.g);
 rec.g.gain.cancelScheduledValues(now);
@@ -1917,7 +1917,7 @@ throw new Error('unknown audio piece: '+name);
 return measureAudio(build,seconds,{wav:wantWav});
 }
 
-return { audioStats, RESULT_CADENCE_MS, RESULT_OUTGOING_FADE, dayLevelFromNight, SOUND_NAMES, audioList, audioInfo, onResultCadenceEnd, activeResultCadence, cancelResultCadence, beginResultCadence, setSoundscape, setAudio, cancelAnswerCues, cancelCues, unlockAudio, setAudioPaused, setAudioHostHold, sfx, audioRender };
+return { audioStats, RESULT_CADENCE_MS, RESULT_OUTGOING_FADE, dayLevelFromNight, SOUND_NAMES, audioList, audioInfo, onResultCadenceEnd, activeResultCadence, cancelResultCadence, beginResultCadence, setSoundscape, setAudio, cancelGauge, cancelAnswerCues, cancelCues, unlockAudio, setAudioPaused, setAudioHostHold, sfx, audioRender };
 })();
 
 // ── js/voices.js
@@ -1983,7 +1983,7 @@ const{makeRng,clamp}=__m0;
 const{CATS,CAT,pickQuestion,makeQuestion,updateSkill,pickOrdering,pickPostcard,getQ,ERA,EVENTS}=__m1;
 const{NODES,START,TOWER,TRAILHEAD,TRAIL_FORK,TROLLEYS,LANDMARK,DISTRICTS,DISTRICT,reachable,ventPartner,isColdSpring,hops,climbInfo,isLandmarkCat,stampCount}=__m2;
 const{TOKEN_SHAPES,TOKEN_COLORS}=__m3;
-const{sfx}=__m6;
+const{sfx,cancelGauge}=__m6;
 const{AI_LINES}=__m7;
 const STAMP_CONTACT_S=0.3025;
 const STAMP_REDUCED_S=0.24;
@@ -2267,7 +2267,7 @@ function reroll(){
 const t=T();const p=cur();const cost=rerollCost(p);
 if(t.phase!=='choose'||t.rerolled||p.tickets<cost)return false;
 clearTimers();
-p.tickets-=cost;p.rerolls=(p.rerolls|0)+1;t.rerolled=true;t.phase='roll';sfx('debit',{cost});
+p.tickets-=cost;p.rerolls=(p.rerolls|0)+1;t.rerolled=true;t.phase='roll';cancelGauge();sfx('debit',{cost});
 log(`${p.name} spends ${cost === 1 ? 'a ticket' : cost + ' tickets'} to re-roll.`);
 return roll();
 }
