@@ -15,7 +15,7 @@ export const ACHIEVEMENTS = [
   { id: 'streak5', name: 'Hot Streak', text: 'Answer five in a row in one trip.' },
   { id: 'time-warp', name: 'Time Traveler', text: 'Put the Time Warp events in the right order.' },
   { id: 'post-time', name: 'Post Time Pays', text: 'Win a wager of 3 tickets or more at Oaklawn.' },
-  { id: 'express', name: 'First Class', text: 'Ride an Express ticket to a landmark.' },
+  { id: 'express', name: 'First Class', text: 'Ride an Express ticket to a landmark or the trailhead.' },
   { id: 'first-summit', name: 'Top of the Mountain', text: 'Win a Trail Game at the Mountain Tower.', title: 'Summit Seeker', cover: 'copper' },
   { id: 'full-passport', name: 'Full Passport', text: 'Hold all eight district stamps in one trip.', title: 'Passport Perfect' },
   { id: 'streak10', name: 'Boiling Over', text: 'Answer ten in a row in one trip.', title: 'Steam Engine' },
