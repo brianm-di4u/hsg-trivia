@@ -1487,6 +1487,15 @@ function markSlot(x, y, rx, size, boxes) {
   boxes.push({ l: a - size, r: a + size, t: b - size, b: b + size, weight: 50, mark: true });
   return best;
 }
+function drawStar(ctx, x, y, rOut, rIn) {
+  ctx.beginPath();
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? rIn : rOut;
+    if (k) ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    else ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath(); ctx.fill();
+}
 function drawTravelMarks(ctx, trail, active, s) {
   const ids = destIds(trail);
   view.offsetTickets = [];
@@ -1523,13 +1532,17 @@ function drawTravelMarks(ctx, trail, active, s) {
     boxes.push({ l: pl - 2, r: pr + 2, t: pt - 2, b: pb2 + 2, weight: 25, plate: true });
   }
   const targets = ids.map(id => NODES[id]).filter(n => n && Number.isFinite(n.x) && Number.isFinite(n.y));
+  const targetIds = new Set(targets.map((n) => n.id));
+  const uncIds = new Set(uncollected.map((n) => n.id));
+  const floatingUncollected = uncollected.filter((n) => !targetIds.has(n.id));
   const seenSpace = new Set();
-  for (const n of [...targets, ...beacons.map(b => b.n), ...earned, ...uncollected]) {
+  for (const n of [...targets, ...beacons.map(b => b.n), ...earned, ...floatingUncollected]) {
     if (seenSpace.has(n.id)) continue;
     seenSpace.add(n.id);
     const [x, y] = worldToScreen(n.x, n.y), r = spaceR(n) * s;
     boxes.push({ l: x - r, r: x + r, t: y - r * SQ, b: y + r * SQ, weight: 1 });
   }
+  const dark = view.theme === 'dark';
   ctx.save();
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
   ctx.font = 'bold 13px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1542,7 +1555,8 @@ function drawTravelMarks(ctx, trail, active, s) {
   targets.forEach((n, i) => {
     const [cx, cy] = worldToScreen(n.x, n.y);
     const [x, y] = markSlot(cx, cy, spaceR(n) * s, 11, boxes);
-    view.travelMarks.tickets.push({ id: n.id, num: i + 1, x, y, r: 10 });
+    const isUnc = uncIds.has(n.id);
+    view.travelMarks.tickets.push({ id: n.id, num: i + 1, x, y, r: 10, ...(isUnc ? { star: true, demoted: el } : {}) });
     if (ctx.globalAlpha && Math.max(Math.abs(cx - x), Math.abs(cy - y)) + 10 > Math.max(22, spaceR(n) * s)) {
       view.offsetTickets.push({ x, y, id: n.id, offer: offerRef });
     }
@@ -1552,6 +1566,15 @@ function drawTravelMarks(ctx, trail, active, s) {
     ctx.fillStyle = selected ? CHOICE_INK : CHOICE_PAPER; ctx.fill();
     ctx.lineWidth = 2; ctx.strokeStyle = selected ? CHOICE_PAPER : CHOICE_INK; ctx.stroke();
     ctx.fillStyle = ctx.strokeStyle; ctx.fillText(String(i + 1), x, y);
+    if (isUnc) {
+      // W6-S4-03: integrate gold corner star accent on active uncollected landmark tickets instead of stacking a second floating pip.
+      const sx = x + 7.2, sy = y - 7.2;
+      ctx.fillStyle = el ? (dark ? '#2D3447' : '#DFD6C3') : CHOICE_INK;
+      ctx.beginPath(); ctx.arc(sx, sy, el ? 3.4 : 4.0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = el ? (dark ? '#8D96AA' : '#6E6557') : CHOICE_PAPER; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = el ? (dark ? '#B59A5A' : '#9A7B3C') : '#F4C852';
+      drawStar(ctx, sx, sy, el ? 2.2 : 3.0, el ? 1.0 : 1.35);
+    }
   });
   ctx.globalAlpha = 1;
   // W6-S2-04: once active stamps reach target, promote static high-contrast beacons on Grand Promenade (trailhead) and Mountain Tower.
@@ -1569,13 +1592,7 @@ function drawTravelMarks(ctx, trail, active, s) {
       ctx.moveTo(x - 3.6, y + 3.8); ctx.lineTo(x, y - 0.2); ctx.lineTo(x + 3.6, y + 3.8);
       ctx.stroke();
     } else {
-      ctx.fillStyle = '#F4C852'; ctx.beginPath();
-      for (let k = 0; k < 10; k++) {
-        const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? 2.1 : 4.9;
-        if (k) ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-        else ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-      }
-      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#F4C852'; drawStar(ctx, x, y, 4.9, 2.1);
     }
   }
   for (const n of earned) {
@@ -1585,34 +1602,21 @@ function drawTravelMarks(ctx, trail, active, s) {
     ctx.strokeStyle = CHOICE_PAPER; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 3.5, y); ctx.lineTo(x - 0.6, y + 2.4); ctx.lineTo(x + 3.2, y - 2.6); ctx.stroke();
   }
-  // Static non-pulsing stamp-star pip on uncollected landmarks (LEGACY-CD-WF2-03, W6-S2-09).
+  // Static non-pulsing stamp-star pip on non-targeted uncollected landmarks (LEGACY-CD-WF2-03, W6-S2-09, W6-S4-03).
   // Post-target (W6-S2-04, CD-WF0-15): visually demote optional valley landmarks rather than erasing them.
-  const dark = view.theme === 'dark';
-  for (const n of uncollected) {
+  for (const n of floatingUncollected) {
     if (el) {
       const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 6, boxes);
       view.travelMarks.uncollected.push({ id: n.id, cat: n.cat, x, y, r: 5.5, demoted: true });
       ctx.fillStyle = dark ? '#2D3447' : '#DFD6C3'; ctx.beginPath(); ctx.arc(x, y, 4.6, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = dark ? '#8D96AA' : '#6E6557'; ctx.lineWidth = 1.1; ctx.stroke();
-      ctx.fillStyle = dark ? '#B59A5A' : '#9A7B3C'; ctx.beginPath();
-      for (let k = 0; k < 10; k++) {
-        const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? 1.25 : 2.8;
-        if (k) ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-        else ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-      }
-      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = dark ? '#B59A5A' : '#9A7B3C'; drawStar(ctx, x, y, 2.8, 1.25);
     } else {
       const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 8, boxes);
       view.travelMarks.uncollected.push({ id: n.id, cat: n.cat, x, y, r: 7.5, demoted: false });
       ctx.fillStyle = CHOICE_INK; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = CHOICE_PAPER; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#F4C852'; ctx.beginPath();
-      for (let k = 0; k < 10; k++) {
-        const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? 1.85 : 4.2;
-        if (k) ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-        else ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-      }
-      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#F4C852'; drawStar(ctx, x, y, 4.2, 1.85);
     }
   }
   ctx.restore();
