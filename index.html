@@ -2579,8 +2579,13 @@ return true;
 }
 function orderPick(idx){
 const t=T();if(t.phase!=='order')return false;
-const pd=t.pending;if(pd.picks.includes(idx)||idx<0||idx>2)return false;
-pd.picks.push(idx);sfx('click');
+const pd=t.pending;if(idx<0||idx>2)return false;
+const at=pd.picks.indexOf(idx);
+if(at>=0){
+if(pd.picks.length>=3)return false;
+pd.picks.splice(at,1);
+}else pd.picks.push(idx);
+sfx('click');
 if(pd.picks.length===3)finishOrder(pd.picks);
 else{if(cur().kind==='human')G.hooks.save({decision:true});G.hooks.update();}
 return true;
@@ -7098,21 +7103,26 @@ case'order':case'orderResult':{
 const done=t.phase==='orderResult';
 const evs=pd.events;
 const right=[0,1,2].sort((a,b)=>evs[a].y-evs[b].y);
-const warpOpts=done&&pd.ok?Game.warpOptions(p):null;
-const onlyTrailhead=!!warpOpts&&warpOpts.every((id)=>NODES[id].type!=='landmark');
-const hasTrailhead=!!warpOpts&&warpOpts.some((id)=>NODES[id].type!=='landmark');
+const warpOpts=Game.warpOptions(p);
+const onlyTrailhead=warpOpts.every((id)=>NODES[id].type!=='landmark');
+const hasTrailhead=warpOpts.some((id)=>NODES[id].type!=='landmark');
 const items=evs.map((e,i)=>{
 const at=pd.picks.indexOf(i);
-return`<button class="ev${at >= 0 ? ' picked' : ''}" data-act="order-pick" data-arg="${i}" data-key="ev${i}"${done || at >= 0 || ai ? ' disabled' : ''}${!done && i === 0 ? ' data-autofocus' : ''}>
+return`<button class="ev${at >= 0 ? ' picked' : ''}" data-act="order-pick" data-arg="${i}" data-key="ev${i}"${!done ? ` aria-pressed="${at >= 0}"` : ''}${done || ai || pd.picks.length >= 3 ? ' disabled' : ''}${!done && i === 0 ? ' data-autofocus' : ''}>
           <span class="evn" aria-hidden="true">${at >= 0 ? at + 1 : '·'}</span>${at >= 0 ? `<span class="sr-only">Pick ${at + 1}. </span>` : ''}<span class="evt">${esc(e.e)}${done ? ` <strong class="yr">${e.y}</strong>` : ''}</span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
 }).join('');
+const actLead=ui.input==='keys'?'Press 1–3 to order':`${tapWord()} the events`;
+const reward=onlyTrailhead?'warp to the Grand Promenade trailhead'
+:hasTrailhead?'warp to the Grand Promenade trailhead or a missing landmark'
+:'warp to a missing landmark for its question';
+const askMsg=`${actLead} from <strong>oldest</strong> to <strong>newest</strong> to ${reward}; wrong order ends your turn.${pd.picks.length ? ' Pick again to undo.' : ''}`;
 const okMsg=onlyTrailhead
 ?'<strong class="ok">In order — the time warp opens!</strong> All eight stamps are held — next, warp to the Grand Promenade trailhead (your turn ends there).'
 :hasTrailhead
 ?'<strong class="ok">In order — the time warp opens!</strong> Your stamp target is met — next, warp to the Grand Promenade trailhead (your turn ends there) or an unstamped landmark.'
 :'<strong class="ok">In order — the time warp opens!</strong> Next, choose a landmark to warp to.';
 return`<div class="mcard"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">Time Warp</h2></div>
-        <p>${done ? (pd.ok ? okMsg : '<strong class="bad">Not quite.</strong> The right order:') : 'Tap the events from <strong>oldest</strong> to <strong>newest</strong>.'}</p>
+        <p>${done ? (pd.ok ? okMsg : '<strong class="bad">Not quite.</strong> The right order:') : askMsg}</p>
         <div class="events">${items}</div>
         ${done ? `<ol class="order-key">${right.map((i) => `<li><strong>${evs[i].y}</strong> ${esc(evs[i].e)} <small>(${esc(evs[i].s)})</small></li>`).join('')}</ol><div class="mfoot">${cont()}</div>` : ''}</div>`;
 }

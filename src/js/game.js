@@ -671,8 +671,13 @@ export function vent(ride) {
 
 export function orderPick(idx) {
   const t = T(); if (t.phase !== 'order') return false;
-  const pd = t.pending; if (pd.picks.includes(idx) || idx < 0 || idx > 2) return false;
-  pd.picks.push(idx); sfx('click');
+  const pd = t.pending; if (idx < 0 || idx > 2) return false;
+  const at = pd.picks.indexOf(idx);
+  if (at >= 0) {
+    if (pd.picks.length >= 3) return false;
+    pd.picks.splice(at, 1);
+  } else pd.picks.push(idx);
+  sfx('click');
   if (pd.picks.length === 3) finishOrder(pd.picks);
   else { if (cur().kind === 'human') G.hooks.save({ decision: true }); G.hooks.update(); }
   return true;
