@@ -3,7 +3,7 @@
 import { esc, hash32, canVibrate } from './util.js';
 import { CATS, CAT, ERA, ERA_MODES, eraCount, BANK } from './data.js';
 import { NODES, DISTRICTS, DISTRICT, TRAILHEAD, TRAIL_FORK, TOWER, hops, climbInfo, stampCount, ventPartner, isColdSpring } from './board.js';
-import { drawIcon, drawLandmarkRim, drawStamp, tokenPath, tokenFootOffset, THEMES, TOKEN_NAMES, TOKEN_ART_NAMES, TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
+import { drawIcon, drawLandmarkRim, drawStamp, shade, tokenPath, tokenFootOffset, THEMES, TOKEN_NAMES, TOKEN_ART_NAMES, TOKEN_SHAPES, TOKEN_COLORS } from './art.js';
 import * as Game from './game.js';
 import { G, ECON } from './game.js';
 import * as Quiz from './quiz.js';
@@ -134,8 +134,9 @@ function paintCanvases(root) {
   });
   root.querySelectorAll('canvas.stampc').forEach((c) => {
     const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
-    const d = DISTRICTS.find((x) => x.key === c.dataset.d); const T = THEMES[document.body.dataset.theme === 'dark' ? 'dark' : 'light'];
-    drawStamp(g, c.width / 2, c.height / 2, c.width * 0.42, CAT[d.cat], d, c.dataset.have === '1', T, c.dataset.have === '1' ? -0.15 : 0);
+    const d = DISTRICTS.find((x) => x.key === c.dataset.d); const T = THEMES[dark ? 'dark' : 'light'];
+    const cat = dark ? { ...CAT[d.cat], color: shade(CAT[d.cat].color, 0.42) } : CAT[d.cat];
+    drawStamp(g, c.width / 2, c.height / 2, c.width * 0.42, cat, d, c.dataset.have === '1', T, c.dataset.have === '1' ? -0.15 : 0);
   });
 }
 

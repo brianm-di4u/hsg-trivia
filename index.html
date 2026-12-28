@@ -6019,7 +6019,7 @@ const __m15 = (() => {
 const{esc,hash32,canVibrate}=__m0;
 const{CATS,CAT,ERA,ERA_MODES,eraCount,BANK}=__m1;
 const{NODES,DISTRICTS,DISTRICT,TRAILHEAD,TRAIL_FORK,TOWER,hops,climbInfo,stampCount,ventPartner,isColdSpring}=__m2;
-const{drawIcon,drawLandmarkRim,drawStamp,tokenPath,tokenFootOffset,THEMES,TOKEN_NAMES,TOKEN_ART_NAMES,TOKEN_SHAPES,TOKEN_COLORS}=__m3;
+const{drawIcon,drawLandmarkRim,drawStamp,shade,tokenPath,tokenFootOffset,THEMES,TOKEN_NAMES,TOKEN_ART_NAMES,TOKEN_SHAPES,TOKEN_COLORS}=__m3;
 const Game=__m8;
 const{G,ECON}=__m8;
 const Quiz=__m9;
@@ -6139,8 +6139,9 @@ tokenPath(g,c.dataset.shape,s,cy,r);g.fillStyle=c.dataset.tcolor;g.fill();g.line
 });
 root.querySelectorAll('canvas.stampc').forEach((c)=>{
 const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
-const d=DISTRICTS.find((x)=>x.key===c.dataset.d);const T=THEMES[document.body.dataset.theme==='dark'?'dark':'light'];
-drawStamp(g,c.width /2,c.height /2,c.width*0.42,CAT[d.cat],d,c.dataset.have==='1',T,c.dataset.have==='1'?-0.15:0);
+const d=DISTRICTS.find((x)=>x.key===c.dataset.d);const T=THEMES[dark?'dark':'light'];
+const cat=dark?{...CAT[d.cat],color:shade(CAT[d.cat].color,0.42)}:CAT[d.cat];
+drawStamp(g,c.width /2,c.height /2,c.width*0.42,cat,d,c.dataset.have==='1',T,c.dataset.have==='1'?-0.15:0);
 });
 }
 function invalidateRegionFor(el){
@@ -8070,7 +8071,7 @@ setAudio({on:s.sound,volume:s.volume,effects:s.effects,music:s.music,ambience:s.
 const dark=s.theme==='dark'||(s.theme==='auto'&&mq('(prefers-color-scheme: dark)'));
 document.body.dataset.theme=dark?'dark':'light';
 if(R.view.duskOn!==(s.theme==='dusk')){R.setDusk(s.theme==='dusk');R.requestArt();}
-if(appliedTheme!==(dark?'dark':'light')){appliedTheme=dark?'dark':'light';R.setTheme(appliedTheme);R.requestArt();}
+if(appliedTheme!==(dark?'dark':'light')){appliedTheme=dark?'dark':'light';R.setTheme(appliedTheme);R.requestArt();UI.repaintIcons();}
 const reduced=s.motion==='reduced'||(s.motion==='auto'&&mq('(prefers-reduced-motion: reduce)'));
 if(reduced&&!R.view.reduced&&(pulsing||stampPending)){
 if(typeof navigator.vibrate==='function')try{navigator.vibrate(0);}catch(e){}

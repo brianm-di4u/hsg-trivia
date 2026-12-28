@@ -219,7 +219,7 @@ function applySettings() {
   document.body.dataset.theme = dark ? 'dark' : 'light';
   if (R.view.duskOn !== (s.theme === 'dusk')) { R.setDusk(s.theme === 'dusk'); R.requestArt(); }
   // setTheme throws the board cache away, so only call it when the resolved theme really changes (not on volume or mute).
-  if (appliedTheme !== (dark ? 'dark' : 'light')) { appliedTheme = dark ? 'dark' : 'light'; R.setTheme(appliedTheme); R.requestArt(); }
+  if (appliedTheme !== (dark ? 'dark' : 'light')) { appliedTheme = dark ? 'dark' : 'light'; R.setTheme(appliedTheme); R.requestArt(); UI.repaintIcons(); }
   const reduced = s.motion === 'reduced' || (s.motion === 'auto' && mq('(prefers-reduced-motion: reduce)'));
   if (reduced && !R.view.reduced && (pulsing || stampPending)) {
     if (typeof navigator.vibrate === 'function') try { navigator.vibrate(0); } catch (e) { /* a device may refuse cancellation */ }
