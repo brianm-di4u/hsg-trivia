@@ -537,20 +537,19 @@ function drawPlates(g, T, art, grade = 0) {
   g.fillStyle = pal.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
   CREDITS.forEach((t, i) => g.fillText(t, cx0, cy0 - 4.6 + i * 9.4)); g.restore();
   boxes.push({ key: 'credits', text: 'credits', x: cx0, y: cy0, w: cw, h: ch, grade });
-  if ((!art || grade >= 0.5) && AMB && AMB.title) {
+  if ((!art || grade > 0) && AMB && AMB.title) {
     const tr = AMB.title, sc = art ? 1 : 0.88;
     const tw0 = 356 * sc, th0 = 108 * sc;
     const tx = art ? (tr[0] + tr[2]) / 2 : tr[0] + tw0 / 2 + 2;
     const ty = (tr[1] + tr[3]) / 2;
-    drawNightTitle(g, tx, ty, pal, grade, !art, sc);
+    drawNightTitle(g, tx, ty, pal, grade, sc);
     boxes.push({ key: 'title', text: 'HOT SPRINGS', x: tx, y: ty, w: tw0, h: th0, grade });
   }
   view.plateBoxes = boxes;
   if (!baked.has('compass')) drawCompass(g, compPos[0], compPos[1], pal);
 }
-// Night/deep-Dusk and ?art=0 fallback title cartouche over AMB.title matching platePalette(grade) parchment & ink hierarchy
-// (W6-S1-07 / W6-S4-01) without re-baking board WebPs (LEGACY-CD-WF2-01).
-function drawNightTitle(g, cx, cy, pal, grade, opaque = false, scale = 1) {
+// Opaque Dusk/Night and ?art=0 title cartouche over AMB.title matching platePalette(grade).
+function drawNightTitle(g, cx, cy, pal, grade, scale = 1) {
   const W = 336, H = 92;
   const topCol = mixRgb([246, 231, 193], [204, 199, 190], grade);
   const midCol = mixRgb([236, 215, 164], [194, 190, 181], grade);
@@ -559,7 +558,6 @@ function drawNightTitle(g, cx, cy, pal, grade, opaque = false, scale = 1) {
   g.save();
   g.translate(cx, cy);
   if (scale !== 1) g.scale(scale, scale);
-  g.globalAlpha = opaque || grade >= 0.85 ? 1 : Math.min(1, Math.max(0, (grade - 0.4) / 0.45));
   for (const s of [-1, 1]) {
     const x0 = s * (W / 2) - 9, rh = H + 16, y0 = -rh / 2 + 4;
     const cyl = g.createLinearGradient(x0, 0, x0 + 18, 0);
