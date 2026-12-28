@@ -372,6 +372,7 @@ function goto(name, { force = false } = {}) {
     detourReturn = null;
   }
   if (['help', 'settings'].includes(name)) {
+    if (G.state.scene === 'settings' && name === 'help') flushTimerMixed();
     if (G.state.scene !== 'help' && G.state.scene !== 'settings') {
       prevScene = from;
       detourReturn = captureControl(from);
@@ -379,6 +380,10 @@ function goto(name, { force = false } = {}) {
   }
   scene(name);
   if (ret) restoreReturn(ret);
+}
+function flushTimerMixed() {
+  const t = G.state.trail;
+  if (underlyingScene() === 'game' && t && t.phase !== 'over' && t.winner === null && t.timerMixed && (!turnSnap?.trail?.timerMixed || G.save.pending.trail) && !ui.saveConflict) saveOnLeave();
 }
 
 // ---------- game hooks used by the rules engine ----------
@@ -540,10 +545,8 @@ const ACTIONS = {
     if (changed) sfx('click');
   },
   back: () => {
-    const fromSettings = G.state.scene === 'settings' && prevScene === 'game';
-    const t = G.state.trail;
-    if (fromSettings && t && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed && !ui.saveConflict) saveOnLeave();
-    const target = t && prevScene === 'game' ? 'game' : prevScene === 'game' ? 'title' : prevScene || 'title';
+    if (prevScene === 'game') flushTimerMixed();
+    const target = G.state.trail && prevScene === 'game' ? 'game' : prevScene === 'game' ? 'title' : prevScene || 'title';
     const ret = detourReturn && detourReturn.scene === target ? detourReturn : null;
     detourReturn = null;
     scene(target);
