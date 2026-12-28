@@ -1305,6 +1305,7 @@ function replacement(c) {
 const CONFIRM = {
   restart: (c) => ['Restart this trip?', replacement(c), 'Restart and lose this trip'],
   'new-trail': (c) => ['Replace your saved trip?', replacement(c), 'Start a new trip'],
+  'quit-trail': (c) => ['Leave without saving?', (c.newer ? 'This visit is not being saved (newer saved version). ' : 'Progress is not being saved in this browser. ') + `You’ll lose this trip${c.round ? ` (round ${c.round})` : ''}.`, 'Leave and lose this trip'],
   'quit-quiz': c => c.daily ? ['Leave today’s Daily?', 'You’ll lose this attempt. Return today for practice only. No score or streak credit.', 'Leave the Daily'] : ['Quit this quiz?', 'Your answers so far will be lost.', 'Quit the quiz'],
 };
 function confirmHTML() {

@@ -327,10 +327,17 @@ function leaveQuiz() {
   else scene('title');
   sfx('click');
 }
-function goto(name) {
+function goto(name, { force = false } = {}) {
   const from = underlyingScene();
   if (name === 'title' && from === 'game') {
-    saveOnLeave();
+    const t = G.state.trail;
+    if (!force) {
+      saveOnLeave();
+      if (t && t.phase !== 'over' && t.winner == null && (!G.save.ok || G.save.newer || G.save.pending.trail || G.save.pending.reservation || ui.saveConflict)) {
+        if (!ui.saveConflict) askConfirm({ kind: 'quit-trail', round: t.round, newer: G.save.newer });
+        return;
+      }
+    }
     G.state.trail = null;
     G.state.question = null;
     G.state.mode = null;
@@ -609,6 +616,7 @@ const ACTIONS = {
   'confirm-yes': () => {
     const c = ui.confirm; ui.confirm = null;
     if (c && c.kind === 'quit-quiz') { scene('title'); sfx('click'); }
+    else if (c && c.kind === 'quit-trail') { goto('title', { force: true }); sfx('click'); }
     else if (c) {
       startTrail(c.opts, c.offer, c.kind, { click: true });
       if (ui.confirm) ui.confirm.caller = c.caller;
