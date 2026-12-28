@@ -2951,7 +2951,7 @@ return { STAMP_CONTACT_S, STAMP_REDUCED_S, G, AI_NAMES, AI_ACC, ECON, QDIFF, qdi
 
 // ── js/quiz.js
 const __m9 = (() => {
-const{makeRng,hash32,todayISO}=__m0;
+const{makeRng,hash32,todayISO,shuffle}=__m0;
 const{BANK,CATS,ERA_MODES,isDated,pickQuestion,makeQuestion,updateSkill}=__m1;
 const{G}=__m8;
 const{sfx,cancelAnswerCues}=__m6;
@@ -2962,6 +2962,10 @@ const total=kind==='daily'?DAILY_LEN:10;
 const startTimer=[0,10,20,30].includes(G.state.settings?.timer)?G.state.settings.timer:0;
 const q={kind,era:era||null,date:kind==='daily'?date||(G.today?G.today():todayISO()):null,idx:-1,total,score:0,streak:0,bestStreak:0,skill:0.35,results:[],ids:[],timer:startTimer};
 if(kind==='daily')q.ids=dailyIds(q.date);
+else if(kind==='quick'){
+const c=shuffle(CATS.map((x)=>x.id),G.rng);
+q.cats=shuffle([...c,...c.slice(0,total-c.length)],G.rng);
+}
 G.state.quiz=q;G.state.mode=kind;G.state.question=null;
 next();
 }
@@ -2995,7 +2999,9 @@ src=BANK.find((b)=>b.id===q.ids[q.idx]);
 const eras=q.kind==='era'?(ERA_MODES.find((m)=>m.id===q.era)||ERA_MODES[0]).eras:undefined;
 const exclude=new Set(q.ids);
 for(const r of q.results)if(r&&r.id)exclude.add(r.id);
-src=pickQuestion(G.rng,G.state.asked,{eras,difficulty:quizDifficulty(q.skill),exclude,recycleTier:true});
+const category=q.cats?.[q.idx],difficulty=quizDifficulty(q.skill);
+src=(category&&pickQuestion(G.rng,G.state.asked,{eras,category,difficulty,exclude,recycleTier:true}))
+||pickQuestion(G.rng,G.state.asked,{eras,difficulty,exclude,recycleTier:true});
 if(src)q.ids.push(src.id);
 G.hooks.seen();
 }
