@@ -4448,14 +4448,18 @@ function fitTicket(center,size,extent){
 if(center<=-size||center>=extent+size)return center;
 return Math.min(Math.max(size,center),extent-size);
 }
-function markSlot(x,y,rx,size,boxes){
+function markSlot(x,y,rx,size,boxes,own=-1,star=false){
 let best,least=Infinity;
+const ov=(a,b,s,bx)=>Math.max(0,Math.min(a+s,bx.r)-Math.max(a-s,bx.l))*Math.max(0,Math.min(b+s,bx.b)-Math.max(b-s,bx.t));
+const so=(a,b)=>[a+(a>=x-2?7.2:-7.2),b+(b<=y+2?-7.2:7.2)];
 const consider=(a,b,extra=0)=>{
 let cost=a<size||b<size||a>view.w-size||b>view.h-size?1e5:0;
-for(const box of boxes){
-const w=Math.max(0,Math.min(a+size,box.r)-Math.max(a-size,box.l));
-const h=Math.max(0,Math.min(b+size,box.b)-Math.max(b-size,box.t));
-cost+=w*h*box.weight;
+const sp=star?so(a,b):null;
+if(sp&&(sp[0]<5||sp[1]<5||sp[0]>view.w-5||sp[1]>view.h-5))cost+=1e5;
+for(const bx of boxes){
+if(bx.node===own)continue;
+cost+=ov(a,b,size,bx)*bx.weight;
+if(sp)cost+=ov(sp[0],sp[1],bx.node!=null?9:5,bx)*bx.weight;
 }
 cost+=extra;
 if(cost<least){best=[a,b];least=cost;}
@@ -4466,18 +4470,27 @@ consider(fitTicket(Math.round(x+dx*u*(rx+size+2)),size,view.w),
 fitTicket(Math.round(y+dy*u*(rx*SQ+size+2)),size,view.h));
 if(!least)break;
 }
-const pushBoxes=view.zoomBox?[view.zoomBox,...boxes.filter((b)=>b.plate||b.mark)]:boxes.filter((b)=>b.plate||b.mark);
+if(least){
+const pushBoxes=view.zoomBox?[view.zoomBox,...boxes.filter((b)=>b.node!==own)]:boxes.filter((b)=>b.node!==own);
 for(const z of pushBoxes){
 if(best[0]+size>z.l&&best[0]-size<z.r&&best[1]+size>z.t&&best[1]-size<z.b){
 const l=Math.floor(z.l-size),r=Math.ceil(z.r+size),t=Math.floor(z.t-size),b2=Math.ceil(z.b+size);
+const hard=z===view.zoomBox||z.plate||z.mark;
 for(const[a,b]of[[r,y],[x,t],[l,y],[x,b2],[r,t],[l,t],[r,b2],[l,b2]]){
+const d=Math.hypot(a-x,b-y);
+if(!hard&&d>rx+size+22)continue;
 if(!z.plate&&(a<size+view.gl||a>view.w-view.gr-size||b<size||b>view.h-size))continue;
-consider(Math.round(a),Math.round(b),Math.hypot(a-x,b-y));
+consider(Math.round(a),Math.round(b),d);
+}
 }
 }
 }
 const[a,b]=best;
 boxes.push({l:a-size,r:a+size,t:b-size,b:b+size,weight:50,mark:true});
+if(star){
+const[sx,sy]=so(a,b);
+boxes.push({l:sx-5,r:sx+5,t:sy-5,b:sy+5,weight:50,mark:true});
+}
 return best;
 }
 function drawStar(ctx,x,y,rOut,rIn){
@@ -4492,7 +4505,7 @@ ctx.closePath();ctx.fill();
 function drawTravelMarks(ctx,trail,active,s){
 const ids=destIds(trail);
 view.offsetTickets=[];
-view.travelMarks={tickets:[],checks:[],uncollected:[],beacons:[]};
+const tm=view.travelMarks={tickets:[],checks:[],uncollected:[],beacons:[]};
 const earnedCats=active?new Set(distinctStamps(active.stamps)):new Set();
 const landmarks=Object.entries(LANDMARK)
 .map(([cat,id])=>({cat,n:NODES[id]}))
@@ -4503,19 +4516,13 @@ const el=!!(active&&stampCount(active)>=trail.target);
 const beacons=[];
 if(el){
 const here=NODES[active.node];
-if(!here?.spur&&active.node!==TRAILHEAD&&NODES[TRAILHEAD]){
-beacons.push({kind:'trailhead',n:NODES[TRAILHEAD]});
-}
-if(active.node!==TOWER&&NODES[TOWER]){
-beacons.push({kind:'tower',n:NODES[TOWER]});
-}
+if(!here?.spur&&active.node!==TRAILHEAD&&NODES[TRAILHEAD])beacons.push({kind:'trailhead',n:NODES[TRAILHEAD]});
+if(active.node!==TOWER&&NODES[TOWER])beacons.push({kind:'tower',n:NODES[TOWER]});
 }
 if(!ids.length&&!earned.length&&!uncollected.length&&!beacons.length)return;
 const boxes=tokenLayout(trail).map(it=>{
-const[x,y]=worldToScreen(it.x,it.y);
-const k=s*TOK.r*it.scale /TOK.unit;
-return{l:x-TOK.fx*k,r:x+(TOK.w-TOK.fx)*k,
-t:y-TOK.fy*k,b:y+(TOK.h-TOK.fy)*k,weight:15};
+const[x,y]=worldToScreen(it.x,it.y),k=s*it.scale;
+return{l:x-20*k,r:x+20*k,t:y-34*k,b:y+14*k,weight:15};
 });
 if(view.zoomBox)boxes.push(view.zoomBox);
 for(const pb of view.plateBoxes||[]){
@@ -4525,17 +4532,21 @@ const[pr,pb2]=worldToScreen(pb.x+pb.w /2+mx,pb.y+pb.h /2+my);
 boxes.push({l:pl-2,r:pr+2,t:pt-2,b:pb2+2,weight:25,plate:true});
 }
 const targets=ids.map(id=>NODES[id]).filter(n=>n&&Number.isFinite(n.x)&&Number.isFinite(n.y));
-const targetIds=new Set(targets.map((n)=>n.id));
-const uncIds=new Set(uncollected.map((n)=>n.id));
-const floatingUncollected=uncollected.filter((n)=>!targetIds.has(n.id));
-const seenSpace=new Set();
-for(const n of[...targets,...beacons.map(b=>b.n),...earned,...floatingUncollected]){
-if(seenSpace.has(n.id))continue;
-seenSpace.add(n.id);
-const[x,y]=worldToScreen(n.x,n.y),r=spaceR(n)*s;
-boxes.push({l:x-r,r:x+r,t:y-r*SQ,b:y+r*SQ,weight:1});
+const targetIds=new Set(targets.map(n=>n.id)),uncIds=new Set(uncollected.map(n=>n.id));
+const floatingUncollected=uncollected.filter(n=>!targetIds.has(n.id));
+for(const n of NODES){
+if(!n||!Number.isFinite(n.x))continue;
+const[x,y]=worldToScreen(n.x,n.y);
+if(x<-30||x>view.w+30||y<-30||y>view.h+30)continue;
+const tg=targetIds.has(n.id),r=spaceR(n)*s+(tg?8:0),rx=Math.max(r,9),ry=Math.max(r*SQ,9);
+boxes.push({l:x-rx,r:x+rx,t:y-ry,b:y+ry,weight:tg?6:4,node:n.id});
 }
 const dark=view.theme==='dark';
+const dot=(x,y,r,f,st,lw)=>{
+ctx.beginPath();ctx.arc(x,y,r,0,7);
+if(f){ctx.fillStyle=f;ctx.fill();}
+if(st){ctx.strokeStyle=st;ctx.lineWidth=lw;ctx.stroke();}
+};
 ctx.save();
 ctx.setTransform(view.dpr,0,0,view.dpr,0,0);
 ctx.font='bold 13px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
@@ -4546,67 +4557,49 @@ const index=view.travelOffer
 ctx.globalAlpha=!view.travelOffer&&trail.phase==='choose'?view.ringAlpha:1;
 const offerRef=view.travelOffer?view.travelOffer.options:trail.phase==='warp'?trail.pending.options:trail.dests;
 targets.forEach((n,i)=>{
-const[cx,cy]=worldToScreen(n.x,n.y);
-const[x,y]=markSlot(cx,cy,spaceR(n)*s,11,boxes);
-const isUnc=uncIds.has(n.id);
-view.travelMarks.tickets.push({id:n.id,num:i+1,x,y,r:10,...(isUnc?{star:true,demoted:el}:{})});
+const[cx,cy]=worldToScreen(n.x,n.y),isUnc=uncIds.has(n.id);
+const[x,y]=markSlot(cx,cy,spaceR(n)*s+3,11,boxes,n.id,isUnc);
+const sx=x+(x>=cx-2?7.2:-7.2),sy=y+(y<=cy+2?-7.2:7.2);
+tm.tickets.push({id:n.id,num:i+1,x,y,r:10,...(isUnc?{star:true,demoted:el,sx,sy}:{})});
 if(ctx.globalAlpha&&Math.max(Math.abs(cx-x),Math.abs(cy-y))+10>Math.max(22,spaceR(n)*s)){
 view.offsetTickets.push({x,y,id:n.id,offer:offerRef});
 }
 const selected=i===index;
-if(selected)roundRect(ctx,x-9,y-9,18,18,4);
-else{ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);}
-ctx.fillStyle=selected?CHOICE_INK:CHOICE_PAPER;ctx.fill();
-ctx.lineWidth=2;ctx.strokeStyle=selected?CHOICE_PAPER:CHOICE_INK;ctx.stroke();
-ctx.fillStyle=ctx.strokeStyle;ctx.fillText(String(i+1),x,y);
+if(selected){roundRect(ctx,x-9,y-9,18,18,4);ctx.fillStyle=CHOICE_INK;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=CHOICE_PAPER;ctx.stroke();}
+else dot(x,y,9,CHOICE_PAPER,CHOICE_INK,2);
+ctx.fillStyle=selected?CHOICE_PAPER:CHOICE_INK;ctx.fillText(String(i+1),x,y);
 if(isUnc){
-const sx=x+7.2,sy=y-7.2;
-ctx.fillStyle=el?(dark?'#2D3447':'#DFD6C3'):CHOICE_INK;
-ctx.beginPath();ctx.arc(sx,sy,el?3.4:4.0,0,Math.PI*2);ctx.fill();
-ctx.strokeStyle=el?(dark?'#8D96AA':'#6E6557'):CHOICE_PAPER;ctx.lineWidth=1;ctx.stroke();
+dot(sx,sy,el?3.4:4,el?(dark?'#2D3447':'#DFD6C3'):CHOICE_INK,el?(dark?'#8D96AA':'#6E6557'):CHOICE_PAPER,1);
 ctx.fillStyle=el?(dark?'#B59A5A':'#9A7B3C'):'#F4C852';
-drawStar(ctx,sx,sy,el?2.2:3.0,el?1.0:1.35);
+drawStar(ctx,sx,sy,el?2.2:3,el?1:1.35);
 }
 });
 ctx.globalAlpha=1;
 for(const{kind,n}of beacons){
-const[x,y]=markSlot(...worldToScreen(n.x,n.y),spaceR(n)*s,10,boxes);
-view.travelMarks.beacons.push({id:n.id,kind,x,y,r:9.5});
-ctx.strokeStyle='#F4C852';ctx.lineWidth=2;
-ctx.beginPath();ctx.arc(x,y,8.8,0,Math.PI*2);ctx.stroke();
-ctx.fillStyle=CHOICE_INK;ctx.beginPath();ctx.arc(x,y,8.1,0,Math.PI*2);ctx.fill();
-ctx.strokeStyle=CHOICE_PAPER;ctx.lineWidth=1.6;ctx.stroke();
+const[x,y]=markSlot(...worldToScreen(n.x,n.y),spaceR(n)*s,10,boxes,n.id);
+tm.beacons.push({id:n.id,kind,x,y,r:9.5});
+dot(x,y,8.8,0,'#F4C852',2);
+dot(x,y,8.1,CHOICE_INK,CHOICE_PAPER,1.6);
 if(kind==='trailhead'){
 ctx.strokeStyle='#F4C852';ctx.lineWidth=1.8;ctx.lineCap='round';ctx.lineJoin='round';
 ctx.beginPath();
 ctx.moveTo(x-3.6,y+0.6);ctx.lineTo(x,y-3.4);ctx.lineTo(x+3.6,y+0.6);
 ctx.moveTo(x-3.6,y+3.8);ctx.lineTo(x,y-0.2);ctx.lineTo(x+3.6,y+3.8);
 ctx.stroke();
-}else{
-ctx.fillStyle='#F4C852';drawStar(ctx,x,y,4.9,2.1);
-}
+}else{ctx.fillStyle='#F4C852';drawStar(ctx,x,y,4.9,2.1);}
 }
 for(const n of earned){
-const[x,y]=markSlot(...worldToScreen(n.x,n.y),spaceR(n)*s,8,boxes);
-view.travelMarks.checks.push({id:n.id,x,y,r:7.5});
-ctx.fillStyle='#205537';ctx.beginPath();ctx.arc(x,y,6.5,0,7);ctx.fill();
-ctx.strokeStyle=CHOICE_PAPER;ctx.lineWidth=1.5;ctx.stroke();
+const[x,y]=markSlot(...worldToScreen(n.x,n.y),spaceR(n)*s,8,boxes,n.id);
+tm.checks.push({id:n.id,x,y,r:7.5});
+dot(x,y,6.5,'#205537',CHOICE_PAPER,1.5);
 ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x-3.5,y);ctx.lineTo(x-0.6,y+2.4);ctx.lineTo(x+3.2,y-2.6);ctx.stroke();
 }
 for(const n of floatingUncollected){
-if(el){
-const[x,y]=markSlot(...worldToScreen(n.x,n.y),spaceR(n)*s,6,boxes);
-view.travelMarks.uncollected.push({id:n.id,cat:n.cat,x,y,r:5.5,demoted:true});
-ctx.fillStyle=dark?'#2D3447':'#DFD6C3';ctx.beginPath();ctx.arc(x,y,4.6,0,Math.PI*2);ctx.fill();
-ctx.strokeStyle=dark?'#8D96AA':'#6E6557';ctx.lineWidth=1.1;ctx.stroke();
-ctx.fillStyle=dark?'#B59A5A':'#9A7B3C';drawStar(ctx,x,y,2.8,1.25);
-}else{
-const[x,y]=markSlot(...worldToScreen(n.x,n.y),spaceR(n)*s,8,boxes);
-view.travelMarks.uncollected.push({id:n.id,cat:n.cat,x,y,r:7.5,demoted:false});
-ctx.fillStyle=CHOICE_INK;ctx.beginPath();ctx.arc(x,y,6.5,0,Math.PI*2);ctx.fill();
-ctx.strokeStyle=CHOICE_PAPER;ctx.lineWidth=1.5;ctx.stroke();
-ctx.fillStyle='#F4C852';drawStar(ctx,x,y,4.2,1.85);
-}
+const[x,y]=markSlot(...worldToScreen(n.x,n.y),spaceR(n)*s,el?6:8,boxes,n.id);
+tm.uncollected.push({id:n.id,cat:n.cat,x,y,r:el?5.5:7.5,demoted:el});
+dot(x,y,el?4.6:6.5,el?(dark?'#2D3447':'#DFD6C3'):CHOICE_INK,el?(dark?'#8D96AA':'#6E6557'):CHOICE_PAPER,el?1.1:1.5);
+ctx.fillStyle=el?(dark?'#B59A5A':'#9A7B3C'):'#F4C852';
+drawStar(ctx,x,y,el?2.8:4.2,el?1.25:1.85);
 }
 ctx.restore();
 }
