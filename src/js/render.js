@@ -1283,8 +1283,51 @@ function draw(st, dt, held = false) {
     drawParticleLayer(ctx, 'ground');
     drawParticleLayer(ctx, 'air');
   }
-  if (view.bubble && trail) drawBubble(ctx, dpr, trail, T);
-  if (view.tip && !view.backdrop) drawTip(ctx, dpr);
+  if (view.bubble && trail) drawBubble(ctx, dpr, trail, T); else view.bubbleBox = null;
+  if (view.tip && !view.backdrop) drawTip(ctx, dpr); else view.tipBox = null;
+}
+
+const cl = (v, a, b) => v < a ? a : v > b ? b : v;
+function paintCall(c, dpr, txt, sx, sy, o) {
+  const { gl, gr, w: vw, h: vh, zoomBox: z } = view, fs = o.fs, lh = fs + 3, pd = o.pd, dk = view.theme === 'dark';
+  c.save(); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.textAlign = 'left'; c.textBaseline = 'top';
+  c.font = `600 ${fs}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
+  const mt = s => c.measureText(s).width, iw = Math.max(120, Math.min(o.mw, vw - gl - gr - 16)) - pd * 2;
+  const ls = []; let u = '';
+  const ad = (w, d) => { const n = u ? u + d + w : w; if (u && mt(n) > iw) { ls.push(u); u = w; } else u = n; };
+  for (const t of txt.split(' · ')) {
+    if (mt(t) <= iw) ad(t, ' · ');
+    else { if (u) { ls.push(u); u = ''; } for (const w of t.split(' ')) ad(w, ' '); }
+  }
+  if (u) ls.push(u);
+  const w = Math.ceil(Math.max(...ls.map(mt))) + pd * 2, h = ls.length * lh + o.py;
+  const lx = gl + 8, rx = Math.max(lx, vw - gr - 8 - w), by = Math.max(8, vh - 8 - h), cx = cl(sx - w / 2, lx, rx);
+  const av = o.av, cs = [[cx, sy - o.up - h, 0], [cx, sy + o.dn, 8]];
+  if (z) { const l = z.l - w - 2, b = z.b + 2; cs.push([l, sy - o.up - h, 4], [l, sy + o.dn, 12], [cx, Math.max(b, sy + o.dn), 10], [cx, b, 14], [l, 8, 16]); }
+  if (av) cs.push([av.l - w - 4, sy - h / 2, 18], [av.r + 4, sy - h / 2, 18]);
+  const ov = (x, y, q) => q ? Math.max(0, Math.min(x + w, q.r) - Math.max(x, q.l)) * Math.max(0, Math.min(y + h, q.b) - Math.max(y, q.t)) : 0;
+  let x = lx, y = 8, lo = 1e18;
+  for (const [a, b, p] of cs) {
+    const px = cl(a, lx, rx), py = cl(b, 8, by), k = ov(px, py, z) * 1e6 + ov(px, py, av) * 1e3 + p + Math.abs(px + w / 2 - sx) * .05 + Math.abs(py - b) * 2;
+    if (k < lo) { lo = k; x = Math.round(px); y = Math.round(py); }
+  }
+  if (o.a != null) c.globalAlpha = o.a;
+  c.fillStyle = dk ? '#2a2433' : '#FBF6EA'; c.strokeStyle = o.st || (dk ? '#E8DFCC' : '#1F2F5C'); c.lineWidth = o.lw;
+  roundRect(c, x, y, w, h, o.r); c.fill(); c.stroke();
+  let tl = 'none';
+  if (o.tail) {
+    const tx = cl(sx, x + 12, x + w - 12);
+    if (y + h <= sy - 4) tl = 'down'; else if (y >= sy + 4) tl = 'up';
+    if (tl !== 'none') {
+      const y0 = tl === 'down' ? y + h : y, d = tl === 'down' ? 1 : -1;
+      c.beginPath(); c.moveTo(tx - 6, y0 - d); c.lineTo(tx, y0 + 7 * d); c.lineTo(tx + 6, y0 - d); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(tx - 6, y0); c.lineTo(tx, y0 + 7 * d); c.lineTo(tx + 6, y0); c.stroke();
+    }
+  }
+  c.fillStyle = dk ? '#E8DFCC' : '#1F2F5C';
+  ls.forEach((l, i) => c.fillText(l, x + pd, y + o.py / 2 + 1 + i * lh));
+  c.restore();
+  return { x, y, w, h, lines: ls, innerW: w - pd * 2, fontSize: fs, tail: tl };
 }
 
 // A speech bubble over a pawn (S4-01): one at a time, a few seconds, then gone. It is words, so reduced motion keeps it but skips the fade.
@@ -2237,19 +2280,11 @@ function drawNudge(ctx) {
   ctx.lineWidth = 2.0; ctx.strokeStyle = '#1F2A24'; ell(ctx, n.x, n.y, rad + 2.2); ctx.stroke(); ctx.restore();
 }
 // The name of a space, on hover or a long press: view.tip = { id, text }.
-export function setTip(id, text) { if (id === null || id === undefined) { if (view.tip) { view.tip = null; markDirty(); } return; } if (!view.tip || view.tip.id !== id) { view.tip = { id, text }; markDirty(); } }
+export function setTip(id, text) { if (id == null) { if (view.tip) { view.tip = view.tipBox = null; markDirty(); } return; } if (!view.tip || view.tip.id !== id || view.tip.text !== text) { view.tip = { id, text }; markDirty(); } }
 function drawTip(ctx, dpr) {
-  const tp = view.tip; const n = NODES[tp.id];
-  const [sx, sy] = worldToScreen(n.x, n.y); const s = baseScale() * view.cam.z;
-  ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-  const w = Math.min(view.w - 16, Math.ceil(ctx.measureText(tp.text).width) + 18), h = 26;
-  const x = Math.max(8, Math.min(view.w - 8 - w, sx - w / 2)); const above = sy - spaceR(n) * s - h - 12; const y = above < 8 ? sy + spaceR(n) * s + 12 : above;
-  const dark = view.theme === 'dark';
-  ctx.fillStyle = dark ? '#2a2433' : '#FBF6EA'; ctx.strokeStyle = dark ? '#E8DFCC' : '#1F2F5C'; ctx.lineWidth = 1.8;
-  roundRect(ctx, x, y, w, h, 8); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = dark ? '#E8DFCC' : '#1F2F5C'; ctx.fillText(tp.text, x + 9, y + h / 2 + 0.5, w - 14);
-  ctx.restore();
+  const tp = view.tip, n = NODES[tp.id]; if (!n) { view.tipBox = null; return; }
+  const [sx, sy] = worldToScreen(n.x, n.y), nr = spaceR(n) * baseScale() * view.cam.z;
+  view.tipBox = { id: tp.id, text: tp.text, ...paintCall(ctx, dpr, tp.text, sx, sy, { fs: view.w <= 420 ? 12 : 13, pd: 9, py: 10, mw: 360, lw: 1.8, r: 8, up: nr * SQ + 10, dn: nr * SQ + 10, av: { l: sx - nr, r: sx + nr, t: sy - nr * SQ, b: sy + nr * SQ } }) };
 }
 export const towerTop = () => { const t = towerTopY(); return t ? { x: t[0], y: t[1] } : { x: NODES[TOWER].x, y: NODES[TOWER].y - 40 }; };
 export { START, ADJ };
