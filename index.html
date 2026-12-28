@@ -2760,11 +2760,12 @@ for(let i=0;i<ra.length;i++)if(ra[i]!==rb[i])return ra[i]-rb[i];
 return 0;
 })[0];
 }
+const trolleyGain=(p,node)=>goalHops(p,node)-Math.min(...TROLLEYS.filter((id)=>id!==node).map((id)=>goalHops(p,id)));
 function scoreDest(p,node){
 const n=NODES[node];
 const el=eligible(p);
 if(node===TOWER)return el?1000:-5;
-let s=0;
+let s=0,dn=node;
 if(n.type==='landmark')s=!el&&!p.stamps.includes(n.cat)?120:(el?14:18);
 else if(n.spur)s=el?200-hops(node,TOWER,el)*10+(node===63?(p.ascentSteep?-4:4):0):0;
 else if(n.type==='warp'){
@@ -2776,19 +2777,18 @@ s=gain>2?Math.min(55,15+gain*4):10;
 }else if(n.type==='vent'){
 const to=ventPartner(node);
 const gain=goalHops(p,node)-goalHops(p,to);
-s=gain>0?(el?15+gain*6:45):8;
+if(gain>0){s=el?15:45;dn=to;}else s=8;
 }else if(n.type==='wager')s=el?10:(p.tickets>=3?25:5);
 else if(n.type==='postcard')s=el?14:20;
 else if(n.type==='cat')s=15+(!el&&personaShift(p,n.cat)>0?ECON.AI_PERSONA_STEER:0);
 else if(n.type==='jury')s=-40;
 else if(n.type==='trailhead')s=el?120:12;
 else if((n.type==='trolley'||n.type==='start')&&p.tickets>=ECON.TROLLEY_COST){
-const best=Math.min(...TROLLEYS.filter((id)=>id!==node).map((id)=>goalHops(p,id)));
-const gain=goalHops(p,node)-best;
+const gain=trolleyGain(p,node);
 s=gain>=3?(el?15+gain*5:Math.min(48,22+gain*4))
 :p.level==='easy'&&p.tickets>=6&&gain>=1?28:5;
 }else s=5;
-s-=goalHops(p,node)*(el?6:2);
+s-=goalHops(p,dn)*(el?6:2);
 return s;
 }
 function aiChooseIndex(p){
@@ -2853,9 +2853,21 @@ return mk('roll',800,()=>roll());
 case'choose':{
 const rrChance=ECON.AI_REROLL_CHANCE?(ECON.AI_REROLL_CHANCE[p.level]||0):(p.level==='hard'?1:0);
 const rrKeep=ECON.AI_REROLL_KEEP+(p.level==='medium'?(ECON.AI_MEDIUM_REROLL_EXTRA_KEEP??2):0);
-if(!t.rerolled&&rrChance>0&&p.tickets>=rerollCost(p)+rrKeep
-&&(p.level==='hard'||!eligible(p))&&scoreDest(p,t.dests[0].node)<15
-&&(rrChance>=1||G.rng.next()<rrChance))return mk('reroll',700,()=>reroll());
+if(!t.rerolled&&rrChance>0&&p.tickets>=rerollCost(p)+rrKeep){
+const best=t.dests[0]?.node,bn=NODES[best],bt=bn?.type,el=eligible(p);
+let wantRR=false;
+if(bn&&(p.level==='hard'||!el)){
+if(p.level!=='hard')wantRR=scoreDest(p,best)<15;
+else{
+const gb=goalHops(p,best),g=goalHops(p,p.node)-gb;
+const good=el&&(best===TOWER||bt==='trailhead')||!el&&bt==='landmark'&&!p.stamps.includes(bn.cat)
+||bt==='warp'&&(!el||gb-goalHops(p,TRAILHEAD)>2)||bt==='vent'&&gb>goalHops(p,ventPartner(best))
+||(bt==='trolley'||bt==='start')&&p.tickets>=ECON.TROLLEY_COST&&trolleyGain(p,best)>=3;
+wantRR=!good&&(g<=0||(!NODES[p.node].spur&&(g<=2||bt==='jury')));
+}
+}
+if(wantRR&&(rrChance>=1||G.rng.next()<rrChance))return mk('reroll',700,()=>reroll());
+}
 const idx=aiChooseIndex(p),target=t.dests[idx]?.node;
 return mk('choose',900,()=>{
 t.sel=idx;G.hooks.update();
