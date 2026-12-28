@@ -17,7 +17,7 @@ export function makeAudioKit(ctx, out, opt = {}) {
   const lowpass = (f, to, type = 'lowpass', q = 0.7) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; if (to) n.connect(to); return n; };
   const noiseBuf = ctx.createBuffer(1, sr * 2, sr);
   { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1; }
-  const noise = (t, dur) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(t, rr(0, 1.9)); if (dur) s.stop(t + dur); return s; };
+  const noise = (t, dur, off) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(t, off ?? rr(0, 1.9)); if (dur) s.stop(t + dur); return s; };
 
   let mLevel = opt.music ?? 0.5, aLevel = opt.ambience ?? 0.5, inten = 0, clockOn = true, clockEndsAt = null, held = false, timer = 0;
   // Keep user preference level separate from transient cue ducking so saves or settings sync never cancel an active duck,
@@ -358,7 +358,7 @@ export function makeAudioKit(ctx, out, opt = {}) {
   //   { beds:  [{ type: 'lowpass' | 'bandpass' | 'highpass', freq, q, gain, pan,
   //               lfo: { rate (Hz), depth 0..1 } (slow swell of the bed's level), flfo: { rate, depth (Hz) },
   //               param: 'wind', range: [0.2, 1] }],     // amb.set('wind', 0..1) moves this bed's level
-  //     spots: [{ make: 'drip' | 'bird' | 'hiss' | 'bell' | 'cricket' | 'swell' | (ctx, dest, t, rnd) => {},
+  //     spots: [{ make: 'drip' | 'bird' | 'hiss' | 'bell' | 'swell' | (ctx, dest, t, rnd) => {},
   //               every: [4, 10] (seconds between), gain, pan: [-0.6, 0.6], param: 'night' }] }
   // Beds are continuous; spots are sparse one-shots at random gaps so the place never loops audibly.
   const SPOT = {
@@ -366,7 +366,6 @@ export function makeAudioKit(ctx, out, opt = {}) {
     bird: (dst, t, v) => { const n = 2 + ((rnd() * 3) | 0), base = rr(2600, 4200); for (let i = 0; i < n; i++) { const s = t + i * rr(0.09, 0.16), o = ctx.createOscillator(), e = gain(0.0001, dst); o.frequency.setValueAtTime(base * rr(0.9, 1.1), s); o.frequency.exponentialRampToValueAtTime(base * rr(1.15, 1.5), s + 0.06); e.gain.setValueAtTime(0.0001, s); e.gain.linearRampToValueAtTime(v * 0.7, s + 0.015); e.gain.exponentialRampToValueAtTime(0.0001, s + 0.08); o.connect(e); o.start(s); o.stop(s + 0.1); } },
     hiss: (dst, t, v) => { const d = rr(0.7, 1.8), e = gain(0.0001, lowpass(rr(3500, 6000), dst, 'highpass')); e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(v * 0.6, t + d * 0.3); e.gain.exponentialRampToValueAtTime(0.0001, t + d); noise(t, d + 0.05).connect(e); },
     bell: (dst, t, v) => { const f = rr(700, 1100); for (const [mult, pg, dec] of [[1, 1, 2.2], [2.76, 0.4, 1.3], [5.4, 0.18, 0.7]]) { const o = ctx.createOscillator(), e = gain(0.0001, dst); o.frequency.value = f * mult; e.gain.setValueAtTime(v * pg * 0.6, t); e.gain.exponentialRampToValueAtTime(0.0001, t + dec); o.connect(e); o.start(t); o.stop(t + dec + 0.05); } },
-    cricket: (dst, t, v) => { const f = rr(4200, 5200), n = 3 + ((rnd() * 4) | 0); for (let i = 0; i < n; i++) { const s = t + i * 0.055, o = ctx.createOscillator(), e = gain(0.0001, dst); o.frequency.value = f; e.gain.setValueAtTime(v * 0.35, s); e.gain.exponentialRampToValueAtTime(0.0001, s + 0.03); o.connect(e); o.start(s); o.stop(s + 0.04); } },
     swell: (dst, t, v) => { const d = rr(2.5, 5), e = gain(0.0001, lowpass(rr(500, 900), dst, 'bandpass', 0.6)); e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(v, t + d * 0.45); e.gain.linearRampToValueAtTime(0.0001, t + d); noise(t, d + 0.05).connect(e); },
     // A far trolley bell: two quick clangs.
     trolley: (dst, t, v) => { const f = rr(820, 940); for (const at of [t, t + rr(0.2, 0.28)]) for (const [mult, pg, dec] of [[1, 1, 0.9], [2.4, 0.45, 0.5], [4.1, 0.2, 0.3]]) { const o = ctx.createOscillator(), e = gain(0.0001, dst); o.frequency.value = f * mult; e.gain.setValueAtTime(v * pg * 0.6, at); e.gain.exponentialRampToValueAtTime(0.0001, at + dec); o.connect(e); o.start(at); o.stop(at + dec + 0.05); } },
@@ -381,7 +380,8 @@ export function makeAudioKit(ctx, out, opt = {}) {
     const bus = gain(0.0001, ambBus), nodes = [bus], beds = [];
     for (const b of def.beds || []) {
       const pan = panTo(b.pan || 0, bus);
-      const g = gain(b.gain ?? 0.05, pan), f = lowpass(b.freq || 600, g, b.type || 'lowpass', b.q ?? 0.7), src = noise(at);
+      const r = b.param && b.param in params ? (b.range || [0, 1]) : null;
+      const g = gain((b.gain ?? 0.05) * (r ? r[0] + (r[1] - r[0]) * params[b.param] : 1), pan), f = lowpass(b.freq || 600, g, b.type || 'lowpass', b.q ?? 0.7), src = noise(at, 0, b.off);
       src.connect(f); nodes.push(src, g, f); if (pan !== bus) nodes.push(pan);
       if (b.lfo) { const l = ctx.createOscillator(), lg = gain((b.gain ?? 0.05) * b.lfo.depth * 0.5, g.gain); l.frequency.value = b.lfo.rate; l.connect(lg); l.start(at); nodes.push(l, lg); }
       if (b.flfo) { const l = ctx.createOscillator(), lg = gain(b.flfo.depth, f.frequency); l.frequency.value = b.flfo.rate; l.connect(lg); l.start(at); nodes.push(l, lg); }
