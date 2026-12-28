@@ -110,8 +110,8 @@ body.reduced .ans.burst::before { content: none; }
 
 /* Round 3: short viewports keep every button on screen; a stronger timer; a distinct wrong pick. */
 @media (max-height: 860px) {
-  .title-art { height: 92px; margin-top: -16px; margin-bottom: 8px; } .win-art { height: 112px; } .mbanner { height: 96px; }
-  .title-card { margin-top: 0; padding-block: 16px; } .page { padding-top: 12px; }
+  .title-art { height: 86px; margin-top: -12px; margin-bottom: 6px; } .win-art { height: 112px; } .mbanner { height: 96px; }
+  .title-card { margin-top: 0; padding-top: 12px; } .page { padding-top: 12px; }
   .title-card .logo { margin-bottom: 8px; } .title-card .tag { margin-bottom: 12px; }
   .title-card .menu { gap: 8px; margin: 10px 0; } .title-card :is(.foot, .save-warn) { margin-top: 8px; }
   .win-card .eyebrow { margin-bottom: 4px; }
@@ -145,7 +145,11 @@ body.reduced .ans.burst::before { content: none; }
   .win-card .standings { margin-top: 5px; font-size: .9rem; }
   .cast { margin: 6px 0 4px; gap: 4px; }
   .cast li { padding: 4px 8px; font-size: .88rem; line-height: 1.25; }
-  .win-card > .row { margin: 8px -20px 0; padding: 8px 20px 10px; }
+  .win-record { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin: 6px 0 4px; padding: 8px 12px; }
+  .win-record :is(h3, ul) { flex: 1 0 100%; margin: 0; }
+  .win-record h3 { font-size: .88rem; }
+  .win-record :is(ul, p) { margin: 0; font-size: .86rem; }
+  .win-card > .row { margin: 8px -20px 0; padding: 23px 20px 10px; }
 }
 .timer .track { height: 10px; } .timer .bar.low { animation: tpulse 0.6s ease-in-out infinite alternate; }
 @keyframes tpulse { from { opacity: 1; } to { opacity: 0.55; } }
@@ -407,37 +411,36 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
   content: "More below ↓"; margin-right: auto; font-size: clamp(11px, 0.74rem, 13px);
   font-weight: 700; color: var(--card-muted); white-space: nowrap;
 }
-.win-card.has-more > .row { padding-top: 6px; row-gap: 4px; }
-.win-card.has-more > .row::before { flex: 1 0 100%; text-align: right; color: var(--color-muted); line-height: 1.15; margin: 0; }
-body.scene-game #panel, body.scene-game #panel:has(.rolled) { padding-bottom: var(--sab); }
-#panel > .log { padding-bottom: 10px; }
+.win-card > .row { padding-top: 23px; row-gap: 4px; }
+.win-card.has-more > .row { padding-top: 4px; }
+.win-card.has-more > .row::before { flex: 1 0 100%; height: 15px; line-height: 15px; text-align: right; color: var(--color-muted); margin: 0; }
 #panel.has-more::after {
   content: "More below ↓"; order: 99; position: sticky; bottom: 0; z-index: 2; flex: none;
   display: flex; align-items: center; justify-content: center;
-  height: calc(22px + var(--sab)); margin: 0 0 calc(var(--sab) * -1); padding: 0 12px var(--sab);
+  height: calc(22px + var(--sab)); margin: 0 0 calc(-22px - var(--sab)); padding: 0 12px var(--sab);
   background: var(--color-surface); border-top: 1px solid var(--color-border);
   box-shadow: 0 -8px 12px -6px rgba(31, 42, 36, 0.28);
   font: 700 clamp(11px, 0.72rem, 12.5px)/1.15 var(--font-sans); color: var(--color-muted); pointer-events: none;
 }
 @media (orientation: landscape) and (max-height: 520px) {
-  body.scene-game #panel, body.scene-game #panel:has(.rolled) { padding-bottom: 0; }
-  #panel.has-more::after { height: 22px; margin-bottom: 0; padding-bottom: 0; }
+  #panel.has-more::after { height: 22px; margin-bottom: -22px; padding-bottom: 0; }
 }
 :is(#scene-title, #scene-era, #scene-settings, #scene-results, #scene-record, #scene-help) { padding-bottom: 0; scroll-padding-bottom: 36px; }
-:is(.title-card, .era-page, .settings-card, .results-card, .record-card, .help-card) { margin-bottom: 0; --px: var(--space-6); --pb: var(--space-6); }
+:is(.title-card, .era-page, .settings-card, .results-card, .record-card, .help-card) { margin-bottom: 0; padding-bottom: 26px; --px: var(--space-6); }
+.mcard.map-list:not(:has(.mfoot)) { padding-bottom: 26px; }
+:is(.mcard.map-list:not(:has(.mfoot)), .title-card, .era-page, .settings-card, .results-card, .record-card, .help-card).has-more { padding-bottom: 0; }
 .mcard.map-list:not(:has(.mfoot)).has-more::after, :is(.title-card, .era-page, .settings-card, .results-card, .record-card, .help-card).has-more::after {
   content: "More below ↓"; position: sticky; bottom: 0; z-index: 2;
   display: flex; align-items: center; justify-content: center;
-  height: 28px; margin: 8px calc(var(--px, 14px) * -1) calc(var(--pb, 14px) * -1); padding: 0 12px;
+  height: 26px; margin: 0 calc(var(--px, 14px) * -1); padding: 0 12px;
   background: var(--color-bg); border-top: 1px solid var(--color-border);
   box-shadow: 0 -8px 12px -6px rgba(31, 42, 36, 0.28);
   font: 700 clamp(11px, 0.74rem, 13px)/1.15 var(--font-sans); color: var(--color-muted); pointer-events: none;
 }
-.mcard.map-list:not(:has(.mfoot)).has-more::after { height: 26px; background: var(--card-bg); border-top-color: var(--card-edge); color: var(--card-muted); }
+.mcard.map-list:not(:has(.mfoot)).has-more::after { background: var(--card-bg); border-top-color: var(--card-edge); color: var(--card-muted); }
 body[data-theme="dark"] :is(.mcard.map-list:not(:has(.mfoot)), .title-card, .era-page, .settings-card, .results-card, .record-card, .help-card).has-more::after { box-shadow: 0 -10px 14px -8px rgba(0, 0, 0, 0.72); }
-@media (max-height: 860px) { .title-card { --pb: 16px; } }
-@media (max-width: 760px) { :is(.title-card, .era-page, .settings-card, .results-card, .record-card, .help-card) { --px: 16px; --pb: 16px; } }
-@media (max-height: 640px) { .title-card { --px: 14px; --pb: 10px; } }
+@media (max-width: 760px) { :is(.title-card, .era-page, .settings-card, .results-card, .record-card, .help-card) { --px: 16px; } }
+@media (max-height: 640px) { .title-card { --px: 14px; } }
 .quiz-wrap > .quiz-top { flex: none; margin: 0 0 6px; gap: 4px 10px; padding: 5px 10px; line-height: 1.2; }
 .quiz-wrap .qt-title { flex: 1 1 auto; }
 .quiz-wrap .qcard > :is(.dots, .practice):first-child { margin-top: 6px; }

@@ -531,7 +531,7 @@ function syncDests() {
   if (innerWidth > 760 || innerWidth > innerHeight && innerHeight <= 520 || !rows.length || p.clientHeight <= 0) return updateDestsCue(d);
   const a = d.parentElement, cs = getComputedStyle, g = px(cs(a).rowGap), dcs = cs(d), pT = px(dcs.paddingTop), pB = px(dcs.paddingBottom);
   if (f) f.style.maxHeight = 'none';
-  const bot = p.getBoundingClientRect().top + p.clientTop - p.scrollTop + p.clientHeight - px(cs(p).paddingBottom) - (hasMore(p) ? 24 : 0);
+  const bot = p.getBoundingClientRect().top + p.clientTop - p.scrollTop + p.clientHeight - px(cs(p).paddingBottom) - (hasMore(p) ? 18 : 0);
   const c = a.querySelector('.coach'), av0 = Math.floor(bot - d.getBoundingClientRect().top - (c && px(cs(c).marginTop) < 50 ? c.offsetHeight + g : 0));
   const nat = d.scrollHeight;
   if (nat <= av0 + 1) { if (f) f.style.maxHeight = ''; return updateDestsCue(d); }
