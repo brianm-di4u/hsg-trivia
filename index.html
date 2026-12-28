@@ -7831,8 +7831,9 @@ function settingsHTML(){
 const s=G.state.settings;
 const SEG_LABEL={sound:'Sound',effects:'Sound effects',music:'Music',ambience:'Ambience',softSteam:'Steam sound',haptics:'Vibration',timer:'Answer timer',motion:'Motion',textScale:'Text size',theme:'Theme',passScreen:'Hot-seat pass screen',aiSpeed:'AI speed'};
 const seg=(key,opts)=>`<div class="seg" role="radiogroup" aria-label="${SEG_LABEL[key] || key}">${opts.map(([v, l], i) => `<button class="seg-b${String(s[key]) === String(v) ? ' on' : ''}" role="radio" aria-checked="${String(s[key]) === String(v)}" tabindex="${stop(String(s[key]) === String(v), i, opts.some(([w]) => String(s[key]) === String(w)))}" data-act="set" data-arg="${key}=${v}" data-key="set-${key}-${v}">${l}</button>`).join('')}</div>`;
-const activeQuiz=G.state.mode&&G.state.mode!=='trail'&&G.state.quiz&&!G.state.quiz.done?G.state.quiz:null;
-const activeTrail=G.state.mode==='trail'&&G.state.trail&&G.state.trail.phase!=='over'?G.state.trail:null;
+const under=G.hooks.under?G.hooks.under():G.state.scene;
+const activeQuiz=under==='quiz'&&G.state.mode&&G.state.mode!=='trail'&&G.state.quiz&&!G.state.quiz.done?G.state.quiz:null;
+const activeTrail=under==='game'&&G.state.mode==='trail'&&G.state.trail&&G.state.trail.phase!=='over'?G.state.trail:null;
 const timerNote=activeQuiz
 ?(s.timer!==activeQuiz.timer
 ?`This quiz keeps its starting ${timerWords(activeQuiz.timer)}. Your new choice (${timerWords(s.timer)}) applies to the next quiz.`
@@ -8170,11 +8171,12 @@ return true;
 }
 return false;
 }
+const clearQuiz=()=>{G.state.quiz=null;G.state.question=null;G.state.mode=null;detourReturn=null;};
 const countedDaily=q=>q?.kind==='daily'&&!q.practice&&!q.done;
 function leaveQuiz(){
 const q=G.state.quiz;
 if(countedDaily(q)||q?.idx>0)askConfirm({kind:'quit-quiz',daily:countedDaily(q)});
-else scene('title');
+else{clearQuiz();scene('title');}
 sfx('click');
 }
 function goto(name,{force=false}={}){
@@ -8236,6 +8238,7 @@ const t=G.state.trail;
 if(underlyingScene()==='game'&&t&&t.phase!=='over'&&t.winner===null&&t.timerMixed&&(!turnSnap?.trail?.timerMixed||G.save.pending.trail)&&!ui.saveConflict)saveOnLeave();
 }
 G.hooks.syncPause=syncPause;
+G.hooks.under=underlyingScene;
 G.hooks.hostHold=on=>{hostHeld=!!on;syncPause();};
 G.hooks.update=()=>{
 const st=G.state;
@@ -8453,7 +8456,7 @@ requestTrail(opts,'restart');
 'quiz-quit':leaveQuiz,
 'confirm-yes':()=>{
 const c=ui.confirm;ui.confirm=null;
-if(c&&c.kind==='quit-quiz'){scene('title');sfx('click');}
+if(c&&c.kind==='quit-quiz'){clearQuiz();scene('title');sfx('click');}
 else if(c&&c.kind==='quit-trail'){goto('title',{force:true});sfx('click');}
 else if(c){
 startTrail(c.opts,c.offer,c.kind,{click:true});

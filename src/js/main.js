@@ -320,11 +320,12 @@ function restoreReturn(ret) {
   }
   return false;
 }
+const clearQuiz = () => { G.state.quiz = null; G.state.question = null; G.state.mode = null; detourReturn = null; };
 const countedDaily = q => q?.kind === 'daily' && !q.practice && !q.done;
 function leaveQuiz() {
   const q = G.state.quiz;
   if (countedDaily(q) || q?.idx > 0) askConfirm({ kind: 'quit-quiz', daily: countedDaily(q) });
-  else scene('title');
+  else { clearQuiz(); scene('title'); }
   sfx('click');
 }
 function goto(name, { force = false } = {}) {
@@ -388,6 +389,7 @@ function flushTimerMixed() {
 
 // ---------- game hooks used by the rules engine ----------
 G.hooks.syncPause = syncPause;
+G.hooks.under = underlyingScene;
 // The same-origin scores adapter owns this hold, after validating the parent.
 G.hooks.hostHold = on => { hostHeld = !!on; syncPause(); };
 G.hooks.update = () => {
@@ -618,7 +620,7 @@ const ACTIONS = {
   'quiz-quit': leaveQuiz,
   'confirm-yes': () => {
     const c = ui.confirm; ui.confirm = null;
-    if (c && c.kind === 'quit-quiz') { scene('title'); sfx('click'); }
+    if (c && c.kind === 'quit-quiz') { clearQuiz(); scene('title'); sfx('click'); }
     else if (c && c.kind === 'quit-trail') { goto('title', { force: true }); sfx('click'); }
     else if (c) {
       startTrail(c.opts, c.offer, c.kind, { click: true });
