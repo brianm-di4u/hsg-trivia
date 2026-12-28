@@ -162,7 +162,14 @@ export const tests = [
       await waitFor(t, (s) => s.scene === 'title', 3000, 'A on Quit leaves Quick 10 Q1 to title');
       const afterQuit = await t.state();
       t.equal(afterQuit.scene, 'title', 'Quick 10 Quit exited to title');
-      t.equal(afterQuit.quiz.results.length, 0, 'Quit did not submit Choice A before leaving');
+      t.equal(afterQuit.quiz, null, 'W6-P-N01: Quick 10 Quit cleared quiz state');
+      t.equal(afterQuit.question, null, 'W6-P-N01: Quick 10 Quit cleared question state');
+      t.equal(afterQuit.mode, null, 'W6-P-N01: Quick 10 Quit cleared mode state');
+      const totalSavedQuizAns = await t.page.evaluate(() => {
+        const d = JSON.parse(localStorage.getItem('hs-trivia-v1') || '{}');
+        return Object.values(d.quizCat || {}).reduce((n, [, a]) => n + (a || 0), 0);
+      });
+      t.equal(totalSavedQuizAns, 0, 'Quit did not submit Choice A before leaving');
     },
   },
 ];
