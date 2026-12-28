@@ -5494,8 +5494,8 @@ try{data=JSON.parse(raw);}catch{return false;}
 return object(data)&&Number.isInteger(data.v)&&data.v>1;
 };
 function createSaveStore({storage=()=>window.localStorage,newGeneration=generation,onConflict=()=>{},onNewer=()=>{}}={}){
-let trailBase=null,conflictNotified=false;
-const store={data:defaults(),ok:true,fresh:true,newer:false,trailDiscarded:false,pending:{reservation:null,trail:null,settings:{},quiz:[],progress:[],profile:[]}};
+let trailBase=null,conflictNotified=false,quarantinedRaw=null;
+const store={data:defaults(),ok:true,fresh:true,newer:false,trailDiscarded:false,saveQuarantined:false,pending:{reservation:null,trail:null,settings:{},quiz:[],progress:[],profile:[]}};
 const cleanEvents=(list)=>(Array.isArray(list)?list.filter((it)=>object(it)&&it.kind==='event').map((it)=>clone(it)):[]);
 const eventKey=(it)=>(typeof it.actionId==='string'&&it.actionId?'id:'+it.actionId:'sig:'+signature(it));
 const mergeEvents=(prev,next)=>{
@@ -5528,7 +5528,7 @@ if(raw===null)return defaults();
 let data=null;
 try{data=JSON.parse(raw);}catch{}
 if(!object(data)||data.v!==1||['settings','best','daily'].some((k)=>own(data,k)&&!object(data[k]))){
-quarantine();
+if(!store.saveQuarantined||quarantinedRaw!==raw){store.saveQuarantined=true;quarantinedRaw=raw;quarantine();}
 return defaults();
 }
 const out={...defaults(),...data};
@@ -5567,13 +5567,13 @@ const raw=inspect();
 if(!store.newer&&raw!==observed){store.ok=false;return false;}
 if(!store.newer)storage().setItem(KEY,JSON.stringify(next));
 }
-store.data=clone(next);store.ok=true;store.fresh=false;return true;
+store.data=clone(next);store.ok=true;store.fresh=false;store.saveQuarantined=false;quarantinedRaw=null;return true;
 }
 catch{store.ok=false;return false;}
 };
 const readOrNull=()=>{try{return read();}catch{store.ok=false;return null;}};
 store.load=()=>{
-store.dailyRecovered=false;
+store.dailyRecovered=false;store.saveQuarantined=false;quarantinedRaw=null;
 const current=readOrNull();
 store.fresh=observed==null;
 if(!current)return unavailable();
@@ -6059,7 +6059,8 @@ const stop=(on,i,any)=>(on||(!any&&i===0)?0:-1);
 const TICKET='<svg class="ticket" viewBox="0 0 24 16" aria-hidden="true"><path d="M2 2h20v4a2 2 0 0 0 0 4v4H2v-4a2 2 0 0 0 0-4z" fill="currentColor"/><path d="M15 3v10" stroke="var(--color-surface)" stroke-width="1.4" stroke-dasharray="1.6 1.4"/></svg>';
 const NEWER_SAVE_NOTE='This visit is not being saved, because the saved game comes from a newer version of Valley of Vapors.';
 const saveWarn=()=>(G.save.newer?`<p class="save-warn" role="status">${NEWER_SAVE_NOTE}</p>`:G.save.ok?'':'<p class="save-warn" role="status">Progress is not being saved in this browser.</p>');
-const savedTripNote=()=>(G.save.trailDiscarded?'<p class="save-warn" role="status">A saved trip could not be read, so it was set aside.</p>'
+const savedTripNote=()=>(G.save.saveQuarantined?'<p class="save-warn" role="status">Saved data could not be read, so it was set aside.</p>'
+:G.save.trailDiscarded?'<p class="save-warn" role="status">A saved trip could not be read, so it was set aside.</p>'
 :ui.recoveryNote?`<p class="save-warn" role="status">${esc(ui.recoveryNote)}</p>`
 :G.save.walletRecovered?'<p class="save-warn" role="status">A negative ticket balance was restored to zero. Your stamps and rides are safe.</p>':'');
 const plural=(n,w)=>`${n} ${w}${n === 1 ? '' : 's'}`;

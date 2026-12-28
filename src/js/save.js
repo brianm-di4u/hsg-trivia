@@ -210,9 +210,9 @@ export const isNewerSave = (raw) => {
 };
 
 export function createSaveStore({ storage = () => window.localStorage, newGeneration = generation, onConflict = () => {}, onNewer = () => {} } = {}) {
-  let trailBase = null, conflictNotified = false;
+  let trailBase = null, conflictNotified = false, quarantinedRaw = null;
   // newer: the stored save carries a version this build does not know (C4-01). It is never written over: this visit plays from defaults held in memory.
-  const store = { data: defaults(), ok: true, fresh: true, newer: false, trailDiscarded: false, pending: { reservation: null, trail: null, settings: {}, quiz: [], progress: [], profile: [] } };
+  const store = { data: defaults(), ok: true, fresh: true, newer: false, trailDiscarded: false, saveQuarantined: false, pending: { reservation: null, trail: null, settings: {}, quiz: [], progress: [], profile: [] } };
   const cleanEvents = (list) => (Array.isArray(list) ? list.filter((it) => object(it) && it.kind === 'event').map((it) => clone(it)) : []);
   const eventKey = (it) => (typeof it.actionId === 'string' && it.actionId ? 'id:' + it.actionId : 'sig:' + signature(it));
   const mergeEvents = (prev, next) => {
@@ -249,7 +249,7 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     if (!object(data) || data.v !== 1 || ['settings', 'best', 'daily'].some((k) => own(data, k) && !object(data[k]))) {
       // Unreadable (cut off, wrong shape, other version): keep the raw text for recovery and start from defaults, so
       // the next write replaces the key instead of every write being refused for good.
-      quarantine();
+      if (!store.saveQuarantined || quarantinedRaw !== raw) { store.saveQuarantined = true; quarantinedRaw = raw; quarantine(); }
       return defaults();
     }
     const out = { ...defaults(), ...data };
@@ -289,13 +289,13 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
         if (!store.newer && raw !== observed) { store.ok = false; return false; }
         if (!store.newer) storage().setItem(KEY, JSON.stringify(next));
       }
-      store.data = clone(next); store.ok = true; store.fresh = false; return true;
+      store.data = clone(next); store.ok = true; store.fresh = false; store.saveQuarantined = false; quarantinedRaw = null; return true;
     }
     catch { store.ok = false; return false; }
   };
   const readOrNull = () => { try { return read(); } catch { store.ok = false; return null; } };
   store.load = () => {
-    store.dailyRecovered = false;
+    store.dailyRecovered = false; store.saveQuarantined = false; quarantinedRaw = null;
     const current = readOrNull();
     store.fresh = observed == null;
     if (!current) return unavailable();
