@@ -466,6 +466,8 @@ body[data-theme="dark"] :is(.mcard.map-list:not(:has(.mfoot)), .page-card:not(.s
 }
 .qcard .qh { flex: 1 1 auto; padding: 0; }
 .qcard .qcat { font-size: 1rem; line-height: 1.15; }
+.qbal { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex: none; white-space: nowrap; font: 700 .82rem/1 var(--font-mono); padding: 3px 7px; border-radius: var(--radius-pill); border: 1px solid var(--card-edge); background: var(--color-bg); }
+.qbal .ticket { width: 14px; height: 10px; }
 .qcard .purpose { margin-top: 5px; padding: 3px 6px; line-height: 1.2; font-size: .88rem; }
 #modal.dock .qtext, .quiz-wrap .qtext { margin: 8px 0; line-height: 1.2; }
 .qcard .qmeta, .qcard .coach { margin: 10px 0 0; }
@@ -557,6 +559,7 @@ body[data-theme="dark"] :is(.mcard.map-list:not(:has(.mfoot)), .page-card:not(.s
   #modal.dock .qcard .timer + .qhead, #modal.dock .qcard.has-art .qhead { padding-top: 0; }
   #modal.dock .qcard .qhead .ico, #modal.dock .qcard.has-art .qhead .ico { width: 20px !important; height: 20px !important; }
   #modal.dock .qcard .qcat { font-size: .9rem; line-height: 1.08; }
+  #modal.dock .qbal { font-size: .74rem; padding: 2px 6px; }
   #modal.dock .qcard .purpose { margin-top: 1px; padding: 1px 6px; font-size: .74rem; line-height: 1.06; }
   #modal.dock .qtext { margin-block: 1px; font-size: .92rem; line-height: 1.08; }
   #modal.dock .qcard .answers { gap: 3px; }

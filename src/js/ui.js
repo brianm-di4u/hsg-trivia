@@ -1052,16 +1052,19 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
       <p class="expl">${esc(q.explanation)}</p>
       <p class="src">${badge} Source: ${esc(q.source)}</p>${badgeNote}</div>` : '';
   const restored = answered && q.removed.length ? `<p class="retired">Ruled out by the hint: ${q.removed.slice().sort().map(i => `<strong>${'ABCD'[i]}</strong> ${esc(q.choices[i])}`).join(' · ')}</p>` : '';
+  const tix = plural(tickets, 'ticket'), used = q.removed.length > 0;
+  const bal = !answered && allowLifeline ? `<span class="qbal" aria-label="${tix} available">${TICKET}${tix}</span>` : '';
+  const ll = (q.purpose === 'summit' ? 'Summit hint' : used ? '50/50' : 'Ask the bellhop · 50/50') + (used ? ` used · ${tix} left` : ` · ${plural(Game.lifelineCost(q), 'ticket')}`);
   return `<div tabindex="0" role="region" aria-labelledby="${prefix}mtitle" class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">
     ${fb}
     ${q.timeMax && !answered ? `<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" aria-hidden="true">${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>` : ''}
     ${intro}
-    <div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${prefix}mtitle">${esc(q.category)}</div></div>${answered ? '' : badge}</div>
+    <div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${prefix}mtitle">${esc(q.category)}</div></div>${bal}${answered ? '' : badge}</div>
     ${answered ? '' : badgeNote}
     ${purposeLine ? `<p class="purpose">${purposeLine}</p>` : ''}
     <h2 class="qtext" id="${prefix}qtext">${esc(q.text)}</h2>
     <div class="answers">${answers}</div>
-    ${!answered && allowLifeline ? `<div class="qtools">${btn('lifeline', `${q.purpose === 'summit' ? 'Summit hint' : 'Ask the bellhop · 50/50'} · ${plural(Game.lifelineCost(q), 'ticket')}`, { cls: 'ghost small', hint: 'F', dis: tickets < Game.lifelineCost(q) || q.removed.length > 0 })}</div>` : ''}
+    ${!answered && allowLifeline ? `<div class="qtools">${btn('lifeline', ll, { cls: 'ghost small', hint: used ? '' : 'F', dis: used || tickets < Game.lifelineCost(q) })}</div>` : ''}
     ${restored}${notes}
     <div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${showPeriod ? `<span class="qperiod">Question period: ${esc(eraTag(q.era) || eraName(q.era))}</span>` : 'Period shown after answer'}</div>
     ${banner ? `<div class="qbanner"><img class="qart" data-art="${art.key}" src="${banner}" alt="" aria-hidden="true"><span class="qcap">Illustration · ${esc(art.name)}</span></div>` : ''}
