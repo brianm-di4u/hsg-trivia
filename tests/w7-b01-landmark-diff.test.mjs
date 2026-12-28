@@ -45,8 +45,8 @@ export const tests = [
       const centralEasy = drawFresh({ category: 'History', place: 'central', difficulty: 'easy' }, 20);
       const parkHard = drawFresh({ category: 'People', place: 'park', difficulty: 'hard' }, 20);
       const rowMed = drawFresh({ category: 'Places & Landmarks', place: 'row', difficulty: 'medium' }, 20);
-      const centralMed = drawFresh({ category: 'History', place: 'central', difficulty: 'medium' }, 20);
-      const parkEasy = drawFresh({ category: 'People', place: 'park', difficulty: 'easy' }, 20);
+      const centralMed = drawFresh({ category: 'History', place: 'central', difficulty: 'medium' }, 200);
+      const parkEasy = drawFresh({ category: 'People', place: 'park', difficulty: 'easy' }, 200);
 
       // Single-session exhaustion for Bathhouse Row Medium: all Medium PLACE_RES matches come first, then remaining Medium in-category.
       const rowMedAboutCount = BANK.filter((q) => q.category === 'Places & Landmarks' && q.difficulty === 'medium' && isAbout(q, 'row')).length;
@@ -81,11 +81,17 @@ export const tests = [
     assert.ok(r.rowMed.every((q) => q.category === 'Places & Landmarks' && q.difficulty === 'medium' && q.about === true),
       'Bathhouse Row Medium prioritizes PLACE_RES matches at Medium difficulty: ' + JSON.stringify(r.rowMed.slice(0, 5)));
 
-    // 4. Thin districts still prefer PLACE_RES when matching difficulty DOES exist (Central Medium, Park Easy)
-    assert.ok(r.centralMed.every((q) => q.category === 'History' && q.difficulty === 'medium' && q.about === true),
-      'Central Avenue Medium still prefers PLACE_RES matches at Medium');
-    assert.ok(r.parkEasy.every((q) => q.category === 'People' && q.difficulty === 'easy' && q.about === true),
-      'Park Avenue Easy still prefers PLACE_RES matches at Easy');
+    // 4. Thin 1-2 card local slices (Central Medium, Park Easy) retain strong local preference without 100% single/two-card trapping (W6-S1-02 / CD-WF6-32)
+    assert.ok(r.centralMed.every((q) => q.category === 'History' && q.difficulty === 'medium'),
+      'Central Avenue Medium stays strictly inside Medium History');
+    const centralMedLocal = r.centralMed.filter((q) => q.about).length / r.centralMed.length;
+    assert.ok(centralMedLocal >= 0.25 && centralMedLocal < 0.85 && new Set(r.centralMed.map((q) => q.id)).size >= 12,
+      `Central Avenue Medium prefers local matches without 2-card trapping (localRate=${centralMedLocal.toFixed(3)})`);
+    assert.ok(r.parkEasy.every((q) => q.category === 'People' && q.difficulty === 'easy'),
+      'Park Avenue Easy stays strictly inside Easy People');
+    const parkEasyLocal = r.parkEasy.filter((q) => q.about).length / r.parkEasy.length;
+    assert.ok(parkEasyLocal >= 0.25 && parkEasyLocal < 0.85 && new Set(r.parkEasy.map((q) => q.id)).size >= 12,
+      `Park Avenue Easy prefers local matches without 1-card trapping (localRate=${parkEasyLocal.toFixed(3)})`);
 
     // 5. Exhaustion order within a session: all Medium PLACE_RES matches first, then remaining Medium in-category before degrading tier
     assert.ok(r.rowMedAboutCount > 0 && r.rowMedTotal > r.rowMedAboutCount, 'Bathhouse Row has both local and general Medium questions');

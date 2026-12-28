@@ -50,7 +50,6 @@ export const PLACE_RES = {
   oaklawn: /oaklawn|racing|derby|thoroughbred|jockey|racetrack|grandstand|paddock/i,
   lakes: /lake (ouachita|hamilton|catherine)|garvan|\bdam\b|fishing|bass/i,
   ballfields: /whittington|ballpark|spring training|baseball|majestic park|fogel|ban johnson/i,
-  hollow: /happy hollow|mcleod|goat rock|north mountain/i,
   park: /park avenue|motor court|motel|velda rose|tourist court|mountainaire/i,
 };
 export const isAbout = (q, place) => !!PLACE_RES[place] && PLACE_RES[place].test(q.question);
@@ -82,11 +81,13 @@ export function pickQuestion(rng, asked, { category, eras, difficulty, strict = 
   const used = new Set(asked);
   const want = difficulty || weightedPick(diffWeights(skill), rng);
   const order = { easy: ['easy', 'medium', 'hard'], medium: ['medium', 'easy', 'hard'], hard: ['hard', 'medium', 'easy'] }[want];
-  const pickFrom = (list) => {
-    // Prefer landmark-specific questions within the requested difficulty before falling back inside the same category.
+  const pickFrom = (list, diff) => {
     const about = place ? list.filter((q) => isAbout(q, place)) : [];
-    const c = about.length ? about : list;
-    const q = c[rng.int(c.length)]; asked.push(q.id); return q;
+    const localN = about.length && about.length < list.length ? base.filter((q) => q.difficulty === diff && isAbout(q, place)).length : about.length;
+    const extra = about.length && localN < 3 && about.length < list.length ? Math.round(list.length * 0.65) : 0;
+    const c = about.length && localN >= 3 ? about : list;
+    const i = rng.int(c.length + extra);
+    const q = i < c.length ? c[i] : about[i % about.length]; asked.push(q.id); return q;
   };
   if (recycleTier && !strict && difficulty) {
     for (const d of order) {
@@ -102,13 +103,13 @@ export function pickQuestion(rng, asked, { category, eras, difficulty, strict = 
         }
         fresh = avail;
       }
-      return pickFrom(fresh);
+      return pickFrom(fresh, d);
     }
     const ids = new Set(base.map((q) => q.id));
     for (let i = asked.length - 1; i >= 0; i--) if (ids.has(asked[i])) asked.splice(i, 1);
     for (const d of order) {
       const atDiff = base.filter((q) => q.difficulty === d);
-      if (atDiff.length) return pickFrom(atDiff);
+      if (atDiff.length) return pickFrom(atDiff, d);
     }
     return null;
   }
@@ -128,7 +129,7 @@ export function pickQuestion(rng, asked, { category, eras, difficulty, strict = 
   for (const d of order) {
     const atDiff = fresh.filter((q) => q.difficulty === d);
     if (!atDiff.length) continue;
-    return pickFrom(atDiff);
+    return pickFrom(atDiff, d);
   }
   return null;
 }
