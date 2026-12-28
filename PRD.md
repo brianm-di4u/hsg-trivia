@@ -54,7 +54,7 @@ answer the **Summit question** correctly. First to do so wins.
 | **Post Time** (Oaklawn) | Wager 0–5 tickets (a quarter of the hoard when that is more, up to 10; the whole hoard on a Grand Tour), then answer a question. Correct: win the wager (×2 if hard). Wrong: lose it |
 | **Time Warp** | Put three historical events in order. Correct: warp to any landmark you lack and answer its question now |
 | **Postcard** | Read a historical postcard and take 1 ticket |
-| **Grand Jury** | Answer a Legends & Oddities question or lose your next turn |
+| **Grand Jury** | Answer a History question or lose your next turn |
 | **Trolley stop / the Y** | Nothing on landing; next turn you may ride |
 | **Trail** (mountain) | Nothing — keep climbing |
 | **Mountain Tower** | Summit question (hard; category by weather-vane spin). Correct: you win. Wrong: back to the trailhead, −1 ticket |
@@ -163,7 +163,7 @@ Settings, best scores, daily streak and an in-progress Trail Game autosave in `l
 - AC12 Post Time takes a wager of 0–5 tickets (up to a quarter of the hoard, at most 10; the whole hoard on a Grand Tour) and settles it on the answer.
 - AC13 Time Warp asks to order three dated events; success lets the player warp to a missing landmark and answer.
 - AC14 Postcards show a timeline event and pay 1 ticket.
-- AC15 Grand Jury: a wrong Legends answer makes the player skip the next turn.
+- AC15 Grand Jury: a wrong History answer makes the player skip the next turn.
 - AC16 Trolley: at a stop, pay 2 tickets to ride to another stop instead of rolling.
 - AC17 The trail opens only at the stamp target; the Summit question wins or sends the player back to the trailhead.
 - AC18 50/50 lifeline (2 tickets) removes two wrong answers; re-roll costs 1 ticket once per turn.

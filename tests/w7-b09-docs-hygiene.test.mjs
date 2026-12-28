@@ -147,4 +147,52 @@ export const tests = [
       t.log(`verified REPORT.md current snapshot byte-drift guard (index.html=${indexBytes} B / ${indexMb.toFixed(2)} MB): ${sent}`);
     },
   },
+  {
+    name: 'W6-S6-04 [node] prd_and_readme_match_live_jury_category_and_scripts: PRD.md Grand Jury matches live JURY_CAT (History) and README.md Develop block covers package.json release-gate scripts',
+    node: true,
+    run(t) {
+      const gameSrc = fs.readFileSync(path.join(REPO, 'src', 'js', 'game.js'), 'utf8');
+      const juryMatch = gameSrc.match(/export\s+const\s+JURY_CAT\s*=\s*['"]([^'"]+)['"]/);
+      assert.ok(juryMatch, 'src/js/game.js must export JURY_CAT');
+      const juryCat = juryMatch[1];
+      assert.equal(juryCat, 'History', `expected live JURY_CAT to be History (got ${juryCat})`);
+
+      const prd = fs.readFileSync(path.join(REPO, 'PRD.md'), 'utf8');
+      const prdLines = prd.split(/\r?\n/);
+      const juryLines = prdLines
+        .map((line, i) => ({ lineNo: i + 1, line }))
+        .filter(({ line }) => /Grand Jury/i.test(line));
+      assert.ok(juryLines.length >= 2, `PRD.md must document Grand Jury in both spaces table and AC15 (found ${juryLines.length})`);
+
+      const tableRow = juryLines.find(({ line }) => /\|\s*\*\*Grand Jury\*\*/i.test(line));
+      const ac15 = juryLines.find(({ line }) => /AC15\b/i.test(line));
+      assert.ok(tableRow, 'PRD.md must contain the Grand Jury space-effects table row');
+      assert.ok(ac15, 'PRD.md must contain AC15 Grand Jury acceptance criterion');
+
+      for (const { lineNo, line } of [tableRow, ac15]) {
+        assert.match(line, new RegExp(`\\b${juryCat}\\b`), `PRD.md:${lineNo} must state ${juryCat} matching JURY_CAT (got: ${line})`);
+        assert.doesNotMatch(line, /Legends/i, `PRD.md:${lineNo} must not cite Legends / Legends & Oddities for Grand Jury (got: ${line})`);
+      }
+
+      const readme = fs.readFileSync(path.join(REPO, 'README.md'), 'utf8');
+      const devMatch = readme.match(/##\s+Develop\s*[\r\n]+```[^\r\n]*[\r\n]+([\s\S]*?)```/);
+      assert.ok(devMatch, 'README.md must include a ## Develop fenced command block');
+      const devBlock = devMatch[1];
+
+      const pkg = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
+      const scripts = Object.keys(pkg.scripts || {});
+      for (const req of ['setup', 'build', 'build:check', 'check:file-url', 'test', 'sim']) {
+        assert.equal(typeof pkg.scripts?.[req], 'string', `package.json defines script ${req}`);
+        const cmdRe = req === 'test' ? /\bnpm\s+(?:run\s+)?test\b/ : new RegExp(`\\bnpm\\s+run\\s+${req.replace(/:/g, ':')}\\b`);
+        assert.match(devBlock, cmdRe, `README.md ## Develop block must document ${req === 'test' ? 'npm test' : 'npm run ' + req}`);
+      }
+      for (const script of scripts) {
+        const cmdRe = script === 'test' ? /\bnpm\s+(?:run\s+)?test\b/ : new RegExp(`\\bnpm\\s+run\\s+${script.replace(/:/g, ':')}\\b`);
+        assert.match(devBlock, cmdRe, `README.md ## Develop block must cover every package.json script (${script})`);
+      }
+
+      t.log(`verified PRD.md Grand Jury (${juryLines.length} refs -> ${juryCat}) and README.md ## Develop covers all ${scripts.length} package.json scripts`);
+    },
+  },
 ];
+

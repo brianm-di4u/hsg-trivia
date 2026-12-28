@@ -14,9 +14,12 @@ Open `index.html` in a browser, or serve the folder (`python -m http.server 8765
 ## Develop
 
 ```bash
-npm run setup   # installs Playwright and Chromium for the test harness
-npm run build   # rebuilds index.html from src/ (edit src/, not index.html)
-npm test        # runs tests/*.test.mjs; screenshots land in screenshots/
+npm run setup           # installs Playwright and Chromium for the test harness
+npm run build           # rebuilds index.html from src/ (edit src/, not index.html)
+npm run build:check     # verifies index.html matches a fresh deterministic build from src/
+npm run check:file-url  # verifies offline file:// launch and all 37 manifest WebPs
+npm test                # runs tests/*.test.mjs; screenshots land in screenshots/
+npm run sim             # runs Trail economy and 2-player Final Lap balance guardrails
 ```
 
 Design docs: `PRD.md`, `MECHANICS.md`, `DEV-PLAN.md`, `REPORT.md`, `VISUAL-PLAN.md`, `VISUAL-REPORT.md`.
