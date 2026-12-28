@@ -447,6 +447,7 @@ export function update() {
     if (panelChanged && dEl.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     syncScrollCue(dEl);
   }
+  if (sc === 'game') syncScrollCue($('#panel'));
   syncTravelOffer(st.trail);
   const m = ui.crash ? crashHTML() : ui.saveConflict ? saveConflictHTML() : ui.confirm ? confirmHTML() : sc === 'game' ? modalHTML() : '';
   const modal = $('#modal');
@@ -529,7 +530,7 @@ function syncDests() {
   if (innerWidth > 760 || innerWidth > innerHeight && innerHeight <= 520 || !rows.length || p.clientHeight <= 0) return updateDestsCue(d);
   const a = d.parentElement, cs = getComputedStyle, g = px(cs(a).rowGap), dcs = cs(d), pT = px(dcs.paddingTop), pB = px(dcs.paddingBottom);
   if (f) f.style.maxHeight = 'none';
-  const bot = p.getBoundingClientRect().top + p.clientTop - p.scrollTop + p.clientHeight - px(cs(p).paddingBottom);
+  const bot = p.getBoundingClientRect().top + p.clientTop - p.scrollTop + p.clientHeight - px(cs(p).paddingBottom) - (hasMore(p) ? 24 : 0);
   const c = a.querySelector('.coach'), av0 = Math.floor(bot - d.getBoundingClientRect().top - (c && px(cs(c).marginTop) < 50 ? c.offsetHeight + g : 0));
   const nat = d.scrollHeight;
   if (nat <= av0 + 1) { if (f) f.style.maxHeight = ''; return updateDestsCue(d); }
@@ -557,6 +558,10 @@ export function syncScrollCue(t) {
   if (typeof document === 'undefined') return;
   if (t?.classList?.contains('dests')) return updateDestsCue(t);
   if (!t) syncDests();
+  if (!t || t.id === 'panel') {
+    const p = $('#panel');
+    if (p && G.state.scene === 'game') p.classList.toggle('has-more', hasMore(p));
+  }
   if (!t || t.classList?.contains('qcard')) {
     for (const el of t?.classList?.contains('qcard') ? [t] : [...document.querySelectorAll('.qcard')]) el.classList.toggle('has-more', hasMore(el));
   }
@@ -578,7 +583,7 @@ export function syncScrollCue(t) {
 }
 if (typeof document !== 'undefined') {
   document.addEventListener('scroll', (e) => {
-    if (e.target instanceof Element && e.target.matches(`.qcard,.sheet,.dests,${PAGE_SCROLL_SEL}`)) syncScrollCue(e.target);
+    if (e.target instanceof Element && e.target.matches(`#panel,.qcard,.sheet,.dests,${PAGE_SCROLL_SEL}`)) syncScrollCue(e.target);
   }, { capture: true, passive: true });
 }
 
