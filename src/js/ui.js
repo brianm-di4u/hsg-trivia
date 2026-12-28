@@ -15,7 +15,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachAt: 0, coachElapsed: 0, coachSeen: false, coachSaid: '', pageHidden: false, blocked: false, finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachBits: 0, coachCur: -1, coachAt: 0, coachElapsed: 0, coachSeen: false, coachSaid: '', pageHidden: false, blocked: false, finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
 
 // ---------- small render helpers ----------
 // Painted art (assets/), tracked through Assets.observe() for single-settlement decode/failure fallback.
@@ -1873,31 +1873,40 @@ function coachPaused() {
   const sc = G.state?.scene;
   return !!(pageHidden() || G.paused || sc !== 'game' || ui.menuOpen || blockingSheet());
 }
+const coachPop = (b) => (b & 1) + ((b >> 1) & 1) + ((b >> 2) & 1) + ((b >> 3) & 1);
+function coachReset(all) {
+  ui.coachCur = -1; ui.coachAt = 0; ui.coachElapsed = 0; ui.coachSeen = false;
+  if (all) { ui.coachBits = 0; ui.coachStep = 0; ui.coachSaid = ''; ui.coachDone = false; }
+}
 function coachNow() {
   const t = G.state.trail;
   if (G.state.settings.seenCoach !== false || G.state.mode !== 'trail' || G.state.scene !== 'game' || !t || t.phase === 'over' || Game.cur().kind !== 'human') return null;
-  const ph = t.phase; let i = ui.coachStep | 0;
-  const pausedNow = coachPaused();
-  for (let guard = 0; guard < 5 && i < COACH.length; guard++) {
-    if (!pausedNow && !ui.coachSeen && coachInView(COACH[i].id)) ui.coachSeen = true;
-    if (COACH[i].due(ph)) {
-      if (!ui.coachSeen) break;
-      if (pausedNow) {
-        if (ui.coachAt) { ui.coachElapsed += Math.max(0, Date.now() - ui.coachAt); ui.coachAt = 0; }
-        break;
-      }
-      const now = Date.now();
-      if (!ui.coachAt) ui.coachAt = now;
-      else { ui.coachElapsed += Math.max(0, now - ui.coachAt); ui.coachAt = now; }
-      if (ui.coachElapsed <= COACH_WAIT_MS) break;
-    } else if (!ui.coachSeen) {
-      if (!(COACH[i].at === 'modal' && i + 1 < COACH.length && COACH[i + 1].due(ph))) break;
+  const ph = t.phase, p = coachPaused();
+  let c = ui.coachCur, b = ui.coachBits | 0;
+  if (c >= 0) {
+    if (b & (1 << c)) { coachReset(); c = -1; }
+    else {
+      if (!p && !ui.coachSeen && coachInView(COACH[c].id)) ui.coachSeen = true;
+      if (COACH[c].due(ph)) {
+        if (ui.coachSeen) {
+          const now = Date.now();
+          if (ui.coachAt) ui.coachElapsed += Math.max(0, now - ui.coachAt);
+          ui.coachAt = p ? 0 : now;
+          if (!p && ui.coachElapsed > COACH_WAIT_MS) { b |= 1 << c; coachReset(); c = -1; }
+        }
+      } else if (ui.coachSeen || c >= 2) {
+        if (ui.coachSeen) b |= 1 << c;
+        coachReset(); c = -1;
+      } else { ui.coachAt = 0; return null; }
     }
-    i++; ui.coachAt = 0; ui.coachElapsed = 0; ui.coachSeen = false;
   }
-  ui.coachStep = i;
-  if (i >= COACH.length) { ui.coachDone = true; return null; }
-  return COACH[i].due(ph) ? COACH[i] : null;
+  if (c < 0) {
+    if (b === 15) { ui.coachBits = b; ui.coachStep = 4; ui.coachDone = true; return null; }
+    const nx = !(b & 1) ? 0 : !(b & 2) ? 1 : [2, 3].find((k) => !(b & (1 << k)) && COACH[k].due(ph));
+    if (nx !== undefined && COACH[nx].due(ph)) { c = ui.coachCur = nx; ui.coachSeen = !p && coachInView(COACH[c].id); }
+  }
+  ui.coachBits = b; ui.coachStep = coachPop(b);
+  return c >= 0 ? COACH[c] : null;
 }
 function coachHTML(where) {
   const c = coachNow(); if (!c || c.at !== where) return '';
@@ -1906,14 +1915,17 @@ function coachHTML(where) {
 // Called every frame by main.js: says a new tip once to screen readers, redraws when a tip comes or goes, and reports the end of the tips.
 export function coachTick() {
   const c = coachNow();
-  if (ui.coachDone) { ui.coachDone = false; ui.coachStep = 0; ui.coachAt = 0; ui.coachElapsed = 0; ui.coachSeen = false; ui.coachSaid = ''; ui.finishCoach(); return; }
+  if (ui.coachDone) { coachReset(true); ui.finishCoach(); return; }
   const id = c ? c.id : '';
   // (not while saving has failed: that notice is read out and a tip must not replace it)
   if (id !== ui.coachSaid) { ui.coachSaid = id; if (c && G.save.ok) announce(c.text(G.state.trail)); update(); }
 }
 export function coachAction(kind) {
-  if (kind === 'next') { ui.coachStep = (ui.coachStep | 0) + 1; ui.coachAt = 0; ui.coachElapsed = 0; ui.coachSeen = false; }
-  else { ui.coachStep = 0; ui.coachAt = 0; ui.coachElapsed = 0; ui.coachSeen = false; ui.coachSaid = ''; }
+  if (kind === 'next') {
+    const k = ui.coachCur >= 0 ? ui.coachCur : [0, 1, 2, 3].find((j) => !(ui.coachBits & (1 << j)));
+    if (k !== undefined) ui.coachBits |= 1 << k;
+    ui.coachStep = coachPop(ui.coachBits); coachReset();
+  } else coachReset(true);
   update();
 }
 export function syncLifecycle(paused, hidden, blocked = false) {
