@@ -414,22 +414,22 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
 .win-card > .row { padding-top: 23px; row-gap: 4px; }
 .win-card.has-more > .row { padding-top: 4px; }
 .win-card.has-more > .row::before { flex: 1 0 100%; height: 15px; line-height: 15px; text-align: right; color: var(--color-muted); margin: 0; }
+#panel { --ppb: 12px; }
 #panel.has-more::after {
-  content: "More below ↓"; order: 99; position: sticky; bottom: 0; z-index: 2; flex: none;
+  content: "More below ↓"; order: 99; position: sticky; bottom: calc(var(--ppb) * -1); z-index: 2; flex: none;
   display: flex; align-items: center; justify-content: center;
-  height: calc(22px + var(--sab)); margin: 0 0 calc(-22px - var(--sab)); padding: 0 12px var(--sab);
+  height: calc(22px + var(--sab)); margin: 0 0 calc(var(--ppb) * -1); padding: 0 12px var(--sab);
   background: var(--color-surface); border-top: 1px solid var(--color-border);
   box-shadow: 0 -8px 12px -6px rgba(31, 42, 36, 0.28);
   font: 700 clamp(11px, 0.72rem, 12.5px)/1.15 var(--font-sans); color: var(--color-muted); pointer-events: none;
 }
-@media (orientation: landscape) and (max-height: 520px) {
-  #panel.has-more::after { height: 22px; margin-bottom: -22px; padding-bottom: 0; }
-}
-:is(#scene-title, #scene-era, #scene-settings, #scene-results, #scene-record, #scene-help) { padding-bottom: 0; scroll-padding-bottom: 36px; }
-:is(.title-card, .era-page, .settings-card, .results-card, .record-card, .help-card) { margin-bottom: 0; padding-bottom: 26px; --px: var(--space-6); }
+@media (max-width: 760px) { #panel { --ppb: calc(10px + var(--sab)); } #panel:has(.rolled) { --ppb: calc(6px + var(--sab)); } }
+@media (orientation: landscape) and (max-height: 520px) { #panel { --ppb: 6px; } #panel.has-more::after { height: 22px; padding-bottom: 0; } }
+.page:not(#scene-setup):not(#scene-win):not(#scene-quiz) { padding-bottom: 0; scroll-padding-bottom: 36px; }
+.page-card:not(.setup-card):not(.win-card) { margin-bottom: 0; padding-bottom: 26px; --px: var(--space-6); }
 .mcard.map-list:not(:has(.mfoot)) { padding-bottom: 26px; }
-:is(.mcard.map-list:not(:has(.mfoot)), .title-card, .era-page, .settings-card, .results-card, .record-card, .help-card).has-more { padding-bottom: 0; }
-.mcard.map-list:not(:has(.mfoot)).has-more::after, :is(.title-card, .era-page, .settings-card, .results-card, .record-card, .help-card).has-more::after {
+:is(.mcard.map-list:not(:has(.mfoot)), .page-card:not(.setup-card):not(.win-card)).has-more { padding-bottom: 0; }
+:is(.mcard.map-list:not(:has(.mfoot)), .page-card:not(.setup-card):not(.win-card)).has-more::after {
   content: "More below ↓"; position: sticky; bottom: 0; z-index: 2;
   display: flex; align-items: center; justify-content: center;
   height: 26px; margin: 0 calc(var(--px, 14px) * -1); padding: 0 12px;
@@ -438,8 +438,8 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
   font: 700 clamp(11px, 0.74rem, 13px)/1.15 var(--font-sans); color: var(--color-muted); pointer-events: none;
 }
 .mcard.map-list:not(:has(.mfoot)).has-more::after { background: var(--card-bg); border-top-color: var(--card-edge); color: var(--card-muted); }
-body[data-theme="dark"] :is(.mcard.map-list:not(:has(.mfoot)), .title-card, .era-page, .settings-card, .results-card, .record-card, .help-card).has-more::after { box-shadow: 0 -10px 14px -8px rgba(0, 0, 0, 0.72); }
-@media (max-width: 760px) { :is(.title-card, .era-page, .settings-card, .results-card, .record-card, .help-card) { --px: 16px; } }
+body[data-theme="dark"] :is(.mcard.map-list:not(:has(.mfoot)), .page-card:not(.setup-card):not(.win-card)).has-more::after { box-shadow: 0 -10px 14px -8px rgba(0, 0, 0, 0.72); }
+@media (max-width: 760px) { .page-card:not(.setup-card):not(.win-card) { --px: 16px; } }
 @media (max-height: 640px) { .title-card { --px: 14px; } }
 .quiz-wrap > .quiz-top { flex: none; margin: 0 0 6px; gap: 4px 10px; padding: 5px 10px; line-height: 1.2; }
 .quiz-wrap .qt-title { flex: 1 1 auto; }
