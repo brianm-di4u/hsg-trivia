@@ -420,9 +420,9 @@ export function update() {
   const st = G.state; const sc = st.scene;
   if (sc === 'game') { if (G.hooks.markDirty) G.hooks.markDirty(); else if (G.view) G.view.dirty = true; }
   syncToast();
-  if (sc === 'title') write($('#scene-title'), titleHTML(), 'title');
+  if (sc === 'title') { write($('#scene-title'), titleHTML(), 'title'); syncScrollCue($('#scene-title')); }
   if (sc === 'setup') { write($('#scene-setup'), setupHTML(), 'setup'); syncScrollCue($('#scene-setup')); }
-  if (sc === 'era') write($('#scene-era'), eraHTML(), 'era');
+  if (sc === 'era') { write($('#scene-era'), eraHTML(), 'era'); syncScrollCue($('#scene-era')); }
   if (sc === 'help') { write($('#scene-help'), helpHTML(), 'help'); syncScrollCue($('#scene-help')); }
   if (sc === 'settings') { write($('#scene-settings'), settingsHTML(), 'settings'); syncScrollCue($('#scene-settings')); }
   if (sc === 'results') { write($('#scene-results'), resultsHTML(), 'results'); syncScrollCue($('#scene-results')); }
@@ -546,6 +546,8 @@ function syncDests() {
 }
 
 const PAGE_SCROLL_CUES = [
+  ['#scene-title', '.title-card'],
+  ['#scene-era', '.era-page'],
   ['#scene-settings', '.settings-card'],
   ['#scene-setup', '.setup-card'],
   ['#scene-win', '.win-card'],
