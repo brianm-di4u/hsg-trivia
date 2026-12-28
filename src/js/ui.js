@@ -78,13 +78,14 @@ function cardArt(q) {
   for (const [re, key, name] of SUBJECT_ART) if (re.test(text) && Assets.has('land-' + key)) return { key: 'land-' + key, src: readyArtSrc('land-' + key), name };
   const d = DIST_OF[q.category]; return d && Assets.has('land-' + d.key) ? { key: 'land-' + d.key, src: readyArtSrc('land-' + d.key), name: d.name } : null;
 }
-// Unified pre-answer metadata fairness guard (W6-P-N01 / W6-S1-01 / CD-WF6-27): withhold spoiling/misdirecting metadata until answered.
+// Unified pre-answer metadata fairness guard (W6-P-N01 / W6-S1-01 / W6-S1-05 / CD-WF6-27): withhold spoiling/misdirecting metadata until answered.
 const CHOICE_DATE_RE = /\b(?:1[4-9]\d{2}|20[012]\d|1[4-9]\d0s|20[012]0s)\b/;
 const GENERIC_PLACE_TOKENS = new Set(['the', 'hot', 'springs', 'avenue', 'street']);
 const placeTokens = (s) => (String(s || '').toLowerCase().match(/[a-z0-9]+/g) || []);
 export function hasDateChoice(q) {
   return Array.isArray(q?.choices) && q.choices.some((c) => CHOICE_DATE_RE.test(String(c || '')));
 }
+export const isUndatedPresidentPrompt = (q) => /\bwhich\b[^?]*\bpresident\b/i.test(q?.text || '') && !CHOICE_DATE_RE.test(q?.text || '');
 export function bannerSpoilsAnswer(q, art) {
   if (!art?.name || !Array.isArray(q?.choices)) return false;
   const answer = q.choices[q.correctIndex];
@@ -98,7 +99,7 @@ export function bannerSpoilsAnswer(q, art) {
 export function preAnswerMetadataGuard(q, art = null) {
   const answered = q?.chosen !== null && q?.chosen !== undefined;
   return {
-    showPeriod: answered || !hasDateChoice(q),
+    showPeriod: answered || (!hasDateChoice(q) && !isUndatedPresidentPrompt(q)),
     showBanner: answered || !bannerSpoilsAnswer(q, art),
   };
 }

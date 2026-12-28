@@ -46,7 +46,7 @@ export const tests = [
     const r = inNode(`
       const { BANK, makeQuestion } = await imp('data.js');
       const { dailyIds } = await imp('quiz.js');
-      const { questionCardHTML } = await imp('ui.js');
+      const { questionCardHTML, isUndatedPresidentPrompt } = await imp('ui.js');
       const { makeRng } = await imp('util.js');
 
       const DATE_RE = /\\b(?:1[4-9]\\d{2}|20[012]\\d|1[4-9]\\d0s|20[012]0s)\\b/;
@@ -59,6 +59,7 @@ export const tests = [
         const q = makeQuestion(b, makeRng(17), 'quiz');
         const allDate = q.choices.every((c) => DATE_RE.test(c));
         const anyDate = q.choices.some((c) => DATE_RE.test(c));
+        const presGuard = isUndatedPresidentPrompt(q);
         if (allDate) allDateCount++;
         if (anyDate) anyDateCount++;
 
@@ -66,7 +67,7 @@ export const tests = [
         const preMeta = (preHtml.match(/<div class="qmeta">([\\s\\S]*?)<\\/div>/) || [])[1] || '';
         const preHasPeriod = preMeta.includes('qperiod') || preMeta.includes('Question period:') || YEAR_SPAN_RE.test(preMeta);
 
-        if (anyDate) {
+        if (anyDate || presGuard) {
           if (preHasPeriod) {
             leakedAnyDate.push(b.id);
             if (allDate) leakedAllDate.push(b.id);
