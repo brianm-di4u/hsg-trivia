@@ -15,7 +15,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachBits: 0, coachCur: -1, coachAt: 0, coachElapsed: 0, coachSeen: false, coachSaid: '', pageHidden: false, blocked: false, finishCoach() {}, modal: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachBits: 0, coachCur: -1, coachAt: 0, coachElapsed: 0, coachSeen: false, coachSaid: '', pageHidden: false, blocked: false, finishCoach() {}, modal: null, ppWho: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
 
 // ---------- small render helpers ----------
 // Painted art (assets/), tracked through Assets.observe() for single-settlement decode/failure fallback.
@@ -385,7 +385,7 @@ export function showScene(name) {
   if (name !== 'quiz') { $('#scene-quiz').replaceChildren(); last.quiz = ''; }
   if (name !== 'game') settleGauge();
   else setToastSpace(0);
-  ui.modal = null; ui.menuOpen = false; ui.confirm = null;
+  ui.modal = null; ui.ppWho = null; ui.menuOpen = false; ui.confirm = null;
   ui.focusNext = 'scene';
   update();
 }
@@ -1240,7 +1240,7 @@ function factsHTML(x) {
 }
 
 function passportHTML() {
-  const t = Game.T(); const p = Game.cur();
+  const t = Game.T(), who = Number.isInteger(ui.ppWho) && t.players[ui.ppWho] ? ui.ppWho : t.turn, p = t.players[who];
   const rec = G.save.data; const human = p.kind === 'human';
   const cv = human ? coverOf(rec) : COVERS[0]; const worn = human ? titleName(rec.profile.title) : null;
   // The journal spans trips and belongs to the human player only. Never backfill from p.stamps or expose on AI turns (LEGACY-CD-WF0-08 / CD-WF6-17).
@@ -1261,7 +1261,9 @@ function passportHTML() {
     return `<li class="stamp${have ? ' have' : ''}${open ? ' open' : ''}">${stampImg(d, have)}
       <div><strong>${esc(d.name)}</strong><small>${esc(d.cat)} · ${have ? 'stamped' : 'not yet'}</small><small>${d.name !== d.stamp ? esc(d.stamp) + ' · ' : ''}${esc(d.blurb)}</small><small>${cs[1] ? `${cs[0]}/${cs[1]} right` : 'no questions yet'}</small>${unlocked ? factsHTML(d) : lockHint}</div></li>`;
   }).join('');
+  const tabs = t.players.length > 1 ? `<div class="seg pp-who" role="group" aria-label="Traveler passports">${t.players.map((x, i) => `<button type="button" class="seg-b${i === who ? ' on' : ''}" data-act="passport-who" data-arg="${i}" data-key="pp-who:${i}" aria-pressed="${i === who}">${esc(x.name)}</button>`).join('')}</div>` : '';
   return `<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${esc(p.name)}’s passport</h2><span class="pp-sub">${worn ? esc(worn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>
+    ${tabs}
     <p class="pp-stats">${stampCount(p)} of ${t.target} stamps needed · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>
     ${pages ? `<p class="pp-journal">Read ${plural(pages, 'earned page')} below or in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>` : ''}
     <ul class="stamps">${stamps}</ul>

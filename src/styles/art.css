@@ -145,6 +145,7 @@ body[data-theme="dark"] .page-card { background: var(--page-bg); }
   #board-tools .btn { min-height: 44px; padding: 4px 7px; font-size: 0.8rem; line-height: 1.1; white-space: nowrap; opacity: 1; background: color-mix(in srgb, var(--page-bg) 86%, transparent); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 }
 .mcard.passport { container-type: inline-size; overflow-wrap: anywhere; }
+.pp-who { margin: 8px 0 4px; }
 .pp-journal { border-block: 1px dashed currentColor; padding-block: 6px; font-size: .9rem; }
 .passport .pp-lock { font-style: italic; margin-top: 2px; }
 /* On a sideways phone the turn panel takes much of the viewport. */
@@ -160,6 +161,8 @@ body[data-theme="dark"] .page-card { background: var(--page-bg); }
   .mcard.passport .pp-seal .mark { width: 20px; height: 20px; }
   .mcard.passport .pp-cover h2 { font-size: 1.08rem; line-height: 1.15; }
   .mcard.passport .pp-sub { font-size: 0.7rem; line-height: 1.15; letter-spacing: 0.08em; }
+  .mcard.passport .pp-who { margin: 4px 0; gap: 4px; }
+  .mcard.passport .pp-who .seg-b { padding: 4px 8px; font-size: .84rem; }
   .mcard.passport .pp-stats { margin: 4px 0; font-size: 0.85rem; line-height: 1.22; }
   .mcard.passport .pp-journal { margin: 4px 0 6px; padding-block: 3px; font-size: 0.8rem; line-height: 1.2; }
   .mcard.passport .stamps { margin: 6px 0; row-gap: 8px; }

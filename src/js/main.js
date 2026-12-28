@@ -707,14 +707,15 @@ const ACTIONS = {
   'preview-stop': (a) => { if (UI.previewTravelStop(Number(a), { say: true })) sfx('click'); },
   'trolley-open': () => { if (!panelBlocked() && ui.modal !== 'trolley' && Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
   trolley: (a) => { if (ui.modal !== 'trolley' || ui.menuOpen || UI.blockingSheet()) return; ui.modal = null; syncPause(); Game.trolley(+a); },
-  passport: () => { if (ui.modal === 'passport' || ui.menuOpen || UI.blockingSheet() || UI.passportLocked()) return; ui.modal = 'passport'; UI.update(); sfx('page'); },
+  passport: () => { if (ui.modal === 'passport' || ui.menuOpen || UI.blockingSheet() || UI.passportLocked()) return; ui.ppWho = null; ui.modal = 'passport'; UI.update(); sfx('page'); },
+  'passport-who': (a) => { const t = G.state.trail, i = +a; if (ui.modal !== 'passport' || !t?.players[i] || (ui.ppWho ?? t.turn) === i) return; ui.ppWho = i; sfx('page'); UI.update(); },
   'close-modal': () => {
     if (!ui.modal && !ui.menuOpen) return;
     const wasPage = ui.modal === 'trolley' || ui.modal === 'passport';
-    ui.modal = null; ui.menuOpen = false; UI.update();
+    ui.modal = null; ui.ppWho = null; ui.menuOpen = false; UI.update();
     sfx(wasPage ? 'page' : 'click', { gate: 'close' });
   },
-  menu: () => { if (ui.menuOpen || UI.blockingSheet()) return; ui.modal = null; ui.menuOpen = true; UI.update(); sfx('page'); },
+  menu: () => { if (ui.menuOpen || UI.blockingSheet()) return; ui.modal = null; ui.ppWho = null; ui.menuOpen = true; UI.update(); sfx('page'); },
   zoom: () => { sfx('click'); R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); R.measureZoom(); },
   wear: (a) => {
     const [kind, id] = a.split(':'); const r = G.save.commitProgress({ kind: 'profile', title: kind === 'title' ? id || null : G.save.data.profile.title, cover: kind === 'cover' ? id || null : G.save.data.profile.cover });
