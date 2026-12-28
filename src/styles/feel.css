@@ -125,6 +125,28 @@ body.reduced .ans.burst::before { content: none; }
   .win-card .standings { margin-top: 8px; }
   .win-card .standings td, .win-card .standings th { padding: 3px 6px; }
 }
+@media (min-width: 761px) and (max-height: 860px) {
+  .win-card { padding: 14px 20px 0; }
+  .win-art { margin: -14px -20px 6px; height: 70px; }
+  .win-card .eyebrow { margin-bottom: 2px; font-size: .74rem; }
+  .plinth { height: 78px; margin: 2px auto 4px; }
+  .plinth-top { bottom: 4px; left: 24px; right: 24px; height: 20px; }
+  .plinth-shadow { bottom: 9px; width: calc(44px * var(--sh)); height: 10px; margin-left: calc(-22px * var(--sh) - 3px); }
+  .plinth-slot img.tok.pawn { width: 56px; height: 64px; bottom: -1px; }
+  .plinth-slot canvas.tok { width: 64px !important; height: 64px !important; bottom: 9px; }
+  .win-stamps { margin: 4px 0 2px; gap: 5px; }
+  .win-stamps :is(.stampimg, .stampc) { width: 34px !important; height: 34px !important; }
+  .win-card h2 { font-size: 1.38rem; line-height: 1.15; margin: 2px 0 4px; }
+  .win-card p { margin-block: 3px; font-size: .88rem; line-height: 1.24; }
+  .win-card .podium { margin: 5px 0 4px; gap: 8px; }
+  .pod { padding: 6px 8px; gap: 2px; }
+  .pod img.tok.pawn { height: 24px; width: auto; }
+  .pstamps { min-height: 18px; }
+  .win-card .standings { margin-top: 5px; font-size: .9rem; }
+  .cast { margin: 6px 0 4px; gap: 4px; }
+  .cast li { padding: 4px 8px; font-size: .88rem; line-height: 1.25; }
+  .win-card > .row { margin: 8px -20px 0; padding: 8px 20px 10px; }
+}
 .timer .track { height: 10px; } .timer .bar.low { animation: tpulse 0.6s ease-in-out infinite alternate; }
 @keyframes tpulse { from { opacity: 1; } to { opacity: 0.55; } }
 body.reduced .timer .bar.low { animation: none; }
