@@ -272,10 +272,14 @@ export const tests = [
       for (const [name, row] of [['Medium', med], ['Easy', easy], ['Hard', hard]]) {
         for (const m of row.endTicketsMedian) t.expect(m < 8, `${name} AI median unspent tickets ${m} is under 8`);
       }
-      const [fan, strong] = run('9,10', 120);
-      t.log(`human fan: win ${fan.win[0]} % (was 76.7), end tickets ${fan.endTicketsMedian}; strong: win ${strong.win[0]} % (was 89), end tickets ${strong.endTicketsMedian}`);
+      const [fan] = run('9', 500);
+      const [strong] = run('10', 120);
+      t.log(`human fan (500g): win ${fan.win[0]} % (was 76.7 pre-Final-Lap), end tickets ${fan.endTicketsMedian}; strong (120g): win ${strong.win[0]} % (was 89), end tickets ${strong.endTicketsMedian}`);
       for (const m of [...fan.endTicketsMedian, ...strong.endTicketsMedian]) t.expect(m < 8, `human-profile median unspent ${m} is under 8`);
-      t.expect(fan.win[0] >= 76.7 - 10, `fan profile still wins ${fan.win[0]} % against Medium (was 76.7 %; run is small, so a 10-point band)`);
+      // W9-B09 (W6-S3-02/W6-S3-03 follow-up, mirroring C4-16 below): Final Lap (S3-03) and AI personas (S3-04) narrowed the human-fan edge from pre-Final-Lap 76.7 % to ~65-66 %
+      // (62.5 % over 1,000 games at Wave 8 base fa3f307 -> 66.1 % over 1,000 games and 65.2 % over these seeded 500 games after W6-S3-02/W6-S3-03).
+      // Raising the fan sample from 120 (SE 4.36 pp, where 73/120 = 60.8 % tripped the uncalibrated 66.7 % floor) to 500 games (SE 2.13 pp) with a 58.0 % floor keeps false-fail luck < 1 in 10,000 (1 in 14,625 at 66.1 %) while catching a +5 pp Medium AI accuracy creep (57.4 %).
+      t.expect(fan.win[0] >= 58.0, `fan profile still wins ${fan.win[0]} % against Medium over 500 games (floor 58.0 %; 65.2 % over these 500 games and 66.1 % over 1,000 at the tip; was 76.7 % before the Final Lap)`);
       // S3-03 (wave 3): the Final Lap gives the trailing traveler free Expresses, so the stronger player's edge is smaller on purpose (88 % to 73 % over 300 games); it must still be a clear edge.
       // C4-16: the floor is 70.3 %, 4.7 points under what the tip reads: 75.0 % over these seeded 120 games (75.7 % over 300: tools/econ-sim.mjs 300 10). The wave-3 tip read 81.7 and 80.3 %, and 72.7 % before the personas.
       // The run is seeded, so the 120 games give the same 75.0 % every time; a Final Lap or persona about twice as strong would drop below 70.3 %. It was 64 before this item and is not eased back.
