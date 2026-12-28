@@ -1333,31 +1333,17 @@ function paintCall(c, dpr, txt, sx, sy, o) {
 // A speech bubble over a pawn (S4-01): one at a time, a few seconds, then gone. It is words, so reduced motion keeps it but skips the fade.
 const BUBBLE_S = 3.6;
 export function say(p, text) { view.bubble = { id: p.id, text, at: view.time }; markDirty(); }
-function drawBubble(ctx, dpr, trail, T) {
-  const b = view.bubble; const age = view.time - b.at;
-  const p = trail.players.find((x) => x.id === b.id);
-  if (age > BUBBLE_S || !p) { view.bubble = null; return; }
-  if (view.stageCovered) return;
-  const tp = tokenPos(p); const [sx, sy] = worldToScreen(tp.x, tp.y - (tp.lift || 0));
-  const s = baseScale() * view.cam.z;
-  ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.textAlign = 'left';
-  ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-  const maxW = Math.min(210, view.w - 28); const words = b.text.split(' '); const lines = []; let cur = '';
-  for (const w of words) { const next = cur ? cur + ' ' + w : w; if (cur && ctx.measureText(next).width > maxW - 16) { lines.push(cur); cur = w; } else cur = next; }
-  lines.push(cur);
-  const lw = Math.max(...lines.map((l) => ctx.measureText(l).width)); const w = Math.ceil(lw) + 16, h = lines.length * 16 + 12;
-  const lift = Math.max(30, TOK.r * s * 2.6);
-  const x = Math.max(8, Math.min(view.w - 8 - w, sx - w / 2)); const y = Math.max(8, sy - lift - h);
-  ctx.globalAlpha = view.reduced ? 1 : Math.max(0, Math.min(1, age / 0.15, (BUBBLE_S - age) / 0.4));
-  const dark = view.theme === 'dark';
-  ctx.fillStyle = dark ? '#2a2433' : '#FBF6EA'; ctx.strokeStyle = p.color === '#F4F1EA' ? '#8C877C' : p.color; ctx.lineWidth = 2.5;
-  roundRect(ctx, x, y, w, h, 9); ctx.fill(); ctx.stroke();
-  const tx = Math.max(x + 12, Math.min(x + w - 12, sx));
-  ctx.beginPath(); ctx.moveTo(tx - 6, y + h - 1); ctx.lineTo(tx, y + h + 7); ctx.lineTo(tx + 6, y + h - 1); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(tx - 6, y + h); ctx.lineTo(tx, y + h + 7); ctx.lineTo(tx + 6, y + h); ctx.stroke();
-  ctx.fillStyle = dark ? '#E8DFCC' : '#1F2F5C'; ctx.textBaseline = 'top';
-  lines.forEach((l, i) => ctx.fillText(l, x + 8, y + 7 + i * 16));
-  ctx.restore();
+function drawBubble(ctx, dpr, trail) {
+  const b = view.bubble, age = view.time - b.at, p = trail.players.find(x => x.id === b.id);
+  if (age > BUBBLE_S || !p) { view.bubble = view.bubbleBox = null; return; }
+  if (view.stageCovered) { view.bubbleBox = null; return; }
+  const li = tokenLayout(trail).find(x => x.p.id === p.id), tp = li || tokenPos(p), sc = li ? li.scale : 1;
+  const [sx, sy] = worldToScreen(tp.x, tp.y - (tp.lift || 0)), s = baseScale() * view.cam.z;
+  const off = sx < view.gl || sx > view.w - view.gr || sy < 0 || sy > view.h;
+  const k = s * TOK.r * sc / TOK.unit, av = off ? null : { l: sx - TOK.fx * k - 3, r: sx + (TOK.w - TOK.fx) * k + 3, t: sy - TOK.fy * k - 3, b: sy + (TOK.h - TOK.fy) * k + 3 };
+  const dx = sx - view.w / 2, dy = sy - view.h / 2, dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? '←' : '→') : (dy < 0 ? '↑' : '↓');
+  const txt = off ? `${dir} ${p.name}: ${b.text}` : b.text, ax = off ? cl(sx, view.gl + 8, view.w - view.gr - 8) : sx, ay = off ? cl(sy, 8, view.h - 8) : sy;
+  view.bubbleBox = { id: p.id, name: p.name, off, dir: off ? dir : '', ...paintCall(ctx, dpr, txt, ax, ay, { fs: 13, pd: 8, py: 12, mw: 210, lw: 2.5, r: 9, st: p.color === '#F4F1EA' ? '#8C877C' : p.color, a: view.reduced ? 1 : cl(Math.min(age / .15, (BUBBLE_S - age) / .4), 0, 1), up: off ? 0 : Math.max(30, TOK.fy * k + 10), dn: off ? 0 : Math.max(20, (TOK.h - TOK.fy) * k + 12), av, tail: !off }) };
 }
 
 let TABLE = null;
