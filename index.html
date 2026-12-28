@@ -2786,7 +2786,7 @@ else if(n.type==='trailhead')s=el?120:12;
 else if((n.type==='trolley'||n.type==='start')&&p.tickets>=ECON.TROLLEY_COST){
 const gain=trolleyGain(p,node);
 s=gain>=3?(el?15+gain*5:Math.min(48,22+gain*4))
-:p.level==='easy'&&p.tickets>=6&&gain>=1?28:5;
+:p.level==='easy'&&p.tickets>=5&&gain>=1?28:5;
 }else s=5;
 s-=goalHops(p,dn)*(el?6:2);
 return s;
@@ -2841,11 +2841,10 @@ return mk('trolley',800,()=>trolley(best),{target:best});
 }
 }else if(gain>=3&&p.tickets>=ECON.TROLLEY_COST){
 return mk('trolley',800,()=>trolley(best),{target:best});
-}else if(p.level==='easy'&&gain>=1&&p.tickets>=6){
+}else if(p.level==='easy'&&gain>=1&&p.tickets>=5){
 return mk('trolley',800,()=>trolley(best),{target:best});
-}else if(p.tickets>=5&&G.rng.next()<0.3){
-const target=p.level==='easy'&&G.rng.next()<ECON.AI_EASY_RANDOM_MOVE?opts[G.rng.int(opts.length)]:best;
-return mk('trolley',800,()=>trolley(target),{target});
+}else if(p.tickets>=5&&G.rng.next()<0.3&&gain>0){
+return mk('trolley',800,()=>trolley(best),{target:best});
 }
 }
 return mk('roll',800,()=>roll());

@@ -23,7 +23,7 @@ async function skipViaInput(t) {
   }
 }
 
-async function setupMediumAtStart(t, { seed = 1, tickets = 5, aiSpeed = 'normal', stretch = 1 } = {}) {
+async function setupMediumAtStart(t, { seed = 1, tickets = 5, stamps = [], aiSpeed = 'normal', stretch = 1 } = {}) {
   await t.page.evaluate((st) => { window.__TEST_BEAT_STRETCH = st; }, stretch);
   await t.game('scene', 'title');
   await t.game('setState', { settings: { passScreen: false, aiSpeed, timer: 0, motion: 'reduced', seenCoach: true } });
@@ -32,7 +32,7 @@ async function setupMediumAtStart(t, { seed = 1, tickets = 5, aiSpeed = 'normal'
   await t.game('setState', {
     trail: {
       phase: 'roll', roll: null, rerolled: false, dests: [], sel: 0, pending: null, turn: 0, round: 1,
-      players: [{ node: 0, stamps: [], lap: 0, tickets }, { node: 0, stamps: [], lap: 0, tickets: 3 }],
+      players: [{ node: 0, stamps, lap: 0, tickets }, { node: 0, stamps: [], lap: 0, tickets: 3 }],
     },
   });
   await t.seed(seed);
@@ -290,8 +290,8 @@ export const tests = [
       t.equal(ordHeldRes.ui.waits.length, 1, 'exactly one orderResult beat queued (no duplicate order callback)');
       await t.game('act', 'stopAI');
 
-      // Part B: Rival travel with seeded discretionary trolley fare (state 1831565814 -> 0.002736 < 0.3 -> trolley!)
-      const trolCtrl0 = await setupMediumAtStart(t, { seed: 1831565814, tickets: 5, aiSpeed: 'fast', stretch: 1 });
+      // Part B: Rival travel with seeded discretionary trolley fare (state 1831565814 -> 0.002736 < 0.3 -> trolley with positive gain=2!)
+      const trolCtrl0 = await setupMediumAtStart(t, { seed: 1831565814, tickets: 5, stamps: ['History'], aiSpeed: 'fast', stretch: 1 });
       t.equal(trolCtrl0.ui.aiPlan.kind, 'trolley', 'seed 1831565814 chooses discretionary trolley fare');
       const trolTarget = trolCtrl0.ui.aiPlan.target;
       const trolCtrlDone = await waitFor(t, (s) => s.trail.turn === 1, 5000, 'control trolley finishes turn');
@@ -304,7 +304,7 @@ export const tests = [
       t.equal(trolCtrlSnap.node, trolTarget, 'control arrived at planned trolley stop');
       t.equal(trolCtrlSnap.tickets, 3, 'control paid exact 2-ticket trolley fare (5 -> 3)');
 
-      const trolHeld0 = await setupMediumAtStart(t, { seed: 1831565814, tickets: 5, aiSpeed: 'normal', stretch: 100 });
+      const trolHeld0 = await setupMediumAtStart(t, { seed: 1831565814, tickets: 5, stamps: ['History'], aiSpeed: 'normal', stretch: 100 });
       t.equal(trolHeld0.ui.aiPlan.kind, 'trolley', 'held chooses same trolley plan');
       t.equal(trolHeld0.ui.aiPlan.target, trolTarget, 'held locks same trolley stop');
 
