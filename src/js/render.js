@@ -1566,7 +1566,7 @@ function drawTravelMarks(c, tr, ac, s) {
     bx.push({ l: x - rx, r: x + rx, t: y - ry, b: y + ry, weight: tg ? 6 : 4, node: n.id });
   }
   const dk = v.theme === 'dark', sf = el ? (dk ? '#2D3447' : '#DFD6C3') : CI, ss = el ? (dk ? '#8D96AA' : '#6E6557') : CP, sg = el ? (dk ? '#B59A5A' : '#9A7B3C') : '#F4C852';
-  const dot = (x, y, r, f, st, lw) => { c.beginPath(); c.arc(x, y, r, 0, 7); if (f) { c.fillStyle = f; c.fill(); } if (st) { c.strokeStyle = st; c.lineWidth = lw; c.stroke(); } };
+  const dot = (x, y, r, f, st, lw) => { if (f) c.fillStyle = f; c.beginPath(); c.arc(x, y, r, 0, 7); f && c.fill(); if (st) { c.strokeStyle = st; c.lineWidth = lw; c.stroke(); } };
   c.save(); c.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
   c.font = 'bold 13px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
   const fo = document.activeElement, ix = v.travelOffer ? ids.indexOf(v.travelOffer.selected) : tr.phase === 'choose' ? previewIndex(tr) : fo?.matches('[data-act=warp],[data-act=route]') ? ids.indexOf(+fo.dataset.arg) : -1;
