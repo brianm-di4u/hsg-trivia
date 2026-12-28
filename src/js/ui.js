@@ -1052,23 +1052,22 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
       <p class="expl">${esc(q.explanation)}</p>
       <p class="src">${badge} Source: ${esc(q.source)}</p>${badgeNote}</div>` : '';
   const restored = answered && q.removed.length ? `<p class="retired">Ruled out by the hint: ${q.removed.slice().sort().map(i => `<strong>${'ABCD'[i]}</strong> ${esc(q.choices[i])}`).join(' · ')}</p>` : '';
-  const tix = plural(tickets, 'ticket'), used = q.removed.length > 0;
+  const tix = plural(tickets, 'ticket'), used = q.removed.length > 0, cost = Game.lifelineCost(q);
   const bal = !answered && allowLifeline ? `<span class="qbal" aria-label="${tix} available">${TICKET}${tix}</span>` : '';
-  const ll = (q.purpose === 'summit' ? 'Summit hint' : used ? '50/50' : 'Ask the bellhop · 50/50') + (used ? ` used · ${tix} left` : ` · ${plural(Game.lifelineCost(q), 'ticket')}`);
-  return `<div tabindex="0" role="region" aria-labelledby="${prefix}mtitle" class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">
-    ${fb}
-    ${q.timeMax && !answered ? `<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" aria-hidden="true">${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>` : ''}
-    ${intro}
-    <div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${prefix}mtitle">${esc(q.category)}</div></div>${bal}${answered ? '' : badge}</div>
-    ${answered ? '' : badgeNote}
-    ${purposeLine ? `<p class="purpose">${purposeLine}</p>` : ''}
-    <h2 class="qtext" id="${prefix}qtext">${esc(q.text)}</h2>
-    <div class="answers">${answers}</div>
-    ${!answered && allowLifeline ? `<div class="qtools">${btn('lifeline', ll, { cls: 'ghost small', hint: used ? '' : 'F', dis: used || tickets < Game.lifelineCost(q) })}</div>` : ''}
-    ${restored}${notes}
-    <div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${showPeriod ? `<span class="qperiod">Question period: ${esc(eraTag(q.era) || eraName(q.era))}</span>` : 'Period shown after answer'}</div>
-    ${banner ? `<div class="qbanner"><img class="qart" data-art="${art.key}" src="${banner}" alt="" aria-hidden="true"><span class="qcap">Illustration · ${esc(art.name)}</span></div>` : ''}
-  </div>`;
+  const ll = (q.purpose === 'summit' ? 'Summit hint' : used ? '50/50' : 'Ask the bellhop · 50/50') + (used ? ` used · ${tix} left` : ` · ${plural(cost, 'ticket')}`);
+  return `<div tabindex="0" role="region" aria-labelledby="${prefix}mtitle" class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">`
+    + fb
+    + (q.timeMax && !answered ? `<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" aria-hidden="true">${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>` : '')
+    + intro
+    + `<div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${prefix}mtitle">${esc(q.category)}</div></div>${bal}${answered ? '' : badge}</div>`
+    + (answered ? '' : badgeNote)
+    + (purposeLine ? `<p class="purpose">${purposeLine}</p>` : '')
+    + `<h2 class="qtext" id="${prefix}qtext">${esc(q.text)}</h2><div class="answers">${answers}</div>`
+    + (!answered && allowLifeline ? `<div class="qtools">${btn('lifeline', ll, { cls: 'ghost small', hint: used ? '' : 'F', dis: used || tickets < cost })}</div>` : '')
+    + restored + notes
+    + `<div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${showPeriod ? `<span class="qperiod">Question period: ${esc(eraTag(q.era) || eraName(q.era))}</span>` : 'Period shown after answer'}</div>`
+    + (banner ? `<div class="qbanner"><img class="qart" data-art="${art.key}" src="${banner}" alt="" aria-hidden="true"><span class="qcap">Illustration · ${esc(art.name)}</span></div>` : '')
+    + '</div>';
 }
 
 // ---------- game modals ----------
@@ -1240,41 +1239,31 @@ function factsHTML(x) {
 }
 
 function passportHTML() {
-  const t = Game.T(), who = Number.isInteger(ui.ppWho) && t.players[ui.ppWho] ? ui.ppWho : t.turn, p = t.players[who];
-  const rec = G.save.data; const human = p.kind === 'human';
-  const cv = human ? coverOf(rec) : COVERS[0]; const worn = human ? titleName(rec.profile.title) : null;
+  const t = Game.T(), who = ui.ppWho != null && t.players[ui.ppWho] ? ui.ppWho : t.turn, p = t.players[who];
+  const rec = G.save.data, human = p.kind === 'human';
+  const cv = human ? coverOf(rec) : COVERS[0], worn = human ? titleName(rec.profile.title) : null;
   // The journal spans trips and belongs to the human player only. Never backfill from p.stamps or expose on AI turns (LEGACY-CD-WF0-08 / CD-WF6-17).
-  const jr = rec.journal || {};
-  const pages = human ? DISTRICTS.filter((d) => jr[d.key]).length : 0;
-  const ordered = human
-    ? [...DISTRICTS].sort((a, b) => {
-        const ra = jr[a.key] ? (p.stamps.includes(a.cat) ? 0 : 1) : (p.stamps.includes(a.cat) ? 2 : 3);
-        const rb = jr[b.key] ? (p.stamps.includes(b.cat) ? 0 : 1) : (p.stamps.includes(b.cat) ? 2 : 3);
-        return ra - rb;
-      })
-    : DISTRICTS;
-  const stamps = ordered.map((d) => {
-    const have = p.stamps.includes(d.cat); const cs = p.catStats[d.cat] || [0, 0];
-    const unlocked = human && Boolean(jr[d.key]);
+  const jr = rec.journal || {}, pages = human ? DISTRICTS.filter(d => jr[d.key]).length : 0;
+  const rk = d => (jr[d.key] ? 0 : 2) + (p.stamps.includes(d.cat) ? 0 : 1);
+  const ordered = human ? [...DISTRICTS].sort((a, b) => rk(a) - rk(b)) : DISTRICTS;
+  const stamps = ordered.map(d => {
+    const have = p.stamps.includes(d.cat), cs = p.catStats[d.cat] || [0, 0], unlocked = human && !!jr[d.key];
     const open = unlocked && !!ui.journalFacts[d.key];
     const lockHint = human && !unlocked ? `<small class="pp-lock">Win the ${esc(d.stamp)} stamp to open its journal page.</small>` : '';
-    return `<li class="stamp${have ? ' have' : ''}${open ? ' open' : ''}">${stampImg(d, have)}
-      <div><strong>${esc(d.name)}</strong><small>${esc(d.cat)} · ${have ? 'stamped' : 'not yet'}</small><small>${d.name !== d.stamp ? esc(d.stamp) + ' · ' : ''}${esc(d.blurb)}</small><small>${cs[1] ? `${cs[0]}/${cs[1]} right` : 'no questions yet'}</small>${unlocked ? factsHTML(d) : lockHint}</div></li>`;
+    return `<li class="stamp${have ? ' have' : ''}${open ? ' open' : ''}">${stampImg(d, have)}<div><strong>${esc(d.name)}</strong><small>${esc(d.cat)} · ${have ? 'stamped' : 'not yet'}</small><small>${d.name !== d.stamp ? esc(d.stamp) + ' · ' : ''}${esc(d.blurb)}</small><small>${cs[1] ? `${cs[0]}/${cs[1]} right` : 'no questions yet'}</small>${unlocked ? factsHTML(d) : lockHint}</div></li>`;
   }).join('');
-  const tabs = t.players.length > 1 ? `<div class="seg pp-who" role="group" aria-label="Traveler passports">${t.players.map((x, i) => `<button type="button" class="seg-b${i === who ? ' on' : ''}" data-act="passport-who" data-arg="${i}" data-key="pp-who:${i}" aria-pressed="${i === who}">${esc(x.name)}</button>`).join('')}</div>` : '';
-  return `<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${esc(p.name)}’s passport</h2><span class="pp-sub">${worn ? esc(worn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>
-    ${tabs}
-    <p class="pp-stats">${stampCount(p)} of ${t.target} stamps needed · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>
-    ${pages ? `<p class="pp-journal">Read ${plural(pages, 'earned page')} below or in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>` : ''}
-    <ul class="stamps">${stamps}</ul>
-    <p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${Game.eligible(p)
+  const tabs = t.players.length > 1 ? `<div class="seg pp-who" role="group" aria-label="Traveler passports">${t.players.map((x, i) => `<button class="seg-b${i === who ? ' on' : ''}" data-act="passport-who" data-arg="${i}" data-key="pp-who:${i}" aria-pressed="${i === who}">${esc(x.name)}</button>`).join('')}</div>` : '';
+  return `<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${esc(p.name)}’s passport</h2><span class="pp-sub">${worn ? esc(worn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>`
+    + tabs
+    + `<p class="pp-stats">${stampCount(p)} of ${t.target} stamps needed · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>`
+    + (pages ? `<p class="pp-journal">Read ${plural(pages, 'earned page')} below or in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>` : '')
+    + `<ul class="stamps">${stamps}</ul><p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${Game.eligible(p)
       ? (p.node === TOWER
         ? 'At the Mountain Tower — answer the hard Summit question to win.'
         : (NODES[p.node].spur || p.node === TRAILHEAD)
           ? `Climbing to the Mountain Tower — ${plural(hops(p.node, TOWER, true), 'movement point')} left (Short Cut costs 2 per space, Peak Trail costs 1; extra movement stops at the Tower).`
           : `Your trail to the Mountain Tower is open — ${plural(hops(p.node, TOWER, true), 'movement point')} left (${plural(hops(p.node, TRAILHEAD, true), 'space')} to the Grand Promenade trailhead behind Bathhouse Row).`)
-      : ''}</p>
-    <div class="mfoot">${btn('close-modal', 'Close', { cls: 'primary', hint: 'Esc', auto: true })}</div></div>`;
+      : ''}</p><div class="mfoot">${btn('close-modal', 'Close', { cls: 'primary', hint: 'Esc', auto: true })}</div></div>`;
 }
 
 function trolleyHTML() {
@@ -1875,39 +1864,40 @@ function coachPaused() {
   const sc = G.state?.scene;
   return !!(pageHidden() || G.paused || sc !== 'game' || ui.menuOpen || blockingSheet());
 }
-const coachPop = (b) => (b & 1) + ((b >> 1) & 1) + ((b >> 2) & 1) + ((b >> 3) & 1);
+const cPop = b => (b & 1) + (b >> 1 & 1) + (b >> 2 & 1) + (b >> 3 & 1);
 function coachReset(all) {
-  ui.coachCur = -1; ui.coachAt = 0; ui.coachElapsed = 0; ui.coachSeen = false;
-  if (all) { ui.coachBits = 0; ui.coachStep = 0; ui.coachSaid = ''; ui.coachDone = false; }
+  const u = ui;
+  u.coachCur = -1; u.coachAt = u.coachElapsed = 0; u.coachSeen = false;
+  if (all) { u.coachBits = u.coachStep = 0; u.coachSaid = ''; u.coachDone = false; }
 }
 function coachNow() {
-  const t = G.state.trail;
-  if (G.state.settings.seenCoach !== false || G.state.mode !== 'trail' || G.state.scene !== 'game' || !t || t.phase === 'over' || Game.cur().kind !== 'human') return null;
+  const st = G.state, t = st.trail, u = ui;
+  if (st.settings.seenCoach !== false || st.mode !== 'trail' || st.scene !== 'game' || !t || t.phase === 'over' || Game.cur().kind !== 'human') return null;
   const ph = t.phase, p = coachPaused();
-  let c = ui.coachCur, b = ui.coachBits | 0;
+  let c = u.coachCur, b = u.coachBits | 0;
   if (c >= 0) {
-    if (b & (1 << c)) { coachReset(); c = -1; }
+    if (b & 1 << c) { coachReset(); c = -1; }
     else {
-      if (!p && !ui.coachSeen && coachInView(COACH[c].id)) ui.coachSeen = true;
+      if (!p && !u.coachSeen && coachInView(COACH[c].id)) u.coachSeen = true;
       if (COACH[c].due(ph)) {
-        if (ui.coachSeen) {
-          const now = Date.now();
-          if (ui.coachAt) ui.coachElapsed += Math.max(0, now - ui.coachAt);
-          ui.coachAt = p ? 0 : now;
-          if (!p && ui.coachElapsed > COACH_WAIT_MS) { b |= 1 << c; coachReset(); c = -1; }
+        if (u.coachSeen) {
+          const n = Date.now();
+          if (u.coachAt) u.coachElapsed += Math.max(0, n - u.coachAt);
+          u.coachAt = p ? 0 : n;
+          if (!p && u.coachElapsed > COACH_WAIT_MS) { b |= 1 << c; coachReset(); c = -1; }
         }
-      } else if (ui.coachSeen || c >= 2) {
-        if (ui.coachSeen) b |= 1 << c;
+      } else if (u.coachSeen || c > 1) {
+        if (u.coachSeen) b |= 1 << c;
         coachReset(); c = -1;
-      } else { ui.coachAt = 0; return null; }
+      } else { u.coachAt = 0; return null; }
     }
   }
   if (c < 0) {
-    if (b === 15) { ui.coachBits = b; ui.coachStep = 4; ui.coachDone = true; return null; }
-    const nx = !(b & 1) ? 0 : !(b & 2) ? 1 : [2, 3].find((k) => !(b & (1 << k)) && COACH[k].due(ph));
-    if (nx !== undefined && COACH[nx].due(ph)) { c = ui.coachCur = nx; ui.coachSeen = !p && coachInView(COACH[c].id); }
+    if (b === 15) { u.coachBits = b; u.coachStep = 4; u.coachDone = true; return null; }
+    const nx = !(b & 1) ? 0 : !(b & 2) ? 1 : [2, 3].find(k => !(b & 1 << k) && COACH[k].due(ph));
+    if (nx != null && COACH[nx].due(ph)) { c = u.coachCur = nx; u.coachSeen = !p && coachInView(COACH[c].id); }
   }
-  ui.coachBits = b; ui.coachStep = coachPop(b);
+  u.coachBits = b; u.coachStep = cPop(b);
   return c >= 0 ? COACH[c] : null;
 }
 function coachHTML(where) {
@@ -1923,10 +1913,11 @@ export function coachTick() {
   if (id !== ui.coachSaid) { ui.coachSaid = id; if (c && G.save.ok) announce(c.text(G.state.trail)); update(); }
 }
 export function coachAction(kind) {
+  const u = ui;
   if (kind === 'next') {
-    const k = ui.coachCur >= 0 ? ui.coachCur : [0, 1, 2, 3].find((j) => !(ui.coachBits & (1 << j)));
-    if (k !== undefined) ui.coachBits |= 1 << k;
-    ui.coachStep = coachPop(ui.coachBits); coachReset();
+    const k = u.coachCur >= 0 ? u.coachCur : [0, 1, 2, 3].find(j => !(u.coachBits & 1 << j));
+    if (k != null) u.coachBits |= 1 << k;
+    u.coachStep = cPop(u.coachBits); coachReset();
   } else coachReset(true);
   update();
 }
@@ -1971,12 +1962,17 @@ function helpHTML() {
 
 // The Vibration switch shows only where there is a motor to switch: a touch screen in a browser that can vibrate (shared canVibrate in util.js).
 function settingsHTML() {
-  const s = G.state.settings;
-  const SEG_LABEL = { sound: 'Sound', effects: 'Sound effects', music: 'Music', ambience: 'Ambience', softSteam: 'Steam sound', haptics: 'Vibration', timer: 'Answer timer', motion: 'Motion', textScale: 'Text size', theme: 'Theme', passScreen: 'Hot-seat pass screen', aiSpeed: 'AI speed' };
-  const seg = (key, opts) => `<div class="seg" role="radiogroup" aria-label="${SEG_LABEL[key] || key}">${opts.map(([v, l], i) => `<button class="seg-b${String(s[key]) === String(v) ? ' on' : ''}" role="radio" aria-checked="${String(s[key]) === String(v)}" tabindex="${stop(String(s[key]) === String(v), i, opts.some(([w]) => String(s[key]) === String(w)))}" data-act="set" data-arg="${key}=${v}" data-key="set-${key}-${v}">${l}</button>`).join('')}</div>`;
-  const under = G.hooks.under ? G.hooks.under() : G.state.scene;
-  const activeQuiz = under === 'quiz' && G.state.mode && G.state.mode !== 'trail' && G.state.quiz && !G.state.quiz.done ? G.state.quiz : null;
-  const activeTrail = under === 'game' && G.state.mode === 'trail' && G.state.trail && G.state.trail.phase !== 'over' ? G.state.trail : null;
+  const st = G.state, s = st.settings, ON = [[true, 'On'], [false, 'Off']];
+  const seg = (k, lbl, o = ON) => {
+    const v0 = String(s[k]), has = o.some(([w]) => v0 === String(w));
+    return `<h3>${lbl}</h3><div class="seg" role="radiogroup" aria-label="${lbl}">${o.map(([v, l], i) => {
+      const on = v0 === String(v);
+      return `<button class="seg-b${on ? ' on' : ''}" role="radio" aria-checked="${on}" tabindex="${stop(on, i, has)}" data-act="set" data-arg="${k}=${v}" data-key="set-${k}-${v}">${l}</button>`;
+    }).join('')}</div>`;
+  };
+  const under = G.hooks.under ? G.hooks.under() : st.scene;
+  const activeQuiz = under === 'quiz' && st.mode && st.mode !== 'trail' && st.quiz && !st.quiz.done ? st.quiz : null;
+  const activeTrail = under === 'game' && st.mode === 'trail' && st.trail && st.trail.phase !== 'over' ? st.trail : null;
   const timerNote = activeQuiz
     ? (s.timer !== activeQuiz.timer
       ? `This quiz keeps its starting ${timerWords(activeQuiz.timer)}. Your new choice (${timerWords(s.timer)}) applies to the next quiz.`
@@ -1984,22 +1980,20 @@ function settingsHTML() {
     : activeTrail
       ? 'In Trail Game, timer changes apply to future questions (marking the trip as mixed). Quizzes keep their starting timer until the next quiz.'
       : 'Quizzes keep their starting timer; changes apply to the next quiz. In Trail Game, changes apply to future questions.';
-  return `<div class="page-card settings-card"><h2>Settings</h2>${saveWarn()}
-    <h3>Sound</h3>${seg('sound', [[true, 'On'], [false, 'Off']])}
-    <label class="slider">Volume <input type="range" min="0" max="100" value="${Math.round(s.volume * 100)}" data-key="volume" data-setting="volume" aria-label="Volume"></label>
-    <h3>Sound effects</h3>${seg('effects', [[true, 'On'], [false, 'Off']])}
-    <h3>Music</h3>${seg('music', [[true, 'On'], [false, 'Off']])}
-    <h3>Ambience</h3>${seg('ambience', [[true, 'On'], [false, 'Off']])}
-    <h3>Steam sound</h3>${seg('softSteam', [[false, 'Classic'], [true, 'Softer']])}
-    ${canVibrate() ? `<h3>Vibration</h3>${seg('haptics', [[true, 'On'], [false, 'Off']])}` : ''}
-    <h3>Answer timer</h3>${seg('timer', [[0, 'Off'], [30, '30 s'], [20, '20 s'], [10, '10 s']])}<p class="hint" id="timer-note">${timerNote}</p>
-    <h3>Motion</h3>${seg('motion', [['auto', 'System'], ['full', 'Full'], ['reduced', 'Reduced']])}
-    <h3>Text size</h3>${seg('textScale', [[1, '100%'], [1.15, '115%'], [1.3, '130%']])}
-    <h3>Theme</h3>${seg('theme', [['auto', 'System'], ['light', 'Day'], ['dark', 'Night'], ['dusk', 'Day to dusk']])}
-    <h3>Hot-seat pass screen</h3>${seg('passScreen', [[true, 'On'], [false, 'Off']])}
-    <h3>AI speed</h3>${seg('aiSpeed', [['normal', 'Relaxed'], ['brisk', 'Brisk'], ['fast', 'Fast']])}
-    <h3>First-run tips</h3><p class="hint">${s.seenCoach === false ? 'Tips will show on your next Trail Game turn.' : 'Short hints for your first Trail Game turn.'}</p>${btn('coach-replay', 'Show tips again', { cls: 'ghost small' })}
-    <div class="row">${btn('back', 'Done', { cls: 'primary' })}</div></div>`;
+  return `<div class="page-card settings-card"><h2>Settings</h2>${saveWarn()}`
+    + seg('sound', 'Sound')
+    + `<label class="slider">Volume <input type="range" min="0" max="100" value="${Math.round(s.volume * 100)}" data-key="volume" data-setting="volume" aria-label="Volume"></label>`
+    + seg('effects', 'Sound effects') + seg('music', 'Music') + seg('ambience', 'Ambience')
+    + seg('softSteam', 'Steam sound', [[false, 'Classic'], [true, 'Softer']])
+    + (canVibrate() ? seg('haptics', 'Vibration') : '')
+    + seg('timer', 'Answer timer', [[0, 'Off'], [30, '30 s'], [20, '20 s'], [10, '10 s']])
+    + `<p class="hint" id="timer-note">${timerNote}</p>`
+    + seg('motion', 'Motion', [['auto', 'System'], ['full', 'Full'], ['reduced', 'Reduced']])
+    + seg('textScale', 'Text size', [[1, '100%'], [1.15, '115%'], [1.3, '130%']])
+    + seg('theme', 'Theme', [['auto', 'System'], ['light', 'Day'], ['dark', 'Night'], ['dusk', 'Day to dusk']])
+    + seg('passScreen', 'Hot-seat pass screen')
+    + seg('aiSpeed', 'AI speed', [['normal', 'Relaxed'], ['brisk', 'Brisk'], ['fast', 'Fast']])
+    + `<h3>First-run tips</h3><p class="hint">${s.seenCoach === false ? 'Tips will show on your next Trail Game turn.' : 'Short hints for your first Trail Game turn.'}</p>${btn('coach-replay', 'Show tips again', { cls: 'ghost small' })}<div class="row">${btn('back', 'Done', { cls: 'primary' })}</div></div>`;
 }
 
 export function updateTimerBar() {

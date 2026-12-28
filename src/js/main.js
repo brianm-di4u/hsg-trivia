@@ -320,7 +320,7 @@ function restoreReturn(ret) {
   }
   return false;
 }
-const clearQuiz = () => { G.state.quiz = null; G.state.question = null; G.state.mode = null; detourReturn = null; };
+const clearQuiz = () => { const s = G.state; s.quiz = s.question = s.mode = detourReturn = null; };
 const countedDaily = q => q?.kind === 'daily' && !q.practice && !q.done;
 function leaveQuiz() {
   const q = G.state.quiz;

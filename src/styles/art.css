@@ -161,8 +161,8 @@ body[data-theme="dark"] .page-card { background: var(--page-bg); }
   .mcard.passport .pp-seal .mark { width: 20px; height: 20px; }
   .mcard.passport .pp-cover h2 { font-size: 1.08rem; line-height: 1.15; }
   .mcard.passport .pp-sub { font-size: 0.7rem; line-height: 1.15; letter-spacing: 0.08em; }
-  .mcard.passport .pp-who { margin: 4px 0; gap: 4px; }
-  .mcard.passport .pp-who .seg-b { padding: 4px 8px; font-size: .84rem; }
+  .passport .pp-who { margin: 4px 0; gap: 4px; }
+  .pp-who .seg-b { padding: 4px 8px; font-size: .84rem; }
   .mcard.passport .pp-stats { margin: 4px 0; font-size: 0.85rem; line-height: 1.22; }
   .mcard.passport .pp-journal { margin: 4px 0 6px; padding-block: 3px; font-size: 0.8rem; line-height: 1.2; }
   .mcard.passport .stamps { margin: 6px 0; row-gap: 8px; }
