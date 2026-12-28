@@ -148,7 +148,7 @@ body[data-theme="dark"] .page-card { background: var(--page-bg); }
 .pp-journal { border-block: 1px dashed currentColor; padding-block: 6px; font-size: .9rem; }
 .passport .pp-lock { font-style: italic; margin-top: 2px; }
 /* On a sideways phone the turn panel takes much of the viewport. */
-@container (max-width: 34rem) {
+@container (max-width: 590px) {
   .passport .stamps { grid-template-columns: 1fr; }
   .passport .stamps::before { display: none; }
 }

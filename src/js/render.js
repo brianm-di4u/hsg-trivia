@@ -1294,6 +1294,7 @@ function drawBubble(ctx, dpr, trail, T) {
   const b = view.bubble; const age = view.time - b.at;
   const p = trail.players.find((x) => x.id === b.id);
   if (age > BUBBLE_S || !p) { view.bubble = null; return; }
+  if (view.stageCovered) return;
   const tp = tokenPos(p); const [sx, sy] = worldToScreen(tp.x, tp.y - (tp.lift || 0));
   const s = baseScale() * view.cam.z;
   ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.textAlign = 'left';

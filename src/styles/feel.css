@@ -594,8 +594,14 @@ body.scene-game #toast .toast-i > :is(.toast-k, strong, span) {
 body.scene-game #toast .toast-i .toast-k { flex: 0 0 auto; font-size: clamp(10px, 0.7rem, 11.5px); opacity: 0.9; }
 body.scene-game #toast .toast-i strong { flex: 0 1 auto; min-width: 0; }
 body.scene-game #toast .toast-i > span:not(.toast-k) { flex: 0 1 auto; min-width: 0; }
-body.scene-game:has(#modal:not([hidden]):not(.dock):not(.blocking)) #toast {
-  left: 50%; width: min(760px, calc(100vw - 2 * max(12px, var(--sal), var(--sar), var(--edge-guard))));
+@media (min-width: 761px) and (min-height: 521px) {
+  body.scene-game #modal:not(.dock):not(.blocking) { padding-right: calc(var(--panel-w) + 16px + var(--sar)); }
+  body.scene-game #panel { gap: 8px; padding-top: 10px; }
+  #panel .action { gap: 6px; }
+  #panel .action .btn.big { padding: 10px 16px; }
+  #panel .coach { padding: 6px 8px; gap: 4px 8px; }
+  #panel .hint.nearest { margin-top: 2px; }
+  #panel .tools .btn.small { padding: 6px 8px; font-size: .86rem; gap: 4px; }
 }
 @media (max-width: 760px) {
   :root { --toast-lane: 32px; }

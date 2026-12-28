@@ -413,6 +413,7 @@ function isolateSheet() {
     const el = $(id);
     if (el.inert !== on) el.inert = on;
   }
+  if (G.view && G.view.stageCovered !== stageInert) { G.view.stageCovered = stageInert; G.hooks.markDirty?.(); }
   $('#modal').classList.toggle('blocking', on);
 }
 export function update() {
