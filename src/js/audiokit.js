@@ -313,7 +313,7 @@ export function makeAudioKit(ctx, out, opt = {}) {
       if (!cur) return;
       if (!next) {
         if (was || cur.clockVoices.length) retireLayerVoices(cur, cur.clockBus, cur.clockVoices, 'clock', now);
-        if (cur.score.clockPerc && cur.tensionVoices.length) retireLayerVoices(cur, cur.tensionBus, cur.tensionVoices, 'tension', now);
+        if (cur.score.clockPerc && (was || cur.tensionVoices.length)) retireLayerVoices(cur, cur.tensionBus, cur.tensionVoices, 'tension', now);
       } else if (!was) {
         cur.clockBus.gain.cancelScheduledValues(now);
         cur.clockBus.gain.setValueAtTime(1, now);
@@ -329,7 +329,7 @@ export function makeAudioKit(ctx, out, opt = {}) {
       if (!cur) return;
       const now = ctx.currentTime;
       if (inten <= 0.5) {
-        if (prev > 0.5 || cur.tensionVoices.length) retireLayerVoices(cur, cur.tensionBus, cur.tensionVoices, 'tension', now);
+        if (prev > 0.5 || (cur.tensionVoices.length && !(cur.score.clockPerc && clockOn && clockEndsAt !== null))) retireLayerVoices(cur, cur.tensionBus, cur.tensionVoices, 'tension', now);
       } else if (prev <= 0.5) {
         cur.tensionBus.gain.cancelScheduledValues(now);
         cur.tensionBus.gain.setValueAtTime(1, now);
@@ -455,7 +455,7 @@ export function makeAudioKit(ctx, out, opt = {}) {
       if (held || timer) return;
       timer = setInterval(() => {
         if (ctx.state !== 'running') return;
-        scheduleUntil(ctx.currentTime + 0.25);
+        scheduleUntil(ctx.currentTime + 0.35);
         if (!cur && !scene && !dead.length) this.stop();
       }, 25);
     },
