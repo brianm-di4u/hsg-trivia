@@ -173,12 +173,14 @@ export function reachable(from, steps, eligible) {
       const c = NODES[nb].cost;
       if (c > left) continue;
       path.push(nb); seen.add(nb);
-      if (nb === TOWER || left - c === 0) { if (!out.has(nb)) out.set(nb, path.slice()); }
-      else dfs(nb, left - c);
+      if (nb === TOWER || left - c === 0) {
+        const u = steps - left + c, v = out.get(nb);
+        if (!v || u < v.u || (u === v.u && path.length < v.p.length)) out.set(nb, { p: path.slice(), u });
+      } else dfs(nb, left - c);
       path.pop(); seen.delete(nb);
     }
   })(from, steps);
-  return [...out.entries()].map(([node, p]) => ({ node, path: p }));
+  return [...out.entries()].map(([node, v]) => ({ node, path: v.p }));
 }
 
 // Shortest weighted movement distance (Dijkstra over entering-node costs, respecting spur eligibility).
