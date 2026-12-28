@@ -238,7 +238,7 @@ export const tests = [
       const warpInfo = await inspectOverlay(page);
       const warpAudio = await t.game('audioState');
       t.equal(warpInfo.dock, true, 'Warp picker is docked');
-      t.equal(warpInfo.inert, { panel: false, stage: false, topbar: false, scenes: false, tools: false }, 'docked Warp keeps stage, Close-up, and panel live');
+      t.equal(warpInfo.inert, { panel: true, stage: false, topbar: false, scenes: false, tools: false }, 'docked Warp isolates #panel while keeping stage and Close-up live');
       t.equal(warpAudio.kitHeld, false, 'docked Warp keeps audio unheld');
       t.equal(warpAudio.scheduling, true, 'docked Warp keeps audio scheduling');
 
@@ -250,7 +250,7 @@ export const tests = [
       const trolInfo = await inspectOverlay(page);
       const trolAudio = await t.game('audioState');
       t.equal(trolInfo.dock, true, 'Trolley picker is docked');
-      t.equal(trolInfo.inert, { panel: false, stage: false, topbar: false, scenes: false, tools: false }, 'docked Trolley keeps stage, Close-up, and panel live');
+      t.equal(trolInfo.inert, { panel: true, stage: false, topbar: false, scenes: false, tools: false }, 'docked Trolley isolates #panel while keeping stage and Close-up live');
       t.equal(trolAudio.kitHeld, false, 'docked Trolley keeps audio unheld');
       t.equal(trolAudio.scheduling, true, 'docked Trolley keeps audio scheduling');
       await page.locator('#modal [data-act="close-modal"]').click();

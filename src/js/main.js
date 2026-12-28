@@ -524,7 +524,7 @@ function askConfirm(c) {
 }
 function startQuiz(kind, opts) { cancelResultCadence(); cancelCues(); G.state.quiz = null; G.state.question = null; scene('quiz', { prepare: true }); ui.focusNext = 'scene'; Quiz.newQuiz(kind, opts); }
 
-const panelBlocked = () => !!(ui.menuOpen || ui.modal === 'passport' || UI.blockingSheet());
+const panelBlocked = () => !!(ui.menuOpen || ui.modal === 'passport' || ui.modal === 'trolley' || ui.modal === 'routes' || G.state.trail?.phase === 'warp' || UI.blockingSheet());
 const ACTIONS = {
   goto: (a) => {
     if (a === 'title' && underlyingScene() === 'quiz') { goto(a); return; }
@@ -683,7 +683,7 @@ const ACTIONS = {
   },
   wager: (a) => Game.setWager(+a),
   'order-pick': (a) => Game.orderPick(+a),
-  warp: (a) => Game.warp(+a),
+  warp: (a) => { if (!ui.menuOpen && !ui.modal && !UI.blockingSheet()) Game.warp(+a); },
   route: a => {
     const t = G.state.trail, id = Number(a);
     if (ui.modal !== 'routes' || !ui.routes.includes(id) || ui.menuOpen || UI.blockingSheet()) return;
@@ -695,7 +695,7 @@ const ACTIONS = {
   },
   'preview-stop': (a) => { if (UI.previewTravelStop(Number(a), { say: true })) sfx('click'); },
   'trolley-open': () => { if (!panelBlocked() && ui.modal !== 'trolley' && Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
-  trolley: (a) => { if (panelBlocked()) return; ui.modal = null; syncPause(); Game.trolley(+a); },
+  trolley: (a) => { if (ui.modal !== 'trolley' || ui.menuOpen || UI.blockingSheet()) return; ui.modal = null; syncPause(); Game.trolley(+a); },
   passport: () => { if (ui.modal === 'passport' || ui.menuOpen || UI.blockingSheet() || UI.passportLocked()) return; ui.modal = 'passport'; UI.update(); sfx('page'); },
   'close-modal': () => {
     if (!ui.modal && !ui.menuOpen) return;

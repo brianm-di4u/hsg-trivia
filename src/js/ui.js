@@ -401,7 +401,7 @@ function isolateSheet() {
   const on = blockingSheet();
   const ph = G.state.scene === 'game' ? G.state.trail?.phase : null;
   const centered = G.state.scene === 'game' && (ui.menuOpen || ui.modal === 'passport' || (!ui.modal && CENTERED_PHASES.has(ph)));
-  const dockCard = G.state.scene === 'game' && !ui.menuOpen && !ui.modal && (ph === 'question' || ph === 'feedback');
+  const dockCard = G.state.scene === 'game' && !ui.menuOpen && (ui.modal === 'trolley' || ui.modal === 'routes' || (!ui.modal && (ph === 'question' || ph === 'feedback' || ph === 'warp')));
   const stageInert = on || centered;
   const panelInert = on || centered || dockCard;
   const stageEl = $('#stage'), panelEl = $('#panel');
