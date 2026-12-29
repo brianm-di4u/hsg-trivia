@@ -198,7 +198,7 @@ export const tests = [
         valley:     { peakDb: -30.7, rmsDb: -45.6 },
         lakes:      { peakDb: -31.1, rmsDb: -46.5 },
         ballfields: { peakDb: -33.0, rmsDb: -48.3 },
-        hollow:     { peakDb: -32.9, rmsDb: -46.6 },
+        hollow:     { peakDb: -32.7, rmsDb: -46.7 }, // W10-B07 (W6-S5-05): complementary ±0.12 L/R stereo panning (stereo 0.095)
         park:       { peakDb: -32.0, rmsDb: -47.6 },
         mountain:   { peakDb: -31.5, rmsDb: -46.9 },
       };
