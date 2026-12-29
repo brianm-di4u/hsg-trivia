@@ -1192,23 +1192,20 @@ function modalHTML() {
         ${done ? `<ol class="order-key">${right.map((i) => `<li><strong>${evs[i].y}</strong> ${esc(evs[i].e)} <small>(${esc(evs[i].s)})</small></li>`).join('')}</ol><div class="mfoot">${cont()}</div>` : ''}</div>`;
     }
     case 'warp': {
-      const onlyTrailhead = pd.options.every((id) => NODES[id].type !== 'landmark');
-      const hasTrailhead = pd.options.some((id) => NODES[id].type !== 'landmark');
+      const onlyTh = pd.options.every(id => NODES[id].type !== 'landmark'), hasTh = pd.options.some(id => NODES[id].type !== 'landmark');
       const selId = pd.options.includes(ui.travelPreview) ? ui.travelPreview : pd.options[0];
       const list = pd.options.map((id, i) => {
-        const n = NODES[id];
-        const c = n.type === 'landmark' && n.cat ? CAT[n.cat] : null;
+        const n = NODES[id], c = n.type === 'landmark' && n.cat ? CAT[n.cat] : null, dn = DISTRICT[n.district]?.name, on = id === selId;
         const badge = c ? ico(c.icon, c.color, c.ink, 22, '', true) : ico('trailhead', '', 'currentColor', 22);
-        const sub = c ? `${DISTRICT[n.district] ? DISTRICT[n.district].name + ' · ' : ''}landmark question` : `${hops(id, TOWER, true)} movement points to Tower · ends turn`;
-        const on = id === selId;
-        const main = `<button class="btn listb" data-act="warp" data-arg="${id}" data-key="warp:${id}" aria-current="${on}"${ai ? ' disabled' : ''}${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${badge}<span class="dtext"><span class="dname">${esc(n.name)}</span><small class="dsub">${esc(sub)}</small></span></button>`;
+        const sub = c ? `${esc(c.id)}${dn && dn !== n.name ? ' · ' + esc(dn) : ''} <span class="wdist">${plural(hops(p.node, id, false), 'space')} away</span>` : `${hops(id, TOWER, true)} movement points to Tower · ends turn`;
+        const main = `<button class="btn listb" data-act="warp" data-arg="${id}" data-key="warp:${id}" aria-current="${on}"${ai ? ' disabled' : ''}${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${badge}<span class="dtext"><span class="dname">${esc(n.name)}</span><small class="dsub">${sub}</small></span></button>`;
         const prev = ai ? '' : `<button type="button" class="btn ghost icon preview-btn" data-act="preview-stop" data-arg="${id}" data-key="preview:${id}" aria-label="Preview ${esc(n.name)} on map" aria-pressed="${on}" title="Show on map">${PIN_SVG}</button>`;
         return `<div class="travel-row${on ? ' sel' : ''}">${main}${prev}</div>`;
       }).join('');
-      const heading = onlyTrailhead ? 'Warp to the trailhead' : hasTrailhead ? 'Warp to the trailhead or a landmark' : 'Warp to a landmark';
-      const lead = onlyTrailhead
+      const heading = onlyTh ? 'Warp to the trailhead' : hasTh ? 'Warp to the trailhead or a landmark' : 'Warp to a landmark';
+      const lead = onlyTh
         ? 'You hold all eight stamps. Warp to the Grand Promenade trailhead for the mountain climb — your turn ends there with no landmark question.'
-        : hasTrailhead
+        : hasTh
           ? 'Your stamp target is met. Warp to the Grand Promenade trailhead for the mountain climb (your turn ends there with no landmark question), or pick an unstamped landmark for its question.'
           : 'Pick a landmark you don’t have yet. You’ll answer its question right away.';
       return `<div class="mcard map-list warp-list"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">${heading}</h2></div><p>${lead}</p><div class="list">${list}</div></div>`;
