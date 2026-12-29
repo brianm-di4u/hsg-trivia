@@ -718,7 +718,7 @@ const ACTIONS = {
     sfx(wasPage ? 'page' : 'click', { gate: 'close' });
   },
   menu: () => { if (ui.menuOpen || UI.blockingSheet()) return; ui.modal = null; ui.ppWho = null; ui.menuOpen = true; UI.update(); sfx('page'); },
-  zoom: () => { sfx('click'); R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); R.measureZoom(); },
+  zoom: () => { if (!canZoom()) return; sfx('click'); R.setCameraMode(R.view.mode === 'follow' ? 'fit' : 'follow'); UI.update(); R.measureZoom(); },
   wear: (a) => {
     const [kind, id] = a.split(':'); const r = G.save.commitProgress({ kind: 'profile', title: kind === 'title' ? id || null : G.save.data.profile.title, cover: kind === 'cover' ? id || null : G.save.data.profile.cover });
     noted(r); sfx('click'); UI.update();
@@ -785,6 +785,7 @@ const ACTIONS = {
     try { navigator.clipboard.writeText(ta.value).then(() => say('Result copied.'), refused); } catch (e) { refused(); }
   },
 };
+const canZoom = () => !G.view.stageCovered && !document.querySelector('#board-tools')?.inert;
 function act(name, arg) { const f = ACTIONS[name]; if (f) f(arg); }
 
 // ---------- input ----------
@@ -1117,7 +1118,7 @@ function onKey(e) {
   }
   if (ui.modal) return;
   if (lower === 'p') { if (!UI.passportLocked()) act('passport'); return done(); }
-  if (lower === 'z') { act('zoom'); return done(); }
+  if (lower === 'z') { if (canZoom()) act('zoom'); return done(); }
   const t = st.trail; const p = Game.cur(); if (!t || p.kind !== 'human') {
     if ((k === 'Enter' || k === ' ') && ['feedback', 'postcard', 'orderResult'].includes(t && t.phase)) { act('proceed'); return done(); }
     if (t && !/^(Shift|Control|Alt|Meta|CapsLock|Tab|Escape)$/.test(k) && Game.skipBeat()) return done(); // any other key skips the AI's next beat
