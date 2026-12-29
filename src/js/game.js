@@ -357,26 +357,30 @@ export function choose(arg) {
 export function selectDest(delta) { const t = T(); if (t.phase !== 'choose' || !t.dests.length) return; t.sel = (t.sel + delta + t.dests.length) % t.dests.length; sfx('click'); G.hooks.focusDest?.(); G.hooks.save({ decision: true }); G.hooks.update(); }
 
 // ---------- resolve the landed space ----------
+const rCat = () => CATS[G.rng.int(CATS.length)].id;
 function resolve() {
   clearTimers();
-  const t = T(); const p = cur(); const n = NODES[p.node];
+  const t = T(), p = cur(), n = NODES[p.node];
   let events = null;
   switch (n.type) {
     case 'cat': return ask(n.cat, 'district');
     case 'landmark': return ask(n.cat, 'landmark');
     case 'vent': t.pending = { kind: 'vent', to: ventPartner(p.node), cold: isColdSpring(p.node) }; t.phase = 'vent'; sfx('page'); break;
-    case 'wager': t.pending = { kind: 'wager' }; t.phase = 'wager'; sfx('bugle'); break;
+    case 'wager':
+      sfx('bugle');
+      if (!wagerCap(p)) { const o = { wager: 0, housePurse: true }; t.pending = { kind: 'wager', ...o }; return ask(rCat(), 'wager', o); }
+      t.pending = { kind: 'wager' }; t.phase = 'wager'; break;
     case 'warp': t.pending = { kind: 'order', events: pickOrdering(G.rng), picks: [] }; t.phase = 'order'; sfx('page'); break;
     case 'postcard': {
       const ev = pickPostcard(G.rng); p.tickets += 1; sfx('page');
       t.pending = { kind: 'postcard', ev }; t.phase = 'postcard'; log(`${p.name} found a postcard: ${ev.y} — ${ev.e}. +1 ticket.`); break;
     }
     case 'jury': t.pending = { kind: 'jury' }; t.phase = 'jury'; sfx('gavel'); break;
-    case 'tower': t.pending = { kind: 'summit', cat: CATS[G.rng.int(CATS.length)].id }; t.phase = 'summit'; sfx('bell'); log(`${p.name} reached the Mountain Tower! Summit question time.`); if (p.kind === 'human') events = [trailEvent(t, p, { ev: 'summit' })]; break;
+    case 'tower': t.pending = { kind: 'summit', cat: rCat() }; t.phase = 'summit'; sfx('bell'); log(`${p.name} reached the Mountain Tower! Summit question time.`); if (p.kind === 'human') events = [trailEvent(t, p, { ev: 'summit' })]; break;
     case 'trail': {
       if (eligible(p) && n.spur) {
-        if (n.steep && !p.ascentSteep) return ask(CATS[G.rng.int(CATS.length)].id, 'steepClimb');
-        if (!n.steep && !p.ascentPrep) return ask(CATS[G.rng.int(CATS.length)].id, 'spurPrep');
+        if (n.steep && !p.ascentSteep) return ask(rCat(), 'steepClimb');
+        if (!n.steep && !p.ascentPrep) return ask(rCat(), 'spurPrep');
       }
       // Once the per-ascent spur check is spent, resolve as a quick climb step with progress log.
     }
@@ -406,7 +410,7 @@ function resolve() {
 
 function ask(category, purpose, extra = {}, events = null) {
   clearTimers();
-  const t = T(); const p = cur();
+  const t = T(), p = cur();
   const forceDiff = (purpose === 'summit' || purpose === 'steepClimb' || (purpose === 'expressLandmark' && ECON.EXPRESS_HARD)) ? 'hard' : undefined;
   const landmark = ['landmark', 'warpLandmark', 'expressLandmark'].includes(purpose) ? DISTRICTS.find((x) => x.cat === category) : null;
   const q = pickQuestion(G.rng, G.state.asked, { category, skill: questionSkill(p), difficulty: forceDiff, strict: purpose === 'summit' || purpose === 'steepClimb', place: landmark && landmark.key });
@@ -417,7 +421,7 @@ function ask(category, purpose, extra = {}, events = null) {
   if (p.kind === 'human') noteTrailTimer(t, tm);
   G.state.question.timeMax = tm; G.state.question.timeLeft = tm;
   t.phase = 'question';
-  if (p.kind === 'human') sfx('ask', { at: purpose === 'wager' ? 0.12 : 0 }); // the question opens with a rising pair of notes, just after the wager chip
+  if (p.kind === 'human' && !extra.housePurse) sfx('ask', { at: purpose === 'wager' ? 0.12 : 0 }); // the question opens with a rising pair of notes, just after the wager chip
   if (p.kind === 'human') G.hooks.save({ inQuestion: true, ...(events?.length ? { events } : {}) }); // a reload brings back this very question
   G.hooks.update(); aiMaybe();
 }
@@ -425,7 +429,7 @@ function ask(category, purpose, extra = {}, events = null) {
 export const JURY_CAT = 'History';
 
 export function startPendingQuestion() {
-  const t = T(); const pd = t.pending; if (!pd) return;
+  const t = T(), pd = t.pending; if (!pd) return;
   if (t.phase === 'jury') return ask(JURY_CAT, 'jury');
   if (t.phase === 'summit') return ask(pd.cat, 'summit');
 }
@@ -433,7 +437,7 @@ export function startPendingQuestion() {
 // S3-07: at the Tower a human may spin the vane once more; the new category is never the one just drawn.
 export const canRedraw = (p = cur()) => { const t = T(); return t.phase === 'summit' && p.kind === 'human' && (t.pending.redraws | 0) < ECON.SUMMIT_REDRAWS; };
 export function summitRedraw() {
-  const t = T(); const p = cur(); if (!canRedraw(p)) return false;
+  const t = T(), p = cur(); if (!canRedraw(p)) return false;
   const others = CATS.filter((c) => c.id !== t.pending.cat);
   t.pending.cat = others[G.rng.int(others.length)].id; t.pending.redraws = (t.pending.redraws | 0) + 1;
   log(`${p.name} spins the vane again: ${t.pending.cat}.`); sfx('vane'); G.hooks.save({ decision: true }); G.hooks.update();
@@ -445,10 +449,10 @@ export const usualWagerCap = (p = cur()) => Math.min(Math.max(0, p.tickets), Mat
 // On a Grand Tour the whole hoard may go in (S3-14); on any other trip it is the usual cap.
 export const wagerCap = (p = cur(), t = T()) => (ECON.WAGER_ALL_IN_TARGET && t?.target === ECON.WAGER_ALL_IN_TARGET ? Math.max(0, p.tickets) : usualWagerCap(p));
 export function setWager(n) {
-  const t = T(); const p = cur(); if (t.phase !== 'wager') return false;
+  const t = T(), p = cur(); if (t.phase !== 'wager') return false;
   const w = clamp(n | 0, 0, wagerCap(p));
   t.pending.wager = w; if (p.kind === 'human') sfx('chip'); log(`${p.name} wagers ${w} ticket${w === 1 ? '' : 's'} at Post Time.`);
-  ask(CATS[G.rng.int(CATS.length)].id, 'wager', { wager: w });
+  ask(rCat(), 'wager', { wager: w });
   return true;
 }
 
@@ -521,8 +525,12 @@ export function answer(choice) {
     }
     case 'wager': {
       const w = pledged(q);
-      if (q.correct) { const wn = q.difficulty === 'hard' ? w * 2 : w; p.tickets += wn; out.push(w ? `Won ${wn} ticket${wn === 1 ? '' : 's'}` : 'No wager, no loss'); if (w) pr.push({ ev: 'wager', won: wn }); }
-      else {
+      if (q.correct) {
+        const wn = q.housePurse ? 1 : q.difficulty === 'hard' ? w * 2 : w;
+        p.tickets += wn;
+        out.push(q.housePurse ? 'House purse: +1 ticket' : w ? `Won ${wn} ticket${wn === 1 ? '' : 's'}` : 'No wager, no loss');
+        if (w) pr.push({ ev: 'wager', won: wn });
+      } else {
         const ls = Math.min(w, p.tickets); // a legacy card may already have spent part of the stake
         p.tickets -= ls;
         out.push(ls ? `Lost ${ls} ticket${ls === 1 ? '' : 's'}` : w ? 'No ticket lost' : 'No wager, no loss');

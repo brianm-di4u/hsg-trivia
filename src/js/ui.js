@@ -1006,7 +1006,7 @@ function modalHTML() {
         district: () => `<span class="chip-pay">+${plural(ECON.DISTRICT_PAY[q.difficulty], 'ticket')}</span> ${esc(n.name)}`,
         landmark: () => q.hadStamp ? `${esc(n.name)} · ${ai ? `${pn} already holds this stamp — playing` : 'you already hold this stamp — answer'} for 2 tickets` : lm('Landmark'),
         expressLandmark: () => lm('Express landmark'), warpLandmark: () => lm('Time-warp landmark'),
-        wager: () => `<strong>Post Time</strong> · wager: ${plural(q.wager || 0, 'ticket')}${q.chosen === null ? ` reserved · ${Game.freeTickets(p, q)} free` : ''}${q.difficulty === 'hard' ? ' · hard question pays double' : ''}`,
+        wager: () => '<strong>Post Time</strong> · ' + (q.housePurse ? 'house purse: +1 ticket if right · 0 risked' : `wager: ${plural(q.wager || 0, 'ticket')}${q.chosen === null ? ` reserved · ${Game.freeTickets(p, q)} free` : ''}${q.difficulty === 'hard' ? ' · hard question pays double' : ''}`),
         jury: () => `<strong>Grand Jury</strong> · ${ai ? `a miss makes ${pn} sit out next turn` : 'miss it and you sit out your next turn'}`,
         summit: () => ai ? `<strong>Summit question</strong> · ${pn} wins if right` : '<strong>Summit question</strong> · answer correctly to win the game!',
         steepClimb: () => `<strong>Short Cut steep climb</strong> · hard question: right ${p.node === 63 ? 'strides 1 space uphill' : 'earns +1 ticket'}; miss holds position`,

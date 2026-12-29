@@ -116,8 +116,13 @@ export const tests = [
         await t.game('act', 'continue');
         assert.equal(account(await resume(t)).tickets, 0);
         await moveTo(t, 23, 3, 26);
-        await stake(t, 0);
+        const hp = await phase(t, 'question');
+        assert.deepEqual([hp.question.purpose, hp.question.wager, hp.question.housePurse], ['wager', 0, true]);
+        assert.equal(await button(t, 0).count(), 0);
+        const hpReload = await resume(t);
+        assert.deepEqual([hpReload.question.id, hpReload.question.wager, hpReload.question.housePurse, account(hpReload).tickets], [hp.question.id, 0, true, 0]);
         await t.game('act', 'answer', 'wrong');
+        assert.equal(account(await t.state()).tickets, 0);
         await t.game('act', 'continue');
         const offers = [];
         for (let rides = 3; rides > 0; rides--) {
@@ -152,9 +157,13 @@ export const tests = [
       if (tickets === 1) { await t.game('act', 'answer', 'wrong'); await t.game('act', 'continue'); }
       const p = account(await t.state());
       assert.deepEqual([p.tickets, p.stamps, p.lap], [0, ['History'], 2]);
-      await moveTo(t, 23, 3, 26); await stake(t, 0);
+      await moveTo(t, 23, 3, 26);
+      const hp = await phase(t, 'question');
+      assert.deepEqual([hp.question.purpose, hp.question.wager, hp.question.housePurse], ['wager', 0, true]);
+      const hpReload = await resume(t);
+      assert.deepEqual([hpReload.question.id, hpReload.question.wager, hpReload.question.housePurse], [hp.question.id, 0, true]);
       assert.equal((await saved(t)).trail.players[0].tickets, 0);
-      t.log(JSON.stringify({ tickets, p, stake: (await t.state()).question.wager }));
+      t.log(JSON.stringify({ tickets, p, stake: hpReload.question.wager, housePurse: hpReload.question.housePurse }));
     }
   } }
 ];

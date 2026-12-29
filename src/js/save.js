@@ -107,10 +107,12 @@ export function restoreDecision(t, rules) {
     case 'wager': {
       // The stake was capped before a hint was bought. Older builds allowed
       // spending reserved tickets. Their existing loss is capped at settlement.
-      const available = p.tickets + (q.removed.length ? rules.lifelineCost(q) : 0);
+      const av = p.tickets + (q.removed.length ? rules.lifelineCost(q) : 0);
       if (at.type !== 'wager' || pd?.kind !== 'wager' || q.wager !== pd.wager ||
-          !int(q.wager, 0, rules.wagerCap({ tickets: available }, t))) return null;
+          !int(q.wager, 0, rules.wagerCap({ tickets: av }, t))) return null;
       extra.wager = q.wager;
+      if (pd.housePurse === true && !q.wager && !av) extra.housePurse = true;
+      else delete pd.housePurse;
       break;
     }
     case 'jury': {
