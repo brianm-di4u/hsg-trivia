@@ -2397,62 +2397,54 @@ function answer(choice){
 const q=G.state.question;if(!q||q.chosen!==null)return false;
 let i=choice;
 if(choice==='correct')i=q.correctIndex;
-else if(choice==='wrong')i=[0,1,2,3].find((k)=>k!==q.correctIndex&&!q.removed.includes(k));
+else if(choice==='wrong')i=[0,1,2,3].find(k=>k!==q.correctIndex&&!q.removed.includes(k));
 else if(choice==='timeout')i=-1;
 if(i!==-1&&(i<0||i>3||q.removed.includes(i)))return false;
 q.chosen=i;q.correct=i===q.correctIndex;
-const run=(G.state.mode==='trail'?cur().streak:(G.state.quiz&&G.state.quiz.streak)||0)+1;
-const person=G.state.mode!=='trail'||cur().kind==='human';
+const run=(G.state.mode==='trail'?cur().streak:G.state.quiz?.streak||0)+1;
+const hm=G.state.mode!=='trail'||cur().kind==='human';
 sfx(q.correct?'correct':i===-1?'timeout':'wrong',{streak:run,tier:['easy','medium','hard'].indexOf(q.difficulty),group:'answer'});
 if(G.state.mode!=='trail'){
-if(q.correct&&person&&(run===3||run===5))sfx('streak',{n:run,at:0.34,group:'answer'});
+if(q.correct&&hm&&(run===3||run===5))sfx('streak',{n:run,at:0.34,group:'answer'});
 return true;
 }
 clearTimers();
-const t=T();const p=cur();const ai=p.kind==='ai';
-const pendingRecords=[];
+const t=T(),p=cur(),ai=p.kind==='ai',pr=[];
 p.answered++;
 if(q.correct){
 p.correct++;p.streak++;p.bestStreak=Math.max(p.bestStreak|0,p.streak);
-if(q.purpose!=='summit'&&(p.streak===5||p.streak===10))pendingRecords.push({ev:'streak',n:p.streak});
+if(q.purpose!=='summit'&&(p.streak===5||p.streak===10))pr.push({ev:'streak',n:p.streak});
 }else p.streak=0;
 const cs=p.catStats[q.category]||(p.catStats[q.category]=[0,0]);cs[1]++;if(q.correct)cs[0]++;
 p.skill=updateSkill(p.skill,q.difficulty,q.correct);
-const out=[],ticketsBefore=p.tickets;
-const pay=ECON.DISTRICT_PAY[q.difficulty];
-let earnedNewStamp=false,earnedFinalLap=false;
+const out=[],tb=p.tickets,py=ECON.DISTRICT_PAY[q.difficulty];
+let ns=false,fl=false;
 switch(q.purpose){
 case'district':
-if(q.correct){p.tickets+=pay;out.push(`+${pay} ticket${pay > 1 ? 's' : ''}`);}
+if(q.correct){p.tickets+=py;out.push(`+${py} ticket${py > 1 ? 's' : ''}`);}
 break;
 case'landmark':case'warpLandmark':case'expressLandmark':{
-const cat=q.landmarkCat||NODES[p.node].cat;
+const ct=q.landmarkCat||NODES[p.node].cat;
 if(q.correct){
 p.tickets+=ECON.LANDMARK_PAY;
-if(isLandmarkCat(cat)&&!p.stamps.includes(cat)){
-const dist=DISTRICTS.find((d)=>d.cat===cat);
-const wasEligible=eligible(p);
-p.stamps.push(cat);
-earnedNewStamp=true;
-out.push(`Stamp earned: ${dist.stamp}!`);
-const unlock=finalLap(p,wasEligible);
-if(unlock){
-if(unlock.bell)earnedFinalLap=true;
-out.push(unlock.text);
-}
-pendingRecords.push({ev:'stamp',count:stampCount(p),d:dist.key});
+if(isLandmarkCat(ct)&&!p.stamps.includes(ct)){
+const dt=DISTRICTS.find(d=>d.cat===ct),we=eligible(p);
+p.stamps.push(ct);ns=true;out.push(`Stamp earned: ${dt.stamp}!`);
+const ul=finalLap(p,we);
+if(ul){if(ul.bell)fl=true;out.push(ul.text);}
+pr.push({ev:'stamp',count:stampCount(p),d:dt.key});
 }
 out.push(`+${ECON.LANDMARK_PAY} tickets`);
-}else if(!p.stamps.includes(cat))out.push(ai?'No stamp this time.':'No stamp this time. Land here again to retry.');
+}else if(!p.stamps.includes(ct))out.push(ai?'No stamp this time.':'No stamp this time. Land here again to retry.');
 break;
 }
 case'wager':{
 const w=pledged(q);
-if(q.correct){const win=q.difficulty==='hard'?w*2:w;p.tickets+=win;out.push(w?`Won ${win} ticket${win === 1 ? '' : 's'}`:'No wager, no loss');if(w)pendingRecords.push({ev:'wager',won:win});}
+if(q.correct){const wn=q.difficulty==='hard'?w*2:w;p.tickets+=wn;out.push(w?`Won ${wn} ticket${wn === 1 ? '' : 's'}`:'No wager, no loss');if(w)pr.push({ev:'wager',won:wn});}
 else{
-const lost=Math.min(w,p.tickets);
-p.tickets-=lost;
-out.push(lost?`Lost ${lost} ticket${lost === 1 ? '' : 's'}`:w?'No ticket lost':'No wager, no loss');
+const ls=Math.min(w,p.tickets);
+p.tickets-=ls;
+out.push(ls?`Lost ${ls} ticket${ls === 1 ? '' : 's'}`:w?'No ticket lost':'No wager, no loss');
 }
 break;
 }
@@ -2462,12 +2454,10 @@ break;
 case'summit':
 if(q.correct){
 t.winner=p.id;
-const humanLost=ai&&t.players.some((x)=>x.kind==='human');
-out.push(humanLost?`${p.name} reached the Mountain Tower first!`:ai?`${p.name} conquered the Mountain Tower!`:'You conquered the Mountain Tower!');
+out.push(ai&&t.players.some(x=>x.kind==='human')?`${p.name} reached the Mountain Tower first!`:ai?`${p.name} conquered the Mountain Tower!`:'You conquered the Mountain Tower!');
 }else{
-const lost=Math.min(1,p.tickets);
-p.tickets-=lost;
-out.push(`${lost ? '−1 ticket' : 'No ticket lost'} · Back to Grand Promenade trailhead`);
+const ls=Math.min(1,p.tickets);p.tickets-=ls;
+out.push(`${ls ? '−1 ticket' : 'No ticket lost'} · Back to Grand Promenade trailhead`);
 }
 break;
 case'steepClimb':
@@ -2484,34 +2474,26 @@ else out.push('No knockback · keep climbing');
 break;
 default:
 }
-if(q.correct&&out.length===0)out.push('Well done');
-const reduced=!!G.view?.reduced;
-const earnedTickets=q.correct&&person&&p.tickets>ticketsBefore;
-const hasStreak=q.correct&&person&&(run===3||run===5);
-const stampAt=earnedNewStamp?(reduced?STAMP_REDUCED_S:STAMP_CONTACT_S):0;
-const coinAt=earnedNewStamp?(reduced?0.44:0.52):0.34;
-const bellAt=earnedNewStamp?(person?(reduced?0.62:0.72):(reduced?0.44:0.52)):0.34;
-const streakAt=earnedNewStamp
-?(earnedFinalLap?(reduced?0.86:0.96):(reduced?0.64:0.74))
-:(earnedTickets?0.56:0.34);
-if(earnedNewStamp)G.hooks.effect('stamp',p);
-if(earnedTickets)sfx('coin',{at:coinAt,k:2**((Math.min(4,p.tickets-ticketsBefore)-1)*2 /12),group:'answer'});
-if(earnedFinalLap)sfx('bell',{at:bellAt,group:'answer'});
-if(hasStreak)sfx('streak',{n:run,at:streakAt,group:'answer'});
-const lastCueAt=Math.max(0,stampAt,earnedTickets?coinAt:0,earnedFinalLap?bellAt:0,hasStreak?streakAt:0);
-const toastDelayMs=lastCueAt>0?Math.round((lastCueAt+0.22)*1000):0;
-const events=p.kind==='human'&&pendingRecords.length?pendingRecords.map((intent)=>trailEvent(t,p,intent)):null;
+if(q.correct&&!out.length)out.push('Well done');
+const rd=!!G.view?.reduced,et=q.correct&&hm&&p.tickets>tb,hs=q.correct&&hm&&(run===3||run===5);
+const sA=ns?(rd?STAMP_REDUCED_S:STAMP_CONTACT_S):0,cA=ns?(rd?0.44:0.52):0.34;
+const bA=ns?(hm?(rd?0.62:0.72):(rd?0.44:0.52)):0.34;
+const rA=ns?(fl?(rd?0.86:0.96):(rd?0.64:0.74)):(et?0.56:0.34);
+if(ns)G.hooks.effect('stamp',p);
+if(et)sfx('coin',{at:cA,k:2**((Math.min(4,p.tickets-tb)-1)*2 /12),group:'answer'});
+if(fl)sfx('bell',{at:bA,group:'answer'});
+if(hs)sfx('streak',{n:run,at:rA,group:'answer'});
+const lA=Math.max(0,sA,et?cA:0,fl?bA:0,hs?rA:0),td=lA>0?Math.round((lA+0.22)*1000):0;
+const evs=!ai&&pr.length?pr.map(x=>trailEvent(t,p,x)):null;
 q.outcome=out;
-const ev=p.kind!=='ai'?null:out.some((o)=>o.startsWith('Stamp earned'))?'stamp':q.purpose==='summit'?(q.correct?null:'summitMiss'):q.correct?(q.difficulty==='hard'?'hard':null):'miss';
+const ev=!ai?null:out.some(o=>o.startsWith('Stamp earned'))?'stamp':q.purpose==='summit'?(q.correct?null:'summitMiss'):q.correct?(q.difficulty==='hard'?'hard':null):'miss';
 if(!q.correct)G.hooks.effect('miss',p,q.purpose);
 log(`${p.name} ${q.correct ? 'answered correctly' : i === -1 ? 'ran out of time' : 'missed'} (${q.category}). ${out.join(' · ')}`,ev&&speak(p,ev));
 t.phase='feedback';
-const saved=(q.purpose==='summit'&&q.correct)
-?G.hooks.save({terminal:true,finish:finishRecord(t),...(events?{events,toastDelayMs}:{})})
-:G.hooks.save({afterAnswer:true,...(events?{events,toastDelayMs}:{})});
-if(p.kind==='human'&&earnedNewStamp&&saved?.ok&&saved.journal?.length){
-q.journalOpened=saved.journal.slice();
-}
+const sv=(q.purpose==='summit'&&q.correct)
+?G.hooks.save({terminal:true,finish:finishRecord(t),...(evs?{events:evs,toastDelayMs:td}:{})})
+:G.hooks.save({afterAnswer:true,...(evs?{events:evs,toastDelayMs:td}:{})});
+if(!ai&&ns&&sv?.ok&&sv.journal?.length)q.journalOpened=sv.journal.slice();
 G.hooks.update();aiMaybe();
 return true;
 }
@@ -6878,175 +6860,130 @@ return`<li class="${r.correct ? 'y' : 'n'}${open ? ' open' : ''}">
     ${open ? `<div class="rev-detail" id="${detailId}">${info ? `<p class="badge-note">${esc(info.label)}: ${esc(info.note)}</p>` : ''}<p class="expl">${esc(b.explanation)}</p><p class="src">Source: ${esc(b.source)}</p></div>` : ''}
   </li>`;
 }
-function questionCardHTML(q,{purposeLine='',intro='',notes='',allowLifeline=false,tickets=0,canAnswer=true,ai=false}={}){
-const c=CAT[q.category];
-const answered=q.chosen!==null;
-const fresh=!answered&&ui.revealQ!==q;
-if(fresh){ui.revealQ=q;ui.revealAt=performance.now();ui.revealGuardAt=ui.revealAt;ui.badgeNotes.live=false;}
-if(answered&&ui.answeredQ!==q){ui.answeredQ=q;ui.answerAt=performance.now();}
-const noteOpen=!!ui.badgeNotes.live;
-const badge=confidenceBadgeHTML(q.confidence,{key:answered?'':'live',open:noteOpen});
-const badgeNote=confidenceNoteHTML(q.confidence,'live',answered||noteOpen);
-const answers=q.choices.map((txt,i)=>{
-const gone=q.removed.includes(i);
-let cls='ans';
-if(answered){if(i===q.correctIndex)cls+=' right';else if(i===q.chosen)cls+=' wrong';else cls+=' dim';}
-if(gone)cls+=' gone';
-const mark=answered&&i===q.correctIndex?'<span class="mark" aria-label="correct answer">✔</span>':answered&&i===q.chosen?`<span class="mark" aria-label="${ai ? 'chosen' : 'your'} answer">✘</span>`:'';
-if(answered&&i===q.correctIndex&&q.correct)cls+=' burst';
-return`<button class="${cls}" data-act="answer" data-arg="${i}" data-key="ans${i}"${answered || gone || !canAnswer ? ' disabled' : ''}${!answered && !gone && canAnswer && i === q.choices.findIndex((_, j) => !q.removed.includes(j)) ? ' data-autofocus' : ''}><span class="key">${'ABCD'[i]}</span><span class="atext">${esc(txt)}</span>${mark}</button>`;
+function questionCardHTML(q,{purposeLine:pl='',intro='',notes='',allowLifeline:al=false,tickets:tk=0,canAnswer:ca=true,ai=false}={}){
+const c=CAT[q.category],an=q.chosen!==null,fr=!an&&ui.revealQ!==q;
+if(fr){ui.revealQ=q;ui.revealAt=ui.revealGuardAt=performance.now();ui.badgeNotes.live=false;}
+if(an&&ui.answeredQ!==q){ui.answeredQ=q;ui.answerAt=performance.now();}
+const no=!!ui.badgeNotes.live,bg=confidenceBadgeHTML(q.confidence,{key:an?'':'live',open:no}),bn=confidenceNoteHTML(q.confidence,'live',an||no);
+const f0=q.choices.findIndex((_,j)=>!q.removed.includes(j));
+const ans=q.choices.map((tx,i)=>{
+const g=q.removed.includes(i);
+let cl='ans'+(an?(i===q.correctIndex?' right':i===q.chosen?' wrong':' dim'):'')+(g?' gone':'');
+const mk=an&&i===q.correctIndex?'<span class="mark" aria-label="correct answer">✔</span>':an&&i===q.chosen?`<span class="mark" aria-label="${ai ? 'chosen' : 'your'} answer">✘</span>`:'';
+if(an&&i===q.correctIndex&&q.correct)cl+=' burst';
+return`<button class="${cl}" data-act="answer" data-arg="${i}" data-key="ans${i}"${an || g || !ca ? ' disabled' : ''}${!an && !g && ca && i === f0 ? ' data-autofocus' : ''}><span class="key">${'ABCD'[i]}</span><span class="atext">${esc(tx)}</span>${mk}</button>`;
 }).join('');
-const dist=DIST_OF[q.category];
-const art=cardArt(q);
-const{showPeriod,showBanner}=preAnswerMetadataGuard(q,art);
-const banner=showBanner&&art&&art.src?art.src:null;
-const prefix=q.purpose==='quiz'?'solo-':'';
-const slam=answered&&dist&&(q.outcome||[]).some((o)=>o.startsWith('Stamp earned'))?`<div class="slam" aria-hidden="true">${stampImg(dist, true, 104)}</div>`:'';
-const gain=answered&&q.correct?(q.outcome||[]).find((o)=>/^\+\d|^Won \d/.test(o)):null;
-const lap=(q.outcome||[]).find(o=>o.startsWith('The Final Lap')||o.startsWith('Mountain Trail open'));
-const reward=(q.outcome||[]).filter(o=>o!==lap).map(o=>o===gain?`<span class="flyup">${esc(o)}</span>`:esc(o)).join(' · ');
-const journalNote=answered&&q.journalOpened?.length
-?`<p class="journal-note">Passport journal page opened${dist ? `: ${esc(dist.name)}` : ''}.</p>`
-:'';
-const fb=answered?`<div class="fb ${q.correct ? 'ok' : 'bad'}" role="status">${slam}
-      <p class="verdict">${verdict(q, ai)} ${q.outcome && q.outcome.length ? `<span class="outcome">${reward}</span>` : ''}</p>
-      ${!q.correct ? `<p class="ansline">Answer: <strong>${esc(q.choices[q.correctIndex])}</strong></p>` : ''}
-      ${lap ? `<p class="lap">${esc(lap)}</p>` : ''}
-      ${journalNote}
-      <p class="expl">${esc(q.explanation)}</p>
-      <p class="src">${badge} Source: ${esc(q.source)}</p>${badgeNote}</div>`:'';
-const restored=answered&&q.removed.length?`<p class="retired">Ruled out by the hint: ${q.removed.slice().sort().map(i => `<strong>${'ABCD'[i]}</strong> ${esc(q.choices[i])}`).join(' · ')}</p>`:'';
-const tix=plural(tickets,'ticket'),used=q.removed.length>0,cost=Game.lifelineCost(q);
-const bal=!answered&&allowLifeline?`<span class="qbal" aria-label="${tix} available">${TICKET}${tix}</span>`:'';
-const ll=(q.purpose==='summit'?'Summit hint':used?'50/50':'Ask the bellhop · 50/50')+(used?` used · ${tix} left`:` · ${plural(cost, 'ticket')}`);
-return`<div tabindex="0" role="region" aria-labelledby="${prefix}mtitle" class="qcard${banner ? ' has-art' : ''}${fresh ? ' reveal' : ''}${slam ? ' slammed' : ''}${answered && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">`
-+fb
-+(q.timeMax&&!answered?`<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" aria-hidden="true">${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>`:'')
-+intro
-+`<div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${prefix}mtitle">${esc(q.category)}</div></div>${bal}${answered ? '' : badge}</div>`
-+(answered?'':badgeNote)
-+(purposeLine?`<p class="purpose">${purposeLine}</p>`:'')
-+`<h2 class="qtext" id="${prefix}qtext">${esc(q.text)}</h2><div class="answers">${answers}</div>`
-+(!answered&&allowLifeline?`<div class="qtools">${btn('lifeline', ll, { cls: 'ghost small', hint: used ? '' : 'F', dis: used || tickets < cost })}</div>`:'')
-+restored+notes
-+`<div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${showPeriod ? `<span class="qperiod">Question period: ${esc(eraTag(q.era) || eraName(q.era))}</span>` : 'Period shown after answer'}</div>`
-+(banner?`<div class="qbanner"><img class="qart" data-art="${art.key}" src="${banner}" alt="" aria-hidden="true"><span class="qcap">Illustration · ${esc(art.name)}</span></div>`:'')
-+'</div>';
+const d=DIST_OF[q.category],a=cardArt(q),{showPeriod:sp,showBanner:sb}=preAnswerMetadataGuard(q,a),bsrc=sb&&a?.src?a.src:null;
+const px=q.purpose==='quiz'?'solo-':'',oc=q.outcome||[];
+const sl=an&&d&&oc.some(o=>o.startsWith('Stamp earned'))?`<div class="slam" aria-hidden="true">${stampImg(d, true, 104)}</div>`:'';
+const gn=an&&q.correct?oc.find(o=>/^\+\d|^Won \d/.test(o)):null;
+const lp=oc.find(o=>o.startsWith('The Final Lap')||o.startsWith('Mountain Trail open'));
+const rw=oc.filter(o=>o!==lp).map(o=>o===gn?`<span class="flyup">${esc(o)}</span>`:esc(o)).join(' · ');
+const jn=an&&q.journalOpened?.length?`<p class="journal-note">Passport journal page opened${d ? `: ${esc(d.name)}` : ''}.</p>`:'';
+const fb=an?`<div class="fb ${q.correct ? 'ok' : 'bad'}" role="status">${sl}<p class="verdict">${verdict(q, ai)} ${oc.length ? `<span class="outcome">${rw}</span>` : ''}</p>${q.correct ? '' : `<p class="ansline">Answer: <strong>${esc(q.choices[q.correctIndex])}</strong></p>`}${lp ? `<p class="lap">${esc(lp)}</p>` : ''}${jn}<p class="expl">${esc(q.explanation)}</p><p class="src">${bg} Source: ${esc(q.source)}</p>${bn}</div>`:'';
+const rs=an&&q.removed.length?`<p class="retired">Ruled out by the hint: ${q.removed.slice().sort().map(i => `<strong>${'ABCD'[i]}</strong> ${esc(q.choices[i])}`).join(' · ')}</p>`:'';
+const tx=plural(tk,'ticket'),us=q.removed.length>0,cs=Game.lifelineCost(q);
+const bl=!an&&al?`<span class="qbal" aria-label="${tx} available">${TICKET}${tx}</span>`:'';
+const ll=(q.purpose==='summit'?'Summit hint':us?'50/50':'Ask the bellhop · 50/50')+(us?` used · ${tx} left`:` · ${plural(cs, 'ticket')}`);
+const tm=q.timeMax&&!an?`<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" aria-hidden="true">${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>`:'';
+const pr=sp?`<span class="qperiod">Question period: ${esc(eraTag(q.era) || eraName(q.era))}</span>`:'Period shown after answer';
+return`<div tabindex="0" role="region" aria-labelledby="${px}mtitle" class="qcard${bsrc ? ' has-art' : ''}${fr ? ' reveal' : ''}${sl ? ' slammed' : ''}${an && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">${fb}${tm}${intro}<div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${px}mtitle">${esc(q.category)}</div></div>${bl}${an ? '' : bg}</div>${an ? '' : bn}${pl ? `<p class="purpose">${pl}</p>` : ''}<h2 class="qtext" id="${px}qtext">${esc(q.text)}</h2><div class="answers">${ans}</div>${!an && al ? `<div class="qtools">${btn('lifeline', ll, { cls: 'ghost small', hint: us ? '' : 'F', dis: us || tk < cs })}</div>` : ''}${rs}${notes}<div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${pr}</div>${bsrc ? `<div class="qbanner"><img class="qart" data-art="${a.key}" src="${bsrc}" alt="" aria-hidden="true"><span class="qcap">Illustration · ${esc(a.name)}</span></div>` : ''}</div>`;
 }
 function modalHTML(){
 const t=Game.T();if(!t)return'';
 if(ui.menuOpen)return menuHTML();
 if(ui.modal==='routes'){
-const ids=t.phase==='warp'?t.pending.options:t.dests.map(d=>d.node);
-const curP=Game.cur();
+const ids=t.phase==='warp'?t.pending.options:t.dests.map(d=>d.node),cp=Game.cur();
 const list=ids.map((id,i)=>{
 if(!ui.routes.includes(id))return'';
-const cn=t.phase==='choose'?climbNote(curP,t,id):'';
-return btn('route',
-`<span class="num">${i + 1}</span><span>${esc(NODES[id].name)}${cn ? `<small class="route-sub"> · ${esc(cn)}</small>` : ''}</span>`,
-{arg:String(id),cls:'route-option',auto:id===ui.routes[0]});
+const cn=t.phase==='choose'?climbNote(cp,t,id):'';
+return btn('route',`<span class="num">${i + 1}</span><span>${esc(NODES[id].name)}${cn ? `<small class="route-sub"> · ${esc(cn)}</small>` : ''}</span>`,{arg:String(id),cls:'route-option',auto:id===ui.routes[0]});
 }).join('');
-return`<div class="mcard map-list"><div class="route-head"><h2 id="mtitle">Which stop?</h2>
-      ${btn('close-modal', 'Cancel', { cls: 'ghost small', hint: 'Esc' })}</div><div class="list">${list}</div></div>`;
+return`<div class="mcard map-list"><div class="route-head"><h2 id="mtitle">Which stop?</h2>${btn('close-modal', 'Cancel', { cls: 'ghost small', hint: 'Esc' })}</div><div class="list">${list}</div></div>`;
 }
 if(ui.modal==='passport')return passportHTML();
 if(ui.modal==='trolley')return trolleyHTML();
 const p=Game.cur(),ai=p.kind==='ai',pn=esc(p.name),q=G.state.question,pd=t.pending;
-const humanLost=ai&&t.players.some((x)=>x.kind==='human');
-const cont=(label='Continue',plain=false)=>ai?`<p class="hint ai-note">${pn} will continue… Tap or press a key to skip.</p>`+btn('proceed',plain?label:label+' now',{cls:'ghost small',hint:'Enter'}):btn('proceed',label,{cls:'primary',hint:'Enter',auto:true});
+const hl=ai&&t.players.some(x=>x.kind==='human'),TH='the Grand Promenade trailhead';
+const mh=(ic,bg,fg,tl)=>`<div class="mhead">${ico(ic, bg, fg, 44)}<h2 id="mtitle">${tl}</h2></div>`;
+const cont=(l='Continue',pl=false)=>ai?`<p class="hint ai-note">${pn} will continue… Tap or press a key to skip.</p>`+btn('proceed',pl?l:l+' now',{cls:'ghost small',hint:'Enter'}):btn('proceed',l,{cls:'primary',hint:'Enter',auto:true});
 switch(t.phase){
-case'pass':{
-const pShape=tokenShape(p);
-return`<div class="mcard center pass-card" style="--pc:${p.color}" data-shape="${pShape}"><h2 id="mtitle">Pass the device</h2><div class="pass-who" id="pass-who"><span class="pass-tok">${tokenIco(p, 56)}</span><p class="big pass-name">to <strong>${pn}</strong><span class="pass-shape">${esc(shapeLabel(p))}</span></p></div><p class="hint">Others, look away from the next question!</p>${btn('pass', `I’m ${pn} — let’s go`, { cls: 'primary', hint: 'Enter', auto: true })}</div>`;
-}
+case'pass':return`<div class="mcard center pass-card" style="--pc:${p.color}" data-shape="${tokenShape(p)}"><h2 id="mtitle">Pass the device</h2><div class="pass-who" id="pass-who"><span class="pass-tok">${tokenIco(p, 56)}</span><p class="big pass-name">to <strong>${pn}</strong><span class="pass-shape">${esc(shapeLabel(p))}</span></p></div><p class="hint">Others, look away from the next question!</p>${btn('pass', `I’m ${pn} — let’s go`, { cls: 'primary', hint: 'Enter', auto: true })}</div>`;
 case'question':case'feedback':{
-const n=NODES[p.node];
-const lm=(tag)=>`<strong>${tag}!</strong> ${ai ? `${pn} is playing for` : 'Answer to win'} the <strong>${esc(DISTRICT[n.district] ? DISTRICT[n.district].stamp : '')}</strong> stamp`;
-const purpose=({
+const n=NODES[p.node],st=esc(DISTRICT[n.district]?DISTRICT[n.district].stamp:'');
+const lm=tag=>`<strong>${tag}!</strong> ${ai ? `${pn} is playing for` : 'Answer to win'} the <strong>${st}</strong> stamp`;
+const pp=({
 district:()=>`<span class="chip-pay">+${plural(ECON.DISTRICT_PAY[q.difficulty], 'ticket')}</span> ${esc(n.name)}`,
 landmark:()=>q.hadStamp?`${esc(n.name)} · ${ai ? `${pn} already holds this stamp — playing` : 'you already hold this stamp — answer'} for 2 tickets`:lm('Landmark'),
-expressLandmark:()=>lm('Express landmark'),
-warpLandmark:()=>lm('Time-warp landmark'),
+expressLandmark:()=>lm('Express landmark'),warpLandmark:()=>lm('Time-warp landmark'),
 wager:()=>`<strong>Post Time</strong> · wager: ${plural(q.wager || 0, 'ticket')}${q.chosen === null ? ` reserved · ${Game.freeTickets(p, q)} free` : ''}${q.difficulty === 'hard' ? ' · hard question pays double' : ''}`,
 jury:()=>`<strong>Grand Jury</strong> · ${ai ? `a miss makes ${pn} sit out next turn` : 'miss it and you sit out your next turn'}`,
 summit:()=>ai?`<strong>Summit question</strong> · ${pn} wins if right`:'<strong>Summit question</strong> · answer correctly to win the game!',
 steepClimb:()=>`<strong>Short Cut steep climb</strong> · hard question: right ${p.node === 63 ? 'strides 1 space uphill' : 'earns +1 ticket'}; miss holds position`,
 spurPrep:()=>`<strong>Summit prep</strong> · ${esc(n.name)} · right earns +1 ticket; miss holds position`,
 }[q.purpose]||(()=>''))();
-const said=ai&&q.chosen!==null&&G.say&&G.say.pid===p.id?`<p class="ai-banner ai-quote">${pn}: “${esc(G.say.text)}”</p>`:'';
+const said=ai&&q.chosen!==null&&G.say?.pid===p.id?`<p class="ai-banner ai-quote">${pn}: “${esc(G.say.text)}”</p>`:'';
 const intro=ai&&q.chosen===null?`<p class="ai-banner">${pn} is answering…</p>`:'';
-const card=questionCardHTML(q,{purposeLine:purpose,intro,notes:said+coachHTML('modal'),
-allowLifeline:!ai,tickets:Game.freeTickets(p,q),canAnswer:!ai,ai});
-const foot=q.purpose==='summit'&&q.correct?(humanLost?cont('See results',true):cont('Celebrate')):cont('Continue');
-return`${card}${q.chosen !== null ? `<div class="mfoot">${foot}</div>` : ''}`;
+const card=questionCardHTML(q,{purposeLine:pp,intro,notes:said+coachHTML('modal'),allowLifeline:!ai,tickets:Game.freeTickets(p,q),canAnswer:!ai,ai});
+const ft=q.purpose==='summit'&&q.correct?(hl?cont('See results',true):cont('Celebrate')):cont('Continue');
+return card+(q.chosen!==null?`<div class="mfoot">${ft}</div>`:'');
 }
 case'vent':{
-const from=NODES[p.node],to=NODES[pd.to],cold=isColdSpring(p.node),el=Game.eligible(p),rw=cold?'spring':'steam';
-const goalOf=(id)=>{const near=!el?Game.nearestStampFrom(id,p):null;return near?`${plural(near.spaces, 'space')} to ${NODES[near.id].name}`:`${plural(hops(id, TOWER, true), 'movement point')} to Mountain Tower`;};
-const compare=`<ul class="vent-compare" aria-label="Distance to ${ai ? `${pn}’s` : 'your'} next objective"><li data-side="ride"><strong>Ride to ${esc(to.name)}:</strong> ${esc(goalOf(pd.to))}</li><li data-side="stay"><strong>Stay at ${esc(from.name)}:</strong> ${esc(goalOf(p.node))}</li></ul>`;
-const fact=cold?`<strong>Happy Hollow:</strong> ${esc(DISTRICT.hollow.blurb)}`:'Hot Springs’ thermal springs average about 143 °F. Hot Springs Creek runs in a tunnel under Bathhouse Row and empties into Lake Hamilton.';
-return`<div class="mcard"><div class="mhead">${cold ? ico('ripple', '#1D6F9A', '#FFFFFF', 44) : ico('vent', '#2A9D8F', '#FFFFFF', 44)}<h2 id="mtitle">${cold ? 'Cold spring ride' : 'Steam vent ride'}</h2></div><p>${ai ? `${pn} can take` : 'Take'} the free ${rw} ride across town to <strong>${esc(to.name)}</strong> in ${esc(DISTRICT[to.district].name)}${ai ? '.' : '?'}</p>${compare}<p class="fact">${fact}</p><div class="row">${ai ? `<p class="hint">${pn} is deciding…</p>` : btn('vent', `Ride the ${rw}`, { arg: '1', cls: 'primary', hint: 'Y', auto: true }) + btn('vent', 'Stay here', { arg: '0', cls: 'ghost', hint: 'N' })}</div></div>`;
+const fr=NODES[p.node],to=NODES[pd.to],cd=isColdSpring(p.node),el=Game.eligible(p),rw=cd?'spring':'steam';
+const go=id=>{const nr=!el?Game.nearestStampFrom(id,p):null;return nr?`${plural(nr.spaces, 'space')} to ${NODES[nr.id].name}`:`${plural(hops(id, TOWER, true), 'movement point')} to Mountain Tower`;};
+const cmp=`<ul class="vent-compare" aria-label="Distance to ${ai ? `${pn}’s` : 'your'} next objective"><li data-side="ride"><strong>Ride to ${esc(to.name)}:</strong> ${esc(go(pd.to))}</li><li data-side="stay"><strong>Stay at ${esc(fr.name)}:</strong> ${esc(go(p.node))}</li></ul>`;
+const fc=cd?`<strong>Happy Hollow:</strong> ${esc(DISTRICT.hollow.blurb)}`:'Hot Springs’ thermal springs average about 143 °F. Hot Springs Creek runs in a tunnel under Bathhouse Row and empties into Lake Hamilton.';
+const row=ai?`<p class="hint">${pn} is deciding…</p>`:btn('vent',`Ride the ${rw}`,{arg:'1',cls:'primary',hint:'Y',auto:true})+btn('vent','Stay here',{arg:'0',cls:'ghost',hint:'N'});
+return`<div class="mcard">${cd ? mh('ripple', '#1D6F9A', '#FFFFFF', 'Cold spring ride') : mh('vent', '#2A9D8F', '#FFFFFF', 'Steam vent ride')}<p>${ai ? `${pn} can take` : 'Take'} the free ${rw} ride across town to <strong>${esc(to.name)}</strong> in ${esc(DISTRICT[to.district].name)}${ai ? '.' : '?'}</p>${cmp}<p class="fact">${fc}</p><div class="row">${row}</div></div>`;
 }
 case'wager':{
-const usual=Game.usualWagerCap(p),max=Game.wagerCap(p),allIn=max>usual;
-const opts=Array.from({length:usual+1},(_,i)=>btn('wager',String(i),{arg:String(i),cls:'chip'+(i===Math.min(2,usual)?' primary':''),hint:'',auto:i===Math.min(2,usual),dis:ai})).join('')
-+(allIn?btn('wager',`All in · ${max}`,{arg:String(max),cls:'chip',hint:'',dis:ai}):'');
-return`<div class="mcard"><div class="mhead">${ico('wager', '#56B4E9', '#10233A', 44)}<h2 id="mtitle">Post Time at Oaklawn</h2></div>
-        <p>${ai ? `${pn} may wager up to ${usual} of` : `Wager up to ${usual} of your`} ${plural(p.tickets, 'ticket')} on the next question (any category)${allIn ? `, or go all in with ${max} on this Grand Tour` : ''}. Right: win the wager — <strong>double</strong> on a hard question. Wrong: lose it.${ai ? '' : ' Only unreserved tickets can buy a hint.'}</p>
-        <div class="chips" aria-label="Wager">${opts}</div>${ai ? `<p class="hint">${pn} is placing a bet…</p>` : `<p class="hint key-hint">${usual > 9 ? 'Keys 0–9, or tap 10' : `Keys 0–${usual}`}${allIn ? ', A for all in' : ''}</p>`}</div>`;
+const us=Game.usualWagerCap(p),mx=Game.wagerCap(p),all=mx>us;
+const op=Array.from({length:us+1},(_,i)=>btn('wager',String(i),{arg:String(i),cls:'chip'+(i===Math.min(2,us)?' primary':''),hint:'',auto:i===Math.min(2,us),dis:ai})).join('')+(all?btn('wager',`All in · ${mx}`,{arg:String(mx),cls:'chip',hint:'',dis:ai}):'');
+const kh=ai?`<p class="hint">${pn} is placing a bet…</p>`:`<p class="hint key-hint">${us > 9 ? 'Keys 0–9, or tap 10' : `Keys 0–${us}`}${all ? ', A for all in' : ''}</p>`;
+return`<div class="mcard">${mh('wager', '#56B4E9', '#10233A', 'Post Time at Oaklawn')}<p>${ai ? `${pn} may wager up to ${us} of` : `Wager up to ${us} of your`} ${plural(p.tickets, 'ticket')} on the next question (any category)${all ? `, or go all in with ${mx} on this Grand Tour` : ''}. Right: win the wager — <strong>double</strong> on a hard question. Wrong: lose it.${ai ? '' : ' Only unreserved tickets can buy a hint.'}</p><div class="chips" aria-label="Wager">${op}</div>${kh}</div>`;
 }
 case'order':case'orderResult':{
-const done=t.phase==='orderResult',evs=pd.events,right=[0,1,2].sort((a,b)=>evs[a].y-evs[b].y);
-const warpOpts=Game.warpOptions(p),onlyTH=warpOpts.every((id)=>NODES[id].type!=='landmark'),hasTH=warpOpts.some((id)=>NODES[id].type!=='landmark');
-const items=evs.map((e,i)=>{
+const dn=t.phase==='orderResult',ev=pd.events,rt=[0,1,2].sort((a,b)=>ev[a].y-ev[b].y);
+const wo=Game.warpOptions(p),ot=wo.every(id=>NODES[id].type!=='landmark'),ht=wo.some(id=>NODES[id].type!=='landmark');
+const it=ev.map((e,i)=>{
 const at=pd.picks.indexOf(i);
-return`<button class="ev${at >= 0 ? ' picked' : ''}" data-act="order-pick" data-arg="${i}" data-key="ev${i}"${!done ? ` aria-pressed="${at >= 0}"` : ''}${done || ai || pd.picks.length >= 3 ? ' disabled' : ''}${!done && i === 0 ? ' data-autofocus' : ''}>
-          <span class="evn" aria-hidden="true">${at >= 0 ? at + 1 : '·'}</span>${at >= 0 ? `<span class="sr-only">Pick ${at + 1}. </span>` : ''}<span class="evt">${esc(e.e)}${done ? ` <strong class="yr">${e.y}</strong>` : ''}</span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
+return`<button class="ev${at >= 0 ? ' picked' : ''}" data-act="order-pick" data-arg="${i}" data-key="ev${i}"${dn ? '' : ` aria-pressed="${at >= 0}"`}${dn || ai || pd.picks.length >= 3 ? ' disabled' : ''}${!dn && !i ? ' data-autofocus' : ''}><span class="evn" aria-hidden="true">${at >= 0 ? at + 1 : '·'}</span>${at >= 0 ? `<span class="sr-only">Pick ${at + 1}. </span>` : ''}<span class="evt">${esc(e.e)}${dn ? ` <strong class="yr">${e.y}</strong>` : ''}</span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
 }).join('');
-const actLead=ui.input==='keys'?'Press 1–3 to order':`${tapWord()} the events`;
-const reward=onlyTH?'warp to the Grand Promenade trailhead':hasTH?'warp to the Grand Promenade trailhead or a missing landmark':'warp to a missing landmark for its question';
-const askMsg=`${ai ? `${pn} is ordering the events` : actLead} from <strong>oldest</strong> to <strong>newest</strong> to ${reward}; wrong order ends ${ai ? 'the' : 'your'} turn.${!ai && pd.picks.length ? ' Pick again to undo.' : ''}`;
-const okMsg='<strong class="ok">In order — the time warp opens!</strong> '+(onlyTH
-?(ai?`${pn} holds all eight stamps — warping to the Grand Promenade trailhead (turn ends there).`:'All eight stamps are held — next, warp to the Grand Promenade trailhead (your turn ends there).')
-:hasTH
-?(ai?`${pn}’s stamp target is met — choosing the Grand Promenade trailhead (turn ends there) or an unstamped landmark.`:'Your stamp target is met — next, warp to the Grand Promenade trailhead (your turn ends there) or an unstamped landmark.')
+const al=ui.input==='keys'?'Press 1–3 to order':`${tapWord()} the events`;
+const rw=ot?`warp to ${TH}`:ht?`warp to ${TH} or a missing landmark`:'warp to a missing landmark for its question';
+const ask=`${ai ? `${pn} is ordering the events` : al} from <strong>oldest</strong> to <strong>newest</strong> to ${rw}; wrong order ends ${ai ? 'the' : 'your'} turn.${!ai && pd.picks.length ? ' Pick again to undo.' : ''}`;
+const te=ai?'(turn ends there)':'(your turn ends there)';
+const ok='<strong class="ok">In order — the time warp opens!</strong> '+(ot
+?(ai?`${pn} holds all eight stamps — warping to ${TH} ${te}.`:`All eight stamps are held — next, warp to ${TH} ${te}.`)
+:ht?(ai?`${pn}’s stamp target is met — choosing ${TH} ${te} or an unstamped landmark.`:`Your stamp target is met — next, warp to ${TH} ${te} or an unstamped landmark.`)
 :(ai?`${pn} is choosing a landmark to warp to.`:'Next, choose a landmark to warp to.'));
-return`<div class="mcard"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">Time Warp</h2></div>
-        <p>${done ? (pd.ok ? okMsg : '<strong class="bad">Not quite.</strong> The right order:') : askMsg}</p>
-        <div class="events">${items}</div>
-        ${done ? `<ol class="order-key">${right.map((i) => `<li><strong>${evs[i].y}</strong> ${esc(evs[i].e)} <small>(${esc(evs[i].s)})</small></li>`).join('')}</ol><div class="mfoot">${cont()}</div>` : ''}</div>`;
+const rk=dn?`<ol class="order-key">${rt.map(i => `<li><strong>${ev[i].y}</strong> ${esc(ev[i].e)} <small>(${esc(ev[i].s)})</small></li>`).join('')}</ol><div class="mfoot">${cont()}</div>`:'';
+return`<div class="mcard">${mh('warp', '#5B4A8B', '#FFFFFF', 'Time Warp')}<p>${dn ? (pd.ok ? ok : '<strong class="bad">Not quite.</strong> The right order:') : ask}</p><div class="events">${it}</div>${rk}</div>`;
 }
 case'warp':{
 const ot=pd.options.every(id=>NODES[id].type!=='landmark'),ht=pd.options.some(id=>NODES[id].type!=='landmark');
 const si=pd.options.includes(ui.travelPreview)?ui.travelPreview:pd.options[0];
-const list=pd.options.map((id,i)=>{
+const ls=pd.options.map((id,i)=>{
 const n=NODES[id],c=n.type==='landmark'&&n.cat?CAT[n.cat]:null,dn=DISTRICT[n.district]?.name,on=id===si;
 const bg=c?ico(c.icon,c.color,c.ink,22,'',true):ico('trailhead','','currentColor',22);
-const sub=c?`${esc(c.id)}${dn && dn !== n.name ? ' · ' + esc(dn) : ''} <span class="wdist">${plural(hops(p.node, id, false), 'space')} away</span>`:`${hops(id, TOWER, true)} movement points to Tower · ends turn`;
-return`<div class="travel-row${on ? ' sel' : ''}"><button class="btn listb" data-act="warp" data-arg="${id}" data-key="warp:${id}" aria-current="${on}"${ai ? ' disabled' : ''}${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${bg}<span class="dtext"><span class="dname">${esc(n.name)}</span><small class="dsub">${sub}</small></span></button>${ai ? '' : prevBtn(id, n, on)}</div>`;
+const sb=c?`${esc(c.id)}${dn && dn !== n.name ? ' · ' + esc(dn) : ''} <span class="wdist">${plural(hops(p.node, id, false), 'space')} away</span>`:`${hops(id, TOWER, true)} movement points to Tower · ends turn`;
+return`<div class="travel-row${on ? ' sel' : ''}"><button class="btn listb" data-act="warp" data-arg="${id}" data-key="warp:${id}" aria-current="${on}"${ai ? ' disabled' : ''}${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${bg}<span class="dtext"><span class="dname">${esc(n.name)}</span><small class="dsub">${sb}</small></span></button>${ai ? '' : prevBtn(id, n, on)}</div>`;
 }).join('');
-const v=actStop(),th='the Grand Promenade trailhead',noQ='(ends turn, no landmark question)';
+const v=actStop(),noQ='(ends turn, no landmark question)';
 const hd=ot?'Warp to the trailhead':ht?'Warp to the trailhead or a landmark':'Warp to a landmark';
-const ld=ai?`${pn} is choosing ${ot ? th : ht ? `${th} or a landmark` : 'a landmark'} to warp to…`:ot?`All eight stamps held. ${v} ${th} to warp ${noQ}, or use Map to preview.`:ht?`Stamp target met. ${v} ${th} ${noQ} or a landmark to warp, or use Map to preview.`:`${v} a landmark to warp and answer its question, or use Map to preview it.`;
-return`<div class="mcard map-list warp-list"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">${hd}</h2></div><p>${ld}</p><div class="list">${list}</div></div>`;
+const ld=ai?`${pn} is choosing ${ot ? TH : ht ? `${TH} or a landmark` : 'a landmark'} to warp to…`:ot?`All eight stamps held. ${v} ${TH} to warp ${noQ}, or use Map to preview.`:ht?`Stamp target met. ${v} ${TH} ${noQ} or a landmark to warp, or use Map to preview.`:`${v} a landmark to warp and answer its question, or use Map to preview it.`;
+return`<div class="mcard map-list warp-list">${mh('warp', '#5B4A8B', '#FFFFFF', hd)}<p>${ld}</p><div class="list">${ls}</div></div>`;
 }
 case'postcard':{
-const ev=pd.ev;const era=ERA[ev.era];
-return`<div class="mcard postcard"><div class="pc-stamp" aria-hidden="true">${ev.y}</div><p class="pc-greet" id="mtitle">Greetings from Hot Springs</p>
-        <p class="pc-year">${ev.y} · ${esc(era ? era.name : '')}</p><p class="pc-text">${esc(ev.e)}</p><p class="src">Source: ${esc(ev.s)}</p><p class="outcome">+1 ticket</p><div class="mfoot">${cont()}</div></div>`;
+const e=pd.ev,er=ERA[e.era];
+return`<div class="mcard postcard"><div class="pc-stamp" aria-hidden="true">${e.y}</div><p class="pc-greet" id="mtitle">Greetings from Hot Springs</p><p class="pc-year">${e.y} · ${esc(er ? er.name : '')}</p><p class="pc-text">${esc(e.e)}</p><p class="src">Source: ${esc(e.s)}</p><p class="outcome">+1 ticket</p><div class="mfoot">${cont()}</div></div>`;
 }
-case'jury':return`<div class="mcard"><div class="mhead">${ico('jury', '#9A2A1C', '#FFFFFF', 44)}<h2 id="mtitle">Grand Jury!</h2></div><p id="jury-rule">${ai ? `${pn} has been called before the grand jury. A right <strong>${esc(Game.JURY_CAT)}</strong> answer dismisses the case, or ${pn} sits out next turn.` : `You’ve been called before the grand jury. Answer a <strong>${esc(Game.JURY_CAT)}</strong> question, or sit out your next turn.`}</p><p class="src" id="jury-line">In 1946 a federal judge threw out almost a quarter of the poll tax receipts used in the primary, after GI reform candidates sued.</p><div class="mfoot">${cont('Face the jury')}</div></div>`;
+case'jury':return`<div class="mcard">${mh('jury', '#9A2A1C', '#FFFFFF', 'Grand Jury!')}<p id="jury-rule">${ai ? `${pn} has been called before the grand jury. A right <strong>${esc(Game.JURY_CAT)}</strong> answer dismisses the case, or ${pn} sits out next turn.` : `You’ve been called before the grand jury. Answer a <strong>${esc(Game.JURY_CAT)}</strong> question, or sit out your next turn.`}</p><p class="src" id="jury-line">In 1946 a federal judge threw out almost a quarter of the poll tax receipts used in the primary, after GI reform candidates sued.</p><div class="mfoot">${cont('Face the jury')}</div></div>`;
 case'summit':{
 const c=CAT[pd.cat],tw=readyArtSrc('land-tower'),dm=`${plural(hops(TRAILHEAD, TOWER, true), 'movement point')} to the Tower`;
-return`<div class="mcard center summit">
-        <div class="vane-copy" tabindex="0" role="region" aria-labelledby="mtitle">
-          <div class="mhead">${ico('tower', '#8C877C', '#FFFFFF', 44)}<h2 id="mtitle">The Summit question</h2></div>
-          <p class="vane-lead">Atop the 216-ft Mountain Tower, the weather vane points to:</p>
-          <p class="vane${(pd.redraws | 0) > 0 ? ' vane-flip' : ''}">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p>
-          <p class="hint">${ai ? `${pn} wins with a hard question in this category. On a miss, ${pn} returns to the Grand Promenade trailhead (${dm}), losing up to one ticket, and keeps all stamps.` : `Win with a hard question in this category. Miss and you return to the Grand Promenade trailhead (${dm}), losing up to one ticket. You keep your stamps.`}</p>${tw ? `<div class="mbanner"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}
-        </div>
-        <div class="mfoot">${!ai && Game.canRedraw() ? btn('summit-redraw', 'Spin the vane again · once', { cls: 'ghost small', hint: 'S' }) : ''}${cont('Take the question')}</div>
-      </div>`;
+const sh=ai?`${pn} wins with a hard question in this category. On a miss, ${pn} returns to ${TH} (${dm}), losing up to one ticket, and keeps all stamps.`:`Win with a hard question in this category. Miss and you return to ${TH} (${dm}), losing up to one ticket. You keep your stamps.`;
+const rd=!ai&&Game.canRedraw()?btn('summit-redraw','Spin the vane again · once',{cls:'ghost small',hint:'S'}):'';
+return`<div class="mcard center summit"><div class="vane-copy" tabindex="0" role="region" aria-labelledby="mtitle">${mh('tower', '#8C877C', '#FFFFFF', 'The Summit question')}<p class="vane-lead">Atop the 216-ft Mountain Tower, the weather vane points to:</p><p class="vane${(pd.redraws | 0) > 0 ? ' vane-flip' : ''}">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">${sh}</p>${tw ? `<div class="mbanner"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}</div><div class="mfoot">${rd}${cont('Take the question')}</div></div>`;
 }
 default:return'';
 }
@@ -7060,37 +6997,33 @@ return`<button type="button" class="btn ghost small jfacts-btn" data-act="journa
 const wearBtn=(k,id,l,on)=>`<button class="btn ghost small${on ? ' worn' : ''}" aria-pressed="${on}" data-act="wear" data-arg="${k}:${id}" data-key="wear-${k}-${id || 'none'}">${esc(l)}</button>`;
 const coverOpt=(c,h)=>`<span class="cover-opt"><i class="cover-sw" style="background:linear-gradient(180deg,${c.from},${c.to})" aria-hidden="true"></i>${h}</span>`;
 function passportHTML(){
-const t=Game.T(),who=ui.ppWho!=null&&t.players[ui.ppWho]?ui.ppWho:t.turn,p=t.players[who];
-const rec=G.save.data,human=p.kind==='human',pn=esc(p.name);
-const cv=human?coverOf(rec):COVERS[0],worn=human?titleName(rec.profile.title):null;
-const jr=rec.journal||{},pages=human?DISTRICTS.filter(d=>jr[d.key]).length:0;
+const t=Game.T(),w=ui.ppWho!=null&&t.players[ui.ppWho]?ui.ppWho:t.turn,p=t.players[w];
+const r=G.save.data,h=p.kind==='human',pn=esc(p.name);
+const cv=h?coverOf(r):COVERS[0],wn=h?titleName(r.profile.title):null;
+const jr=r.journal||{},pg=h?DISTRICTS.filter(d=>jr[d.key]).length:0;
 const rk=d=>(jr[d.key]?0:2)+(p.stamps.includes(d.cat)?0:1);
-const ordered=human?[...DISTRICTS].sort((a,b)=>rk(a)-rk(b)):DISTRICTS;
-const stamps=ordered.map(d=>{
-const have=p.stamps.includes(d.cat),cs=p.catStats[d.cat]||[0,0],unlocked=human&&!!jr[d.key];
-const open=unlocked&&!!ui.journalFacts[d.key];
-const lockHint=human&&!unlocked?`<small class="pp-lock">Win the ${esc(d.stamp)} stamp to open its journal page.</small>`:'';
-return`<li class="stamp${have ? ' have' : ''}${open ? ' open' : ''}">${stampImg(d, have)}<div><strong>${esc(d.name)}</strong><small>${esc(d.cat)} · ${have ? 'stamped' : 'not yet'}</small><small>${d.name !== d.stamp ? esc(d.stamp) + ' · ' : ''}${esc(d.blurb)}</small><small>${cs[1] ? `${cs[0]}/${cs[1]} right` : 'no questions yet'}</small>${unlocked ? factsHTML(d) : lockHint}</div></li>`;
+const st=(h?[...DISTRICTS].sort((a,b)=>rk(a)-rk(b)):DISTRICTS).map(d=>{
+const hv=p.stamps.includes(d.cat),cs=p.catStats[d.cat]||[0,0],ul=h&&!!jr[d.key],op=ul&&!!ui.journalFacts[d.key];
+const lk=h&&!ul?`<small class="pp-lock">Win the ${esc(d.stamp)} stamp to open its journal page.</small>`:'';
+return`<li class="stamp${hv ? ' have' : ''}${op ? ' open' : ''}">${stampImg(d, hv)}<div><strong>${esc(d.name)}</strong><small>${esc(d.cat)} · ${hv ? 'stamped' : 'not yet'}</small><small>${d.name !== d.stamp ? esc(d.stamp) + ' · ' : ''}${esc(d.blurb)}</small><small>${cs[1] ? `${cs[0]}/${cs[1]} right` : 'no questions yet'}</small>${ul ? factsHTML(d) : lk}</div></li>`;
 }).join('');
-const tabs=t.players.length>1?`<div class="seg pp-who" role="group" aria-label="Traveler passports">${t.players.map((x, i) => `<button class="seg-b${i === who ? ' on' : ''}" data-act="passport-who" data-arg="${i}" data-key="pp-who:${i}" aria-pressed="${i === who}">${esc(x.name)}</button>`).join('')}</div>`:'';
-const uT=human?TITLES.filter(x=>rec.ach[x.need]):[],uC=human?COVERS.filter(c=>coverUnlocked(rec,c)):[],so=!!ui.journalFacts.style;
-const styleBox=human&&(uT.length||uC.length>1)
-?`<button type="button" class="btn ghost small pp-style-btn" data-act="journal-facts" data-arg="style" data-key="pp-style" aria-expanded="${so}" aria-controls="pp-style">${so ? 'Hide passport style' : 'Style passport · titles &amp; covers'}</button>`
-+(so?`<div class="pp-style" id="pp-style">${uT.length ? `<div class="wear-row" role="group" aria-label="Title">${wearBtn('title', '', 'No title', !rec.profile.title)}${uT.map(x => wearBtn('title', x.id, x.name, rec.profile.title === x.id)).join('')}</div>` : ''}${uC.length > 1 ? `<div class="wear-row" role="group" aria-label="Passport cover">${uC.map(c => coverOpt(c, wearBtn('cover', c.id, c.name, coverOf(rec).id === c.id))).join('')}</div>` : ''}<p class="hint">See <strong>Trail Record</strong> on the title screen for all unlock requirements.</p></div>`:'')
-:'';
-const sc=stampCount(p),stTxt=sc>t.target?`${sc} stamps (${t.target} needed · +${sc - t.target} bonus)`:`${sc} of ${t.target} stamps needed`;
-return`<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${pn}’s passport</h2><span class="pp-sub">${worn ? esc(worn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>`
-+tabs
-+`<p class="pp-stats">${stTxt} · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>`
-+(pages?`<p class="pp-journal">Read ${plural(pages, 'earned page')} below or in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>`:'')
-+styleBox
-+`<ul class="stamps">${stamps}</ul><p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${Game.eligible(p)
-      ? (p.node === TOWER
-        ? `At the Mountain Tower — ${human ? 'answer the hard Summit question to win.' : `${pn} faces the hard Summit question to win.`}`
-        : (NODES[p.node].spur || p.node === TRAILHEAD)
-          ? `Climbing to the Mountain Tower — ${plural(hops(p.node, TOWER, true), 'movement point')} left (Short Cut costs 2 per space, Peak Trail costs 1; extra movement stops at the Tower).`
-          : `${human ? 'Your' : `${pn}’s`} trail to the Mountain Tower is open — ${plural(hops(p.node, TOWER, true), 'movement point')} left (${plural(hops(p.node, TRAILHEAD, true), 'space')} to the Grand Promenade trailhead behind Bathhouse Row).`)
-      : ''}</p><div class="mfoot">${btn('close-modal', 'Close', { cls: 'primary', hint: 'Esc', auto: true })}</div></div>`;
+const tb=t.players.length>1?`<div class="seg pp-who" role="group" aria-label="Traveler passports">${t.players.map((x, i) => `<button class="seg-b${i === w ? ' on' : ''}" data-act="passport-who" data-arg="${i}" data-key="pp-who:${i}" aria-pressed="${i === w}">${esc(x.name)}</button>`).join('')}</div>`:'';
+const uT=h?TITLES.filter(x=>r.ach[x.need]):[],uC=h?COVERS.filter(c=>coverUnlocked(r,c)):[],so=!!ui.journalFacts.style;
+let sb='';
+if(h&&(uT.length||uC.length>1)){
+const tRow=uT.length?`<div class="wear-row" role="group" aria-label="Title">${wearBtn('title', '', 'No title', !r.profile.title)}${uT.map(x => wearBtn('title', x.id, x.name, r.profile.title === x.id)).join('')}</div>`:'';
+const cRow=uC.length>1?`<div class="wear-row" role="group" aria-label="Passport cover">${uC.map(c => coverOpt(c, wearBtn('cover', c.id, c.name, coverOf(r).id === c.id))).join('')}</div>`:'';
+sb=`<button type="button" class="btn ghost small pp-style-btn" data-act="journal-facts" data-arg="style" data-key="pp-style" aria-expanded="${so}" aria-controls="pp-style">${so ? 'Hide passport style' : 'Style passport · titles &amp; covers'}</button>`
++(so?`<div class="pp-style" id="pp-style">${tRow}${cRow}<p class="hint">See <strong>Trail Record</strong> on the title screen for all unlock requirements.</p></div>`:'');
+}
+const sc=stampCount(p),sTxt=sc>t.target?`${sc} stamps (${t.target} needed · +${sc - t.target} bonus)`:`${sc} of ${t.target} stamps needed`;
+const ht=!Game.eligible(p)?''
+:p.node===TOWER?`At the Mountain Tower — ${h ? 'answer the hard Summit question to win.' : `${pn} faces the hard Summit question to win.`}`
+:(NODES[p.node].spur||p.node===TRAILHEAD)
+?`Climbing to the Mountain Tower — ${plural(hops(p.node, TOWER, true), 'movement point')} left (Short Cut costs 2 per space, Peak Trail costs 1; extra movement stops at the Tower).`
+:`${h ? 'Your' : `${pn}’s`} trail to the Mountain Tower is open — ${plural(hops(p.node, TOWER, true), 'movement point')} left (${plural(hops(p.node, TRAILHEAD, true), 'space')} to the Grand Promenade trailhead behind Bathhouse Row).`;
+const pj=pg?`<p class="pp-journal">Read ${plural(pg, 'earned page')} below or in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>`:'';
+return`<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${pn}’s passport</h2><span class="pp-sub">${wn ? esc(wn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>${tb}<p class="pp-stats">${sTxt} · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round(100 * p.correct / p.answered) : 0}% right</p>${pj}${sb}<ul class="stamps">${st}</ul><p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${ht}</p><div class="mfoot">${btn('close-modal', 'Close', { cls: 'primary', hint: 'Esc', auto: true })}</div></div>`;
 }
 function trolleyHTML(){
 const p=Game.cur(),el=Game.eligible(p),opts=Game.trolleyOptions(p),si=opts.includes(ui.travelPreview)?ui.travelPreview:opts[0];
@@ -7272,63 +7205,41 @@ return`<h3>Daily Challenge, last 28 days</h3>
     <p class="hint">A day played shows how many of its questions were right.${dh.calendar.some(c => c.started) ? ' A dash means you started without a result (practice only).' : ''}</p>`;
 }
 function recordHTML(){
-const d=G.save.data;const st=d.stats;const dr=d.daily||{};
-const today=G.today();
-ui.recordDate=today;
-const dh=dailyHistory(dr,today,G.save.dailyUsed);
-const earned=ACHIEVEMENTS.filter((a)=>d.ach[a.id]);
-const tiles=[['Games',st.games],['Wins',st.wins],['Win rate',pct(st.wins,st.games)],['Longest streak',st.bestStreak],['Stamps earned',st.stamps],['Summits reached',st.summits]]
+const d=G.save.data,st=d.stats,dr=d.daily||{},td=G.today();
+ui.recordDate=td;
+const dh=dailyHistory(dr,td,G.save.dailyUsed),er=ACHIEVEMENTS.filter(a=>d.ach[a.id]);
+const tl=[['Games',st.games],['Wins',st.wins],['Win rate',pct(st.wins,st.games)],['Longest streak',st.bestStreak],['Stamps earned',st.stamps],['Summits reached',st.summits]]
 .map(([k,v])=>`<li><strong>${v}</strong><span>${k}</span></li>`).join('');
-const levels=LEVELS.map((l)=>`<tr><th scope="row">${LEVEL_NAMES[l]}</th><td>${st.byLevel[l][0]}</td><td>${st.byLevel[l][1] - st.byLevel[l][0]}</td><td>${pct(st.byLevel[l][0], st.byLevel[l][1])}</td></tr>`).join('');
-const fastest=TARGET_SIZES.map((n)=>`<li><span>${TARGET_NAMES[n]} <small>${n} stamps</small></span><strong>${st.fastest[n] ? plural(st.fastest[n], 'round') : '—'}</strong></li>`).join('');
-const star=(n,l)=>(st.stars[n+':'+l]?`<span class="star on" role="img" aria-label="${TARGET_NAMES[n]} against ${LEVEL_NAMES[l]}: earned">★</span>`:`<span class="star" role="img" aria-label="${TARGET_NAMES[n]} against ${LEVEL_NAMES[l]}: not yet">☆</span>`);
-const stars=TARGET_SIZES.map((n)=>`<tr><th scope="row">${TARGET_NAMES[n]}</th>${LEVELS.map((l) => `<td>${star(n, l)}</td>`).join('')}</tr>`).join('');
-const scope=[['all','All modes'],['trail','Trail only']].map(([id,label])=>{
+const lv=LEVELS.map(l=>`<tr><th scope="row">${LEVEL_NAMES[l]}</th><td>${st.byLevel[l][0]}</td><td>${st.byLevel[l][1] - st.byLevel[l][0]}</td><td>${pct(st.byLevel[l][0], st.byLevel[l][1])}</td></tr>`).join('');
+const fs=TARGET_SIZES.map(n=>`<li><span>${TARGET_NAMES[n]} <small>${n} stamps</small></span><strong>${st.fastest[n] ? plural(st.fastest[n], 'round') : '—'}</strong></li>`).join('');
+const sr=(n,l)=>st.stars[n+':'+l]?`<span class="star on" role="img" aria-label="${TARGET_NAMES[n]} against ${LEVEL_NAMES[l]}: earned">★</span>`:`<span class="star" role="img" aria-label="${TARGET_NAMES[n]} against ${LEVEL_NAMES[l]}: not yet">☆</span>`;
+const ss=TARGET_SIZES.map(n=>`<tr><th scope="row">${TARGET_NAMES[n]}</th>${LEVELS.map(l => `<td>${sr(n, l)}</td>`).join('')}</tr>`).join('');
+const sc=[['all','All modes'],['trail','Trail only']].map(([id,lb])=>{
 const on=id===(ui.allModes?'all':'trail');
-return`<button class="btn ${on ? 'primary' : 'ghost'}" data-act="accuracy" data-key="accuracy-${id}" data-arg="${id}" aria-pressed="${on}">${label}</button>`;
+return`<button class="btn ${on ? 'primary' : 'ghost'}" data-act="accuracy" data-key="accuracy-${id}" data-arg="${id}" aria-pressed="${on}">${lb}</button>`;
 }).join('');
-const quizCats=G.save.quizCats?G.save.quizCats():(d.quizCat||{});
-const cats=CATS.map((c)=>{
-const trip=st.cat[c.id]||[0,0],quiz=ui.allModes&&quizCats[c.id]||[0,0];
-const a=[trip[0]+quiz[0],trip[1]+quiz[1]];
-return`<li><span class="cat-n">${ico(c.icon, c.color, c.ink, 22)} ${esc(c.id)}</span><span class="cat-bar" aria-hidden="true"><i style="width:${a[1] ? Math.round((100 * a[0]) / a[1]) : 0}%;background:${c.color}"></i></span><span class="cat-v">${a[1] ? `${pct(a[0], a[1])} <small>${a[0]}/${a[1]}</small>` : '<small>no answers yet</small>'}</span></li>`;}).join('');
-const jr=d.journal||{};
-const opened=DISTRICTS.filter((x)=>jr[x.key]).length;
-const ceremony=ui.journalCeremony&&opened===DISTRICTS.length;
-const jfacts=ui.journalFacts;
-const pages=DISTRICTS.map((x,i)=>{
-const got=!!jr[x.key];const key='land-'+x.key;const src=got?readyArtSrc(key):null;
-return got
-?`<li class="jpage got${jfacts[x.key] ? ' open' : ''}"${ceremony ? ` style="--i:${i}"` : ''}>${src ? `<img data-art="${key}" src="${src}" alt="" aria-hidden="true">` : ''}<span><strong>${esc(x.name)}</strong><small>${esc(x.stamp)} stamp · ${jr[x.key] === JOURNAL_BEFORE ? 'won before the journal was kept' : 'won ' + esc(jr[x.key])}</small><em>${esc(x.blurb)}</em>${factsHTML(x)}</span></li>`
+const qc=G.save.quizCats?G.save.quizCats():(d.quizCat||{});
+const ct=CATS.map(c=>{
+const tp=st.cat[c.id]||[0,0],qz=ui.allModes&&qc[c.id]||[0,0],a=[tp[0]+qz[0],tp[1]+qz[1]];
+return`<li><span class="cat-n">${ico(c.icon, c.color, c.ink, 22)} ${esc(c.id)}</span><span class="cat-bar" aria-hidden="true"><i style="width:${a[1] ? Math.round(100 * a[0] / a[1]) : 0}%;background:${c.color}"></i></span><span class="cat-v">${a[1] ? `${pct(a[0], a[1])} <small>${a[0]}/${a[1]}</small>` : '<small>no answers yet</small>'}</span></li>`;
+}).join('');
+const jr=d.journal||{},op=DISTRICTS.filter(x=>jr[x.key]).length;
+const cm=ui.journalCeremony&&op===DISTRICTS.length;
+const jf=ui.journalFacts;
+const pg=DISTRICTS.map((x,i)=>{
+const gt=!!jr[x.key],ky='land-'+x.key,sr2=gt?readyArtSrc(ky):null;
+return gt
+?`<li class="jpage got${jf[x.key] ? ' open' : ''}"${cm ? ` style="--i:${i}"` : ''}>${sr2 ? `<img data-art="${ky}" src="${sr2}" alt="" aria-hidden="true">` : ''}<span><strong>${esc(x.name)}</strong><small>${esc(x.stamp)} stamp · ${jr[x.key] === JOURNAL_BEFORE ? 'won before the journal was kept' : 'won ' + esc(jr[x.key])}</small><em>${esc(x.blurb)}</em>${factsHTML(x)}</span></li>`
 :`<li class="jpage lock"><span><strong>${esc(x.name)}</strong><small>Win the ${esc(x.stamp)} stamp to open this page.</small></span></li>`;
 }).join('');
-const eraBest=Object.values(d.best.era||{}).filter((v)=>v>0).length;
-const ach=ACHIEVEMENTS.map((a)=>`<li class="${d.ach[a.id] ? 'got' : 'lock'}"><span class="ach-mark" aria-hidden="true">${d.ach[a.id] ? '✔' : '·'}</span><span><strong>${esc(a.name)}</strong><small>${esc(a.text)}${d.ach[a.id] ? ' · earned ' + esc(d.ach[a.id]) : ' · not yet'}</small></span></li>`).join('');
-const wear=(k,id,l,ok,cond,on)=>(ok?wearBtn(k,id,l,on):`<span class="locked-item"><strong>${esc(l)}</strong><small>Locked: ${esc(cond)}</small></span>`);
-const titles=wear('title','','No title',true,'',!d.profile.title)+TITLES.map((x)=>wear('title',x.id,x.name,!!d.ach[x.need],ACH[x.need].text,d.profile.title===x.id)).join('');
-const covers=COVERS.map((c)=>coverOpt(c,wear('cover',c.id,c.name,coverUnlocked(d,c),c.need?ACH[c.need].text:'',coverOf(d).id===c.id))).join('');
-const backTo=ui.recordBack==='win'&&G.state.trail?.winner!=null?'win':ui.recordBack==='results'&&G.state.quiz?.done?'results':'title';
-const boardAction=highScores();
-const jump=(id,label)=>`<button type="button" class="btn ghost small" data-act="record-jump" data-arg="${id}" data-key="jump-${id}">${label}</button>`;
-return`<div class="page-card record-card"><p class="eyebrow">${d.profile.title ? esc(titleName(d.profile.title)) : 'Valley of Vapors'}</p><h2>Trail record</h2>${saveWarn()}
-    <p class="hint">Kept in this browser. Trail statistics count trips with a human traveler.</p>
-    <nav class="rec-jump" aria-label="Jump to section">${jump('rec-accuracy', 'Accuracy')}${jump('rec-journal', `Journal (${opened}/${DISTRICTS.length})`)}${jump('rec-ach', `Achievements (${earned.length}/${ACHIEVEMENTS.length})`)}${jump('rec-titles', 'Titles')}${jump('rec-covers', 'Covers')}</nav>
-    ${boardAction ? `<div class="record-scores">${boardAction}</div>` : ''}
-    <ul class="rec-tiles">${tiles}</ul>
-    <h3>Against the computer</h3><table class="rec-table"><thead><tr><th scope="col">Level</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th></tr></thead><tbody>${levels}</tbody></table>
-    <h3>Fastest wins</h3><ul class="rec-list">${fastest}</ul>
-    <h3>Summit stars</h3><table class="rec-table stars"><thead><tr><th scope="col">Trip</th>${LEVELS.map((l) => `<th scope="col">vs ${LEVEL_NAMES[l]}</th>`).join('')}</tr></thead><tbody>${stars}</tbody></table>
-    <h3 id="rec-accuracy" tabindex="-1">Accuracy by category</h3>
-    <div class="rec-scope" role="group" aria-label="Accuracy by category">${scope}</div>
-    ${ui.allModes ? '<p class="hint">Includes completed quizzes since tracking began. Practice is excluded.</p>' : ''}
-    <ul class="rec-cats">${cats}</ul>
-    <h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><strong>${d.best.quick ? pts(d.best.quick) : '—'}</strong></li><li><span>Era Express chapters scored</span><strong>${eraBest} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, today)}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>
-    ${dailyCalendarHTML(dh)}
-    <h3 id="rec-journal" tabindex="-1">Passport journal <small>${opened} of ${DISTRICTS.length} pages</small></h3>${opened === DISTRICTS.length ? `<p class="journal-done${ceremony ? ' ceremony' : ''}" role="status">All eight pages are open. Your passport journal is complete.</p>` : ''}<ul class="journal${ceremony ? ' ceremony' : ''}">${pages}</ul>
-    <h3 id="rec-ach" tabindex="-1">Achievements <small>${earned.length} of ${ACHIEVEMENTS.length}</small></h3><ul class="ach-list">${ach}</ul>
-    <h3 id="rec-titles" tabindex="-1">Titles</h3><div class="wear-row" role="group" aria-label="Title">${titles}</div>
-    <h3 id="rec-covers" tabindex="-1">Passport covers</h3><div class="wear-row" role="group" aria-label="Passport cover">${covers}</div>
-    <div class="row">${btn('goto', 'Back', { arg: backTo, cls: 'primary', auto: true })}</div></div>`;
+const eb=Object.values(d.best.era||{}).filter(v=>v>0).length;
+const ac=ACHIEVEMENTS.map(a=>`<li class="${d.ach[a.id] ? 'got' : 'lock'}"><span class="ach-mark" aria-hidden="true">${d.ach[a.id] ? '✔' : '·'}</span><span><strong>${esc(a.name)}</strong><small>${esc(a.text)}${d.ach[a.id] ? ' · earned ' + esc(d.ach[a.id]) : ' · not yet'}</small></span></li>`).join('');
+const wr=(k,id,l,ok,cd,on)=>ok?wearBtn(k,id,l,on):`<span class="locked-item"><strong>${esc(l)}</strong><small>Locked: ${esc(cd)}</small></span>`;
+const tt=wr('title','','No title',true,'',!d.profile.title)+TITLES.map(x=>wr('title',x.id,x.name,!!d.ach[x.need],ACH[x.need].text,d.profile.title===x.id)).join('');
+const cv=COVERS.map(c=>coverOpt(c,wr('cover',c.id,c.name,coverUnlocked(d,c),c.need?ACH[c.need].text:'',coverOf(d).id===c.id))).join('');
+const bk=ui.recordBack==='win'&&G.state.trail?.winner!=null?'win':ui.recordBack==='results'&&G.state.quiz?.done?'results':'title';
+const ba=highScores(),jp=(id,lb)=>`<button type="button" class="btn ghost small" data-act="record-jump" data-arg="${id}" data-key="jump-${id}">${lb}</button>`;
+return`<div class="page-card record-card"><p class="eyebrow">${d.profile.title ? esc(titleName(d.profile.title)) : 'Valley of Vapors'}</p><h2>Trail record</h2>${saveWarn()}<p class="hint">Kept in this browser. Trail statistics count trips with a human traveler.</p><nav class="rec-jump" aria-label="Jump to section">${jp('rec-accuracy', 'Accuracy')}${jp('rec-journal', `Journal (${op}/${DISTRICTS.length})`)}${jp('rec-ach', `Achievements (${er.length}/${ACHIEVEMENTS.length})`)}${jp('rec-titles', 'Titles')}${jp('rec-covers', 'Covers')}</nav>${ba ? `<div class="record-scores">${ba}</div>` : ''}<ul class="rec-tiles">${tl}</ul><h3>Against the computer</h3><table class="rec-table"><thead><tr><th scope="col">Level</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th></tr></thead><tbody>${lv}</tbody></table><h3>Fastest wins</h3><ul class="rec-list">${fs}</ul><h3>Summit stars</h3><table class="rec-table stars"><thead><tr><th scope="col">Trip</th>${LEVELS.map(l => `<th scope="col">vs ${LEVEL_NAMES[l]}</th>`).join('')}</tr></thead><tbody>${ss}</tbody></table><h3 id="rec-accuracy" tabindex="-1">Accuracy by category</h3><div class="rec-scope" role="group" aria-label="Accuracy by category">${sc}</div>${ui.allModes ? '<p class="hint">Includes completed quizzes since tracking began. Practice is excluded.</p>' : ''}<ul class="rec-cats">${ct}</ul><h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><strong>${d.best.quick ? pts(d.best.quick) : '—'}</strong></li><li><span>Era Express chapters scored</span><strong>${eb} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, td)}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>${dailyCalendarHTML(dh)}<h3 id="rec-journal" tabindex="-1">Passport journal <small>${op} of ${DISTRICTS.length} pages</small></h3>${op === DISTRICTS.length ? `<p class="journal-done${cm ? ' ceremony' : ''}" role="status">All eight pages are open. Your passport journal is complete.</p>` : ''}<ul class="journal${cm ? ' ceremony' : ''}">${pg}</ul><h3 id="rec-ach" tabindex="-1">Achievements <small>${er.length} of ${ACHIEVEMENTS.length}</small></h3><ul class="ach-list">${ac}</ul><h3 id="rec-titles" tabindex="-1">Titles</h3><div class="wear-row" role="group" aria-label="Title">${tt}</div><h3 id="rec-covers" tabindex="-1">Passport covers</h3><div class="wear-row" role="group" aria-label="Passport cover">${cv}</div><div class="row">${btn('goto', 'Back', { arg: bk, cls: 'primary', auto: true })}</div></div>`;
 }
 let toastQueue=[],toastBusy=false,toastExiting=false,toastTimer=0,toastDelayTimer=0,toastNow=null,toastShownAt=0;
 const ACH_SEEN_RETIRE_MS=1200;

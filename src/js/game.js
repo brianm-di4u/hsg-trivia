@@ -476,64 +476,56 @@ export function answer(choice) {
   const q = G.state.question; if (!q || q.chosen !== null) return false;
   let i = choice;
   if (choice === 'correct') i = q.correctIndex;
-  else if (choice === 'wrong') i = [0, 1, 2, 3].find((k) => k !== q.correctIndex && !q.removed.includes(k));
+  else if (choice === 'wrong') i = [0, 1, 2, 3].find(k => k !== q.correctIndex && !q.removed.includes(k));
   else if (choice === 'timeout') i = -1;
   if (i !== -1 && (i < 0 || i > 3 || q.removed.includes(i))) return false;
   q.chosen = i; q.correct = i === q.correctIndex;
   // a run of right answers climbs: the cue is told how many in a row this one makes
-  const run = (G.state.mode === 'trail' ? cur().streak : (G.state.quiz && G.state.quiz.streak) || 0) + 1;
+  const run = (G.state.mode === 'trail' ? cur().streak : G.state.quiz?.streak || 0) + 1;
   // A right answer rings higher for a harder question; a run reaching 3 or 5 adds a chime to it (for a person, not a computer traveler).
-  const person = G.state.mode !== 'trail' || cur().kind === 'human';
+  const hm = G.state.mode !== 'trail' || cur().kind === 'human';
   sfx(q.correct ? 'correct' : i === -1 ? 'timeout' : 'wrong', { streak: run, tier: ['easy', 'medium', 'hard'].indexOf(q.difficulty), group: 'answer' });
   if (G.state.mode !== 'trail') {
-    if (q.correct && person && (run === 3 || run === 5)) sfx('streak', { n: run, at: 0.34, group: 'answer' });
+    if (q.correct && hm && (run === 3 || run === 5)) sfx('streak', { n: run, at: 0.34, group: 'answer' });
     return true; // quiz modes settle in quiz.js
   }
   clearTimers();
-  const t = T(); const p = cur(); const ai = p.kind === 'ai';
-  const pendingRecords = [];
+  const t = T(), p = cur(), ai = p.kind === 'ai', pr = [];
   p.answered++;
   if (q.correct) {
     p.correct++; p.streak++; p.bestStreak = Math.max(p.bestStreak | 0, p.streak);
-    if (q.purpose !== 'summit' && (p.streak === 5 || p.streak === 10)) pendingRecords.push({ ev: 'streak', n: p.streak });
+    if (q.purpose !== 'summit' && (p.streak === 5 || p.streak === 10)) pr.push({ ev: 'streak', n: p.streak });
   } else p.streak = 0;
   const cs = p.catStats[q.category] || (p.catStats[q.category] = [0, 0]); cs[1]++; if (q.correct) cs[0]++;
   p.skill = updateSkill(p.skill, q.difficulty, q.correct);
-  const out = [], ticketsBefore = p.tickets;
-  const pay = ECON.DISTRICT_PAY[q.difficulty];
-  let earnedNewStamp = false, earnedFinalLap = false;
+  const out = [], tb = p.tickets, py = ECON.DISTRICT_PAY[q.difficulty];
+  let ns = false, fl = false;
   switch (q.purpose) {
     case 'district':
-      if (q.correct) { p.tickets += pay; out.push(`+${pay} ticket${pay > 1 ? 's' : ''}`); }
+      if (q.correct) { p.tickets += py; out.push(`+${py} ticket${py > 1 ? 's' : ''}`); }
       break;
     case 'landmark': case 'warpLandmark': case 'expressLandmark': {
-      const cat = q.landmarkCat || NODES[p.node].cat;
+      const ct = q.landmarkCat || NODES[p.node].cat;
       if (q.correct) {
         p.tickets += ECON.LANDMARK_PAY;
-        if (isLandmarkCat(cat) && !p.stamps.includes(cat)) {
-          const dist = DISTRICTS.find((d) => d.cat === cat);
-          const wasEligible = eligible(p);
-          p.stamps.push(cat);
-          earnedNewStamp = true;
-          out.push(`Stamp earned: ${dist.stamp}!`);
-          const unlock = finalLap(p, wasEligible);
-          if (unlock) {
-            if (unlock.bell) earnedFinalLap = true;
-            out.push(unlock.text);
-          }
-          pendingRecords.push({ ev: 'stamp', count: stampCount(p), d: dist.key });
+        if (isLandmarkCat(ct) && !p.stamps.includes(ct)) {
+          const dt = DISTRICTS.find(d => d.cat === ct), we = eligible(p);
+          p.stamps.push(ct); ns = true; out.push(`Stamp earned: ${dt.stamp}!`);
+          const ul = finalLap(p, we);
+          if (ul) { if (ul.bell) fl = true; out.push(ul.text); }
+          pr.push({ ev: 'stamp', count: stampCount(p), d: dt.key });
         }
         out.push(`+${ECON.LANDMARK_PAY} tickets`);
-      } else if (!p.stamps.includes(cat)) out.push(ai ? 'No stamp this time.' : 'No stamp this time. Land here again to retry.');
+      } else if (!p.stamps.includes(ct)) out.push(ai ? 'No stamp this time.' : 'No stamp this time. Land here again to retry.');
       break;
     }
     case 'wager': {
       const w = pledged(q);
-      if (q.correct) { const win = q.difficulty === 'hard' ? w * 2 : w; p.tickets += win; out.push(w ? `Won ${win} ticket${win === 1 ? '' : 's'}` : 'No wager, no loss'); if (w) pendingRecords.push({ ev: 'wager', won: win }); }
+      if (q.correct) { const wn = q.difficulty === 'hard' ? w * 2 : w; p.tickets += wn; out.push(w ? `Won ${wn} ticket${wn === 1 ? '' : 's'}` : 'No wager, no loss'); if (w) pr.push({ ev: 'wager', won: wn }); }
       else {
-        const lost = Math.min(w, p.tickets); // a legacy card may already have spent part of the stake
-        p.tickets -= lost;
-        out.push(lost ? `Lost ${lost} ticket${lost === 1 ? '' : 's'}` : w ? 'No ticket lost' : 'No wager, no loss');
+        const ls = Math.min(w, p.tickets); // a legacy card may already have spent part of the stake
+        p.tickets -= ls;
+        out.push(ls ? `Lost ${ls} ticket${ls === 1 ? '' : 's'}` : w ? 'No ticket lost' : 'No wager, no loss');
       }
       break;
     }
@@ -543,12 +535,10 @@ export function answer(choice) {
     case 'summit':
       if (q.correct) {
         t.winner = p.id;
-        const humanLost = ai && t.players.some((x) => x.kind === 'human');
-        out.push(humanLost ? `${p.name} reached the Mountain Tower first!` : ai ? `${p.name} conquered the Mountain Tower!` : 'You conquered the Mountain Tower!');
+        out.push(ai && t.players.some(x => x.kind === 'human') ? `${p.name} reached the Mountain Tower first!` : ai ? `${p.name} conquered the Mountain Tower!` : 'You conquered the Mountain Tower!');
       } else {
-        const lost = Math.min(1, p.tickets);
-        p.tickets -= lost;
-        out.push(`${lost ? '−1 ticket' : 'No ticket lost'} · Back to Grand Promenade trailhead`);
+        const ls = Math.min(1, p.tickets); p.tickets -= ls;
+        out.push(`${ls ? '−1 ticket' : 'No ticket lost'} · Back to Grand Promenade trailhead`);
       }
       break;
     case 'steepClimb':
@@ -565,35 +555,27 @@ export function answer(choice) {
       break;
     default:
   }
-  if (q.correct && out.length === 0) out.push('Well done');
+  if (q.correct && !out.length) out.push('Well done');
   // Stage post-verdict audio beats so stamp, earnings, Final Lap bell, streak chime, and achievement banners never collide.
-  const reduced = !!G.view?.reduced;
-  const earnedTickets = q.correct && person && p.tickets > ticketsBefore;
-  const hasStreak = q.correct && person && (run === 3 || run === 5);
-  const stampAt = earnedNewStamp ? (reduced ? STAMP_REDUCED_S : STAMP_CONTACT_S) : 0;
-  const coinAt = earnedNewStamp ? (reduced ? 0.44 : 0.52) : 0.34;
-  const bellAt = earnedNewStamp ? (person ? (reduced ? 0.62 : 0.72) : (reduced ? 0.44 : 0.52)) : 0.34;
-  const streakAt = earnedNewStamp
-    ? (earnedFinalLap ? (reduced ? 0.86 : 0.96) : (reduced ? 0.64 : 0.74))
-    : (earnedTickets ? 0.56 : 0.34);
-  if (earnedNewStamp) G.hooks.effect('stamp', p);
-  if (earnedTickets) sfx('coin', { at: coinAt, k: 2 ** ((Math.min(4, p.tickets - ticketsBefore) - 1) * 2 / 12), group: 'answer' });
-  if (earnedFinalLap) sfx('bell', { at: bellAt, group: 'answer' });
-  if (hasStreak) sfx('streak', { n: run, at: streakAt, group: 'answer' });
-  const lastCueAt = Math.max(0, stampAt, earnedTickets ? coinAt : 0, earnedFinalLap ? bellAt : 0, hasStreak ? streakAt : 0);
-  const toastDelayMs = lastCueAt > 0 ? Math.round((lastCueAt + 0.22) * 1000) : 0;
-  const events = p.kind === 'human' && pendingRecords.length ? pendingRecords.map((intent) => trailEvent(t, p, intent)) : null;
+  const rd = !!G.view?.reduced, et = q.correct && hm && p.tickets > tb, hs = q.correct && hm && (run === 3 || run === 5);
+  const sA = ns ? (rd ? STAMP_REDUCED_S : STAMP_CONTACT_S) : 0, cA = ns ? (rd ? 0.44 : 0.52) : 0.34;
+  const bA = ns ? (hm ? (rd ? 0.62 : 0.72) : (rd ? 0.44 : 0.52)) : 0.34;
+  const rA = ns ? (fl ? (rd ? 0.86 : 0.96) : (rd ? 0.64 : 0.74)) : (et ? 0.56 : 0.34);
+  if (ns) G.hooks.effect('stamp', p);
+  if (et) sfx('coin', { at: cA, k: 2 ** ((Math.min(4, p.tickets - tb) - 1) * 2 / 12), group: 'answer' });
+  if (fl) sfx('bell', { at: bA, group: 'answer' });
+  if (hs) sfx('streak', { n: run, at: rA, group: 'answer' });
+  const lA = Math.max(0, sA, et ? cA : 0, fl ? bA : 0, hs ? rA : 0), td = lA > 0 ? Math.round((lA + 0.22) * 1000) : 0;
+  const evs = !ai && pr.length ? pr.map(x => trailEvent(t, p, x)) : null;
   q.outcome = out;
-  const ev = p.kind !== 'ai' ? null : out.some((o) => o.startsWith('Stamp earned')) ? 'stamp' : q.purpose === 'summit' ? (q.correct ? null : 'summitMiss') : q.correct ? (q.difficulty === 'hard' ? 'hard' : null) : 'miss';
+  const ev = !ai ? null : out.some(o => o.startsWith('Stamp earned')) ? 'stamp' : q.purpose === 'summit' ? (q.correct ? null : 'summitMiss') : q.correct ? (q.difficulty === 'hard' ? 'hard' : null) : 'miss';
   if (!q.correct) G.hooks.effect('miss', p, q.purpose);
   log(`${p.name} ${q.correct ? 'answered correctly' : i === -1 ? 'ran out of time' : 'missed'} (${q.category}). ${out.join(' · ')}`, ev && speak(p, ev));
   t.phase = 'feedback';
-  const saved = (q.purpose === 'summit' && q.correct)
-    ? G.hooks.save({ terminal: true, finish: finishRecord(t), ...(events ? { events, toastDelayMs } : {}) })
-    : G.hooks.save({ afterAnswer: true, ...(events ? { events, toastDelayMs } : {}) }); // a reload cannot undo this answer
-  if (p.kind === 'human' && earnedNewStamp && saved?.ok && saved.journal?.length) {
-    q.journalOpened = saved.journal.slice();
-  }
+  const sv = (q.purpose === 'summit' && q.correct)
+    ? G.hooks.save({ terminal: true, finish: finishRecord(t), ...(evs ? { events: evs, toastDelayMs: td } : {}) })
+    : G.hooks.save({ afterAnswer: true, ...(evs ? { events: evs, toastDelayMs: td } : {}) }); // a reload cannot undo this answer
+  if (!ai && ns && sv?.ok && sv.journal?.length) q.journalOpened = sv.journal.slice();
   G.hooks.update(); aiMaybe();
   return true;
 }
