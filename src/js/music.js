@@ -77,7 +77,7 @@ export const SCENES = {
   ballfields: { beds: [{ type: 'lowpass', freq: 380, gain: 0.05, lfo: { rate: 0.09, depth: 0.7 }, flfo: { rate: 0.04, depth: 120 } }, { type: 'bandpass', freq: 800, q: 0.5, gain: 0.012, lfo: { rate: 0.17, depth: 0.8 }, pan: 0.4 }, nightHush],
     spots: [{ make: 'bird', every: [5, 12], gain: 0.025, param: 'day' }, { make: 'swell', every: [10, 20], gain: 0.03, pan: [0.3, 0.8] }, trolley] },
   // Happy Hollow: a cold spring in the trees.
-  hollow: { beds: [{ type: 'bandpass', freq: 700, q: 0.8, gain: 0.04, lfo: { rate: 0.1, depth: 0.5 }, flfo: { rate: 0.07, depth: 180 } }, { type: 'lowpass', freq: 340, gain: 0.04, lfo: { rate: 0.06, depth: 0.7 } }, nightHush],
+  hollow: { beds: [{ type: 'bandpass', freq: 700, q: 0.8, gain: 0.056, pan: -0.12, lfo: { rate: 0.1, depth: 0.5 }, flfo: { rate: 0.07, depth: 180 } }, { type: 'lowpass', freq: 340, gain: 0.056, pan: 0.12, lfo: { rate: 0.06, depth: 0.7 } }, nightHush],
     spots: [{ make: 'burble', every: [2, 6], gain: 0.04 }, { make: 'bird', every: [4, 11], gain: 0.025, param: 'day' }, { make: 'drip', every: [5, 12], gain: 0.03 }] },
   // Park Avenue: breeze, birds, the trolley.
   park: { beds: [{ type: 'lowpass', freq: 420, gain: 0.05, lfo: { rate: 0.08, depth: 0.6 }, flfo: { rate: 0.05, depth: 130 } }, steamAir, nightHush],
