@@ -26,17 +26,20 @@ export function newQuiz(kind, { era, date } = {}) {
 const DAILY_HELD_OUT = new Set(['hs-0225', 'hs-0264', 'hs-0388', 'hs-0396', 'hs-0459', 'hs-0460', 'hs-0466']);
 
 // Seven questions fixed by the date: confirmed items, seven different categories, easy → hard.
-export function dailyIds(date) {
+export function dailyIds(date, depth = 3) {
+  const p = depth > 0 && /^\d{4}-\d\d-\d\d$/.test(date) ? Date.parse(date + 'T12:00:00Z') : NaN;
+  const av = isFinite(p) ? new Set(dailyIds(new Date(p - 864e5).toISOString().slice(0, 10), depth - 1)) : 0;
   const r = makeRng(hash32('hs-trivia-daily:' + date));
-  const cats = CATS.map((c) => c.id);
-  for (let i = cats.length - 1; i > 0; i--) { const j = r.int(i + 1); [cats[i], cats[j]] = [cats[j], cats[i]]; }
+  const cats = shuffle(CATS.map((c) => c.id), r);
   const ramp = ['easy', 'easy', 'medium', 'medium', 'medium', 'hard', 'hard'];
   const out = [];
   for (let k = 0; k < DAILY_LEN; k++) {
     const lasting = (q) => q.category === cats[k] && q.confidence === 'confirmed' && !isDated(q) && !DAILY_HELD_OUT.has(q.id); // S4-10: nothing dated in the Daily
     let pool = BANK.filter((q) => lasting(q) && q.difficulty === ramp[k]);
     if (!pool.length) pool = BANK.filter(lasting);
-    out.push(pool[r.int(pool.length)].id);
+    let i = r.int(pool.length);
+    if (av) for (let t = 0; t < pool.length && av.has(pool[i].id); t++) i = (i + 1) % pool.length;
+    out.push(pool[i].id);
   }
   return out;
 }
