@@ -174,8 +174,8 @@ export const tests = [
       const sorted = [0, 1, 2].sort((a, b) => events[a].y - events[b].y);
       for (const [n, id] of sorted.entries()) {
         await pad(t, 15);
-        const count = 3 - n;
-        for (let j = 1; j < count && (await t.state()).ui.focus !== 'ev' + id; j++) await pad(t, 15);
+        // All 3 .ev buttons stay enabled while picks.length < 3 for pick 1-2 toggle undo (cd72784d).
+        for (let j = 1; j < 3 && (await t.state()).ui.focus !== 'ev' + id; j++) await pad(t, 15);
         await check(t, 'ev' + id);
         await pad(t, 0);
         const snap = await t.page.locator('.events').ariaSnapshot();
