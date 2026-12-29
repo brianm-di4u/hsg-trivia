@@ -1154,9 +1154,10 @@ function passportHTML() {
     ? `<button type="button" class="btn ghost small pp-style-btn" data-act="journal-facts" data-arg="style" data-key="pp-style" aria-expanded="${so}" aria-controls="pp-style">${so ? 'Hide passport style' : 'Style passport · titles &amp; covers'}</button>`
       + (so ? `<div class="pp-style" id="pp-style">${uT.length ? `<div class="wear-row" role="group" aria-label="Title">${wearBtn('title', '', 'No title', !rec.profile.title)}${uT.map(x => wearBtn('title', x.id, x.name, rec.profile.title === x.id)).join('')}</div>` : ''}${uC.length > 1 ? `<div class="wear-row" role="group" aria-label="Passport cover">${uC.map(c => coverOpt(c, wearBtn('cover', c.id, c.name, coverOf(rec).id === c.id))).join('')}</div>` : ''}<p class="hint">See <strong>Trail Record</strong> on the title screen for all unlock requirements.</p></div>` : '')
     : '';
+  const sc = stampCount(p), stTxt = sc > t.target ? `${sc} stamps (${t.target} needed · +${sc - t.target} bonus)` : `${sc} of ${t.target} stamps needed`;
   return `<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${pn}’s passport</h2><span class="pp-sub">${worn ? esc(worn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>`
     + tabs
-    + `<p class="pp-stats">${stampCount(p)} of ${t.target} stamps needed · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>`
+    + `<p class="pp-stats">${stTxt} · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>`
     + (pages ? `<p class="pp-journal">Read ${plural(pages, 'earned page')} below or in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>` : '')
     + styleBox
     + `<ul class="stamps">${stamps}</ul><p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${Game.eligible(p)
