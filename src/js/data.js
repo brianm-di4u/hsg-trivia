@@ -154,12 +154,13 @@ export const ORDER_MIN_GAP = 5;
 // W1-S5-06: exclude event descriptions that disclose an explicit year before the player orders them.
 export const hasOrderYear = (ev) => /\b(?:1[5-9]\d{2}|20\d{2})s?\b|'\d{2}s\b|\b\d{4}[–-]\d{2,4}\b/i.test(typeof ev === 'string' ? ev : ev?.e || '');
 // W6-S1-01: exclude dangling research-table stubs from Time Warp and Postcards without editing TIMELINE.
-const STUB_EV_RE = /^(?:Expedition |Hunter |Population |Census:|Photo of |Larger Victorian|Two minor|Camp at |Six bathhouses|Claims rejected|Rector |(?:Story|Hammond) sells |Court of Claims |Attorney general |Congress (?:voids|ends) )|(?:Rector|Belding) claim|land for Rector|no claimant/i;
+const STUB_EV_RE = /^(?:Expedition |Hunter |Population |Census:|Photo of |Larger Victorian|Two minor|Camp at |Six bathhouses|Claims rejected|Rector |(?:Story|Hammond) sells |Court of Claims |Attorney general |Congress (?:voids|ends) )|(?:Rector|Belding) claim|land for Rector|no claimant|\b\d{2}-\d{2}\b|;.*;|>\s*\d|~\d+[–-]\d+/i;
 export const isStandaloneTimelineEvent = (ev) => !STUB_EV_RE.test(typeof ev === 'string' ? ev : ev?.e || '');
+const dupY = (l) => { const m = new Map(), d = new Set(); for (const e of l) m.has(e.e) ? m.get(e.e) !== e.y && d.add(e.e) : m.set(e.e, e.y); return d; };
+const DUP_EV = dupY(EVENTS);
 function spacedSubset(pool, n, rng) {
-  const sorted = shuffle(pool, rng).sort((a, b) => a.y - b.y);
   const got = [];
-  for (const e of sorted) {
+  for (const e of shuffle(pool, rng).sort((a, b) => a.y - b.y)) {
     if (got.every((g) => Math.abs(g.y - e.y) >= ORDER_MIN_GAP && g.e !== e.e)) got.push(e);
     if (got.length === n) return shuffle(got, rng);
   }
@@ -167,26 +168,22 @@ function spacedSubset(pool, n, rng) {
 }
 export function pickOrdering(rng, n = 3, { maxTries = 50, events = EVENTS } = {}) {
   const eras = ERAS.map((e) => e.id).filter((id) => id !== 'ancient');
-  const okEv = (e) => !hasOrderYear(e) && isStandaloneTimelineEvent(e);
-  for (let tries = 0; tries < maxTries; tries++) {
-    const i = rng.int(eras.length - 1);
-    const pool = shuffle(events.filter((e) => e.era === eras[i] || e.era === eras[i + 1]), rng);
-    const got = [];
-    for (const e of pool) {
-      if (!okEv(e)) continue;
-      if (got.every((g) => Math.abs(g.y - e.y) >= ORDER_MIN_GAP && g.e !== e.e)) got.push(e);
+  const dups = events === EVENTS ? null : dupY(events);
+  const okEv = (e) => !hasOrderYear(e) && isStandaloneTimelineEvent(e) && !DUP_EV.has(e.e) && !(dups && dups.has(e.e));
+  for (let t = 0; t < maxTries; t++) {
+    const i = rng.int(eras.length - 1), got = [];
+    for (const e of shuffle(events.filter((e) => e.era === eras[i] || e.era === eras[i + 1]), rng)) {
+      if (okEv(e) && got.every((g) => Math.abs(g.y - e.y) >= ORDER_MIN_GAP && g.e !== e.e)) got.push(e);
       if (got.length === n) return got;
     }
   }
-  const undated = events.filter(okEv);
+  const u = events.filter(okEv);
   // Fallback enforces the same undated, standalone, distinct, minimum-gap, and adjacent-era rules.
-  const pairIdxs = shuffle(Array.from({ length: Math.max(0, eras.length - 1) }, (_, i) => i), rng);
-  for (const i of pairIdxs) {
-    const hit = spacedSubset(undated.filter((e) => e.era === eras[i] || e.era === eras[i + 1]), n, rng);
+  for (const i of shuffle(Array.from({ length: Math.max(0, eras.length - 1) }, (_, j) => j), rng)) {
+    const hit = spacedSubset(u.filter((e) => e.era === eras[i] || e.era === eras[i + 1]), n, rng);
     if (hit) return hit;
   }
-  const nonAncient = undated.filter((e) => eras.includes(e.era));
-  return spacedSubset(nonAncient, n, rng) || spacedSubset(undated, n, rng) || [];
+  return spacedSubset(u.filter((e) => eras.includes(e.era)), n, rng) || spacedSubset(u, n, rng) || [];
 }
 const POSTCARD_EVENTS = EVENTS.filter(isStandaloneTimelineEvent);
 export const pickPostcard = (rng) => POSTCARD_EVENTS[rng.int(POSTCARD_EVENTS.length)];
