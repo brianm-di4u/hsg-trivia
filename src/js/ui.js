@@ -915,7 +915,7 @@ function panelHTML() {
 
 // What the card says after an answer: one of a few lines, fixed by the question so the card does not change when it redraws (S4-02).
 const VERDICTS = { right: ['Correct!', 'That’s right!', 'Well done!', 'Right on the mark!', 'Spot on!'], wrong: ['Not quite.', 'Not this time.', 'Not that one.', 'Next one’s yours.', 'Close, but no.'] };
-const verdict = (q) => (q.chosen === -1 ? 'Time’s up!' : VERDICTS[q.correct ? 'right' : 'wrong'][hash32('verdict:' + q.id) % VERDICTS.right.length]);
+const verdict = (q, ai) => { if (q.chosen === -1) return 'Time’s up!'; const v = VERDICTS[q.correct ? 'right' : 'wrong'][hash32('verdict:' + q.id) % VERDICTS.right.length]; return ai && v === 'Next one’s yours.' ? 'Missed it.' : v; };
 // Shared confidence qualification helpers used by both questionCardHTML and resultsHTML (W1-P-N05).
 const CONFIDENCE_BADGE = {
   claim: { cls: 'claim', label: 'Local claim', note: 'This is how the place bills itself; not independently verified.' },
@@ -944,7 +944,7 @@ export function reviewRowHTML(r, i, b, open = false) {
   </li>`;
 }
 // ---------- question card ----------
-export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', allowLifeline = false, tickets = 0, canAnswer = true } = {}) {
+export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', allowLifeline = false, tickets = 0, canAnswer = true, ai = false } = {}) {
   const c = CAT[q.category];
   const answered = q.chosen !== null;
   const fresh = !answered && ui.revealQ !== q;
@@ -958,7 +958,7 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
     let cls = 'ans';
     if (answered) { if (i === q.correctIndex) cls += ' right'; else if (i === q.chosen) cls += ' wrong'; else cls += ' dim'; }
     if (gone) cls += ' gone';
-    const mark = answered && i === q.correctIndex ? '<span class="mark" aria-label="correct answer">✔</span>' : answered && i === q.chosen ? '<span class="mark" aria-label="your answer">✘</span>' : '';
+    const mark = answered && i === q.correctIndex ? '<span class="mark" aria-label="correct answer">✔</span>' : answered && i === q.chosen ? `<span class="mark" aria-label="${ai ? 'chosen' : 'your'} answer">✘</span>` : '';
     if (answered && i === q.correctIndex && q.correct) cls += ' burst';
     return `<button class="${cls}" data-act="answer" data-arg="${i}" data-key="ans${i}"${answered || gone || !canAnswer ? ' disabled' : ''}${!answered && !gone && canAnswer && i === q.choices.findIndex((_, j) => !q.removed.includes(j)) ? ' data-autofocus' : ''}><span class="key">${'ABCD'[i]}</span><span class="atext">${esc(txt)}</span>${mark}</button>`;
   }).join('');
@@ -976,7 +976,7 @@ export function questionCardHTML(q, { purposeLine = '', intro = '', notes = '', 
     ? `<p class="journal-note">Passport journal page opened${dist ? `: ${esc(dist.name)}` : ''}.</p>`
     : '';
   const fb = answered ? `<div class="fb ${q.correct ? 'ok' : 'bad'}" role="status">${slam}
-      <p class="verdict">${verdict(q)} ${q.outcome && q.outcome.length ? `<span class="outcome">${reward}</span>` : ''}</p>
+      <p class="verdict">${verdict(q, ai)} ${q.outcome && q.outcome.length ? `<span class="outcome">${reward}</span>` : ''}</p>
       ${!q.correct ? `<p class="ansline">Answer: <strong>${esc(q.choices[q.correctIndex])}</strong></p>` : ''}
       ${lap ? `<p class="lap">${esc(lap)}</p>` : ''}
       ${journalNote}
@@ -1020,97 +1020,66 @@ function modalHTML() {
   }
   if (ui.modal === 'passport') return passportHTML();
   if (ui.modal === 'trolley') return trolleyHTML();
-  const p = Game.cur(); const ai = p.kind === 'ai'; const q = G.state.question; const pd = t.pending;
+  const p = Game.cur(), ai = p.kind === 'ai', pn = esc(p.name), q = G.state.question, pd = t.pending;
   const humanLost = ai && t.players.some((x) => x.kind === 'human');
-  const cont = (label = 'Continue', plain = false) => ai ? `<p class="hint ai-note">${esc(p.name)} will continue… Tap or press a key to skip.</p>` + btn('proceed', plain ? label : label + ' now', { cls: 'ghost small', hint: 'Enter' }) : btn('proceed', label, { cls: 'primary', hint: 'Enter', auto: true });
+  const cont = (label = 'Continue', plain = false) => ai ? `<p class="hint ai-note">${pn} will continue… Tap or press a key to skip.</p>` + btn('proceed', plain ? label : label + ' now', { cls: 'ghost small', hint: 'Enter' }) : btn('proceed', label, { cls: 'primary', hint: 'Enter', auto: true });
   switch (t.phase) {
     case 'pass': {
       const pShape = tokenShape(p);
-      return `<div class="mcard center pass-card" style="--pc:${p.color}" data-shape="${pShape}"><h2 id="mtitle">Pass the device</h2><div class="pass-who" id="pass-who"><span class="pass-tok">${tokenIco(p, 56)}</span><p class="big pass-name">to <strong>${esc(p.name)}</strong><span class="pass-shape">${esc(shapeLabel(p))}</span></p></div><p class="hint">Others, look away from the next question!</p>${btn('pass', `I’m ${esc(p.name)} — let’s go`, { cls: 'primary', hint: 'Enter', auto: true })}</div>`;
+      return `<div class="mcard center pass-card" style="--pc:${p.color}" data-shape="${pShape}"><h2 id="mtitle">Pass the device</h2><div class="pass-who" id="pass-who"><span class="pass-tok">${tokenIco(p, 56)}</span><p class="big pass-name">to <strong>${pn}</strong><span class="pass-shape">${esc(shapeLabel(p))}</span></p></div><p class="hint">Others, look away from the next question!</p>${btn('pass', `I’m ${pn} — let’s go`, { cls: 'primary', hint: 'Enter', auto: true })}</div>`;
     }
     case 'question': case 'feedback': {
       const n = NODES[p.node];
-      const stampOf = () => (DISTRICT[n.district] ? DISTRICT[n.district].stamp : '');
+      const lm = (tag) => `<strong>${tag}!</strong> ${ai ? `${pn} is playing for` : 'Answer to win'} the <strong>${esc(DISTRICT[n.district] ? DISTRICT[n.district].stamp : '')}</strong> stamp`;
       const purpose = ({
         district: () => `<span class="chip-pay">+${plural(ECON.DISTRICT_PAY[q.difficulty], 'ticket')}</span> ${esc(n.name)}`,
-        landmark: () => q.hadStamp ? `${esc(n.name)} · you already hold this stamp — answer for 2 tickets` : `<strong>Landmark!</strong> Answer to win the <strong>${esc(stampOf())}</strong> stamp`,
-        expressLandmark: () => `<strong>Express landmark!</strong> Answer to win the <strong>${esc(stampOf())}</strong> stamp`,
-        warpLandmark: () => `<strong>Time-warp landmark!</strong> Answer to win the <strong>${esc(stampOf())}</strong> stamp`,
+        landmark: () => q.hadStamp ? `${esc(n.name)} · ${ai ? `${pn} already holds this stamp — playing` : 'you already hold this stamp — answer'} for 2 tickets` : lm('Landmark'),
+        expressLandmark: () => lm('Express landmark'),
+        warpLandmark: () => lm('Time-warp landmark'),
         wager: () => `<strong>Post Time</strong> · wager: ${plural(q.wager || 0, 'ticket')}${q.chosen === null ? ` reserved · ${Game.freeTickets(p, q)} free` : ''}${q.difficulty === 'hard' ? ' · hard question pays double' : ''}`,
-        jury: () => '<strong>Grand Jury</strong> · miss it and you sit out your next turn',
-        summit: () => humanLost
-          ? `<strong>Summit question</strong> · ${esc(p.name)} wins if right`
-          : '<strong>Summit question</strong> · answer correctly to win the game!',
-        steepClimb: () => p.node === 63
-          ? '<strong>Short Cut steep climb</strong> · hard question: right strides 1 space uphill; miss holds position'
-          : '<strong>Short Cut steep climb</strong> · hard question: right earns +1 ticket; miss holds position',
+        jury: () => `<strong>Grand Jury</strong> · ${ai ? `a miss makes ${pn} sit out next turn` : 'miss it and you sit out your next turn'}`,
+        summit: () => ai ? `<strong>Summit question</strong> · ${pn} wins if right` : '<strong>Summit question</strong> · answer correctly to win the game!',
+        steepClimb: () => `<strong>Short Cut steep climb</strong> · hard question: right ${p.node === 63 ? 'strides 1 space uphill' : 'earns +1 ticket'}; miss holds position`,
         spurPrep: () => `<strong>Summit prep</strong> · ${esc(n.name)} · right earns +1 ticket; miss holds position`,
       }[q.purpose] || (() => ''))();
-      const said = ai && q.chosen !== null && G.say && G.say.pid === p.id ? `<p class="ai-banner ai-quote">${esc(p.name)}: “${esc(G.say.text)}”</p>` : '';
-      const intro = ai && q.chosen === null ? `<p class="ai-banner">${esc(p.name)} is answering…</p>` : '';
+      const said = ai && q.chosen !== null && G.say && G.say.pid === p.id ? `<p class="ai-banner ai-quote">${pn}: “${esc(G.say.text)}”</p>` : '';
+      const intro = ai && q.chosen === null ? `<p class="ai-banner">${pn} is answering…</p>` : '';
       const card = questionCardHTML(q, { purposeLine: purpose, intro, notes: said + coachHTML('modal'),
-        allowLifeline: !ai, tickets: Game.freeTickets(p, q), canAnswer: !ai });
+        allowLifeline: !ai, tickets: Game.freeTickets(p, q), canAnswer: !ai, ai });
       const foot = q.purpose === 'summit' && q.correct ? (humanLost ? cont('See results', true) : cont('Celebrate')) : cont('Continue');
       return `${card}${q.chosen !== null ? `<div class="mfoot">${foot}</div>` : ''}`;
     }
     case 'vent': {
-      const from = NODES[p.node];
-      const to = NODES[pd.to];
-      const cold = isColdSpring(p.node);
-      const el = Game.eligible(p);
-      const goalOf = (id) => {
-        const near = !el ? Game.nearestStampFrom(id, p) : null;
-        return near
-          ? `${plural(near.spaces, 'space')} to ${NODES[near.id].name}`
-          : `${plural(hops(id, TOWER, true), 'movement point')} to Mountain Tower`;
-      };
-      const compare = `<ul class="vent-compare" aria-label="Distance to your next objective">`
-        + `<li data-side="ride"><strong>Ride to ${esc(to.name)}:</strong> ${esc(goalOf(pd.to))}</li>`
-        + `<li data-side="stay"><strong>Stay at ${esc(from.name)}:</strong> ${esc(goalOf(p.node))}</li>`
-        + `</ul>`;
-      if (cold) {
-        return `<div class="mcard"><div class="mhead">${ico('ripple', '#1D6F9A', '#FFFFFF', 44)}<h2 id="mtitle">Cold spring ride</h2></div>
-          <p>Take the free spring ride across town to <strong>${esc(to.name)}</strong> in ${esc(DISTRICT[to.district].name)}?</p>
-          ${compare}
-          <p class="fact"><strong>Happy Hollow:</strong> ${esc(DISTRICT.hollow.blurb)}</p>
-          <div class="row">${ai ? '<p class="hint">Deciding…</p>' : btn('vent', 'Ride the spring', { arg: '1', cls: 'primary', hint: 'Y', auto: true }) + btn('vent', 'Stay here', { arg: '0', cls: 'ghost', hint: 'N' })}</div></div>`;
-      }
-      return `<div class="mcard"><div class="mhead">${ico('vent', '#2A9D8F', '#FFFFFF', 44)}<h2 id="mtitle">Steam vent ride</h2></div>
-        <p>Take the free steam ride across town to <strong>${esc(to.name)}</strong> in ${esc(DISTRICT[to.district].name)}?</p>
-        ${compare}
-        <p class="fact">Hot Springs’ thermal springs average about 143 °F. Hot Springs Creek runs in a tunnel under Bathhouse Row and empties into Lake Hamilton.</p>
-        <div class="row">${ai ? '<p class="hint">Deciding…</p>' : btn('vent', 'Ride the steam', { arg: '1', cls: 'primary', hint: 'Y', auto: true }) + btn('vent', 'Stay here', { arg: '0', cls: 'ghost', hint: 'N' })}</div></div>`;
+      const from = NODES[p.node], to = NODES[pd.to], cold = isColdSpring(p.node), el = Game.eligible(p), rw = cold ? 'spring' : 'steam';
+      const goalOf = (id) => { const near = !el ? Game.nearestStampFrom(id, p) : null; return near ? `${plural(near.spaces, 'space')} to ${NODES[near.id].name}` : `${plural(hops(id, TOWER, true), 'movement point')} to Mountain Tower`; };
+      const compare = `<ul class="vent-compare" aria-label="Distance to ${ai ? `${pn}’s` : 'your'} next objective"><li data-side="ride"><strong>Ride to ${esc(to.name)}:</strong> ${esc(goalOf(pd.to))}</li><li data-side="stay"><strong>Stay at ${esc(from.name)}:</strong> ${esc(goalOf(p.node))}</li></ul>`;
+      const fact = cold ? `<strong>Happy Hollow:</strong> ${esc(DISTRICT.hollow.blurb)}` : 'Hot Springs’ thermal springs average about 143 °F. Hot Springs Creek runs in a tunnel under Bathhouse Row and empties into Lake Hamilton.';
+      return `<div class="mcard"><div class="mhead">${cold ? ico('ripple', '#1D6F9A', '#FFFFFF', 44) : ico('vent', '#2A9D8F', '#FFFFFF', 44)}<h2 id="mtitle">${cold ? 'Cold spring ride' : 'Steam vent ride'}</h2></div><p>${ai ? `${pn} can take` : 'Take'} the free ${rw} ride across town to <strong>${esc(to.name)}</strong> in ${esc(DISTRICT[to.district].name)}${ai ? '.' : '?'}</p>${compare}<p class="fact">${fact}</p><div class="row">${ai ? `<p class="hint">${pn} is deciding…</p>` : btn('vent', `Ride the ${rw}`, { arg: '1', cls: 'primary', hint: 'Y', auto: true }) + btn('vent', 'Stay here', { arg: '0', cls: 'ghost', hint: 'N' })}</div></div>`;
     }
     case 'wager': {
       const usual = Game.usualWagerCap(p), max = Game.wagerCap(p), allIn = max > usual; // a Grand Tour lets the whole hoard go in (S3-14)
       const opts = Array.from({ length: usual + 1 }, (_, i) => btn('wager', String(i), { arg: String(i), cls: 'chip' + (i === Math.min(2, usual) ? ' primary' : ''), hint: '', auto: i === Math.min(2, usual), dis: ai })).join('')
         + (allIn ? btn('wager', `All in · ${max}`, { arg: String(max), cls: 'chip', hint: '', dis: ai }) : '');
       return `<div class="mcard"><div class="mhead">${ico('wager', '#56B4E9', '#10233A', 44)}<h2 id="mtitle">Post Time at Oaklawn</h2></div>
-        <p>Wager up to ${usual} of your ${plural(p.tickets, 'ticket')} on the next question (any category)${allIn ? `, or go all in with ${max} on this Grand Tour` : ''}. Right: win the wager — <strong>double</strong> on a hard question. Wrong: lose it. Only unreserved tickets can buy a hint.</p>
-        <div class="chips" aria-label="Wager">${opts}</div>${ai ? '<p class="hint">Placing a bet…</p>' : `<p class="hint key-hint">${usual > 9 ? 'Keys 0–9, or tap 10' : `Keys 0–${usual}`}${allIn ? ', A for all in' : ''}</p>`}</div>`;
+        <p>${ai ? `${pn} may wager up to ${usual} of` : `Wager up to ${usual} of your`} ${plural(p.tickets, 'ticket')} on the next question (any category)${allIn ? `, or go all in with ${max} on this Grand Tour` : ''}. Right: win the wager — <strong>double</strong> on a hard question. Wrong: lose it.${ai ? '' : ' Only unreserved tickets can buy a hint.'}</p>
+        <div class="chips" aria-label="Wager">${opts}</div>${ai ? `<p class="hint">${pn} is placing a bet…</p>` : `<p class="hint key-hint">${usual > 9 ? 'Keys 0–9, or tap 10' : `Keys 0–${usual}`}${allIn ? ', A for all in' : ''}</p>`}</div>`;
     }
     case 'order': case 'orderResult': {
-      const done = t.phase === 'orderResult';
-      const evs = pd.events;
-      const right = [0, 1, 2].sort((a, b) => evs[a].y - evs[b].y);
-      const warpOpts = Game.warpOptions(p);
-      const onlyTrailhead = warpOpts.every((id) => NODES[id].type !== 'landmark');
-      const hasTrailhead = warpOpts.some((id) => NODES[id].type !== 'landmark');
+      const done = t.phase === 'orderResult', evs = pd.events, right = [0, 1, 2].sort((a, b) => evs[a].y - evs[b].y);
+      const warpOpts = Game.warpOptions(p), onlyTH = warpOpts.every((id) => NODES[id].type !== 'landmark'), hasTH = warpOpts.some((id) => NODES[id].type !== 'landmark');
       const items = evs.map((e, i) => {
         const at = pd.picks.indexOf(i);
         return `<button class="ev${at >= 0 ? ' picked' : ''}" data-act="order-pick" data-arg="${i}" data-key="ev${i}"${!done ? ` aria-pressed="${at >= 0}"` : ''}${done || ai || pd.picks.length >= 3 ? ' disabled' : ''}${!done && i === 0 ? ' data-autofocus' : ''}>
           <span class="evn" aria-hidden="true">${at >= 0 ? at + 1 : '·'}</span>${at >= 0 ? `<span class="sr-only">Pick ${at + 1}. </span>` : ''}<span class="evt">${esc(e.e)}${done ? ` <strong class="yr">${e.y}</strong>` : ''}</span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
       }).join('');
       const actLead = ui.input === 'keys' ? 'Press 1–3 to order' : `${tapWord()} the events`;
-      const reward = onlyTrailhead ? 'warp to the Grand Promenade trailhead'
-        : hasTrailhead ? 'warp to the Grand Promenade trailhead or a missing landmark'
-          : 'warp to a missing landmark for its question';
-      const askMsg = `${actLead} from <strong>oldest</strong> to <strong>newest</strong> to ${reward}; wrong order ends your turn.${pd.picks.length ? ' Pick again to undo.' : ''}`;
-      const okMsg = onlyTrailhead
-        ? '<strong class="ok">In order — the time warp opens!</strong> All eight stamps are held — next, warp to the Grand Promenade trailhead (your turn ends there).'
-        : hasTrailhead
-          ? '<strong class="ok">In order — the time warp opens!</strong> Your stamp target is met — next, warp to the Grand Promenade trailhead (your turn ends there) or an unstamped landmark.'
-          : '<strong class="ok">In order — the time warp opens!</strong> Next, choose a landmark to warp to.';
+      const reward = onlyTH ? 'warp to the Grand Promenade trailhead' : hasTH ? 'warp to the Grand Promenade trailhead or a missing landmark' : 'warp to a missing landmark for its question';
+      const askMsg = `${ai ? `${pn} is ordering the events` : actLead} from <strong>oldest</strong> to <strong>newest</strong> to ${reward}; wrong order ends ${ai ? 'the' : 'your'} turn.${!ai && pd.picks.length ? ' Pick again to undo.' : ''}`;
+      const okMsg = '<strong class="ok">In order — the time warp opens!</strong> ' + (onlyTH
+        ? (ai ? `${pn} holds all eight stamps — warping to the Grand Promenade trailhead (turn ends there).` : 'All eight stamps are held — next, warp to the Grand Promenade trailhead (your turn ends there).')
+        : hasTH
+          ? (ai ? `${pn}’s stamp target is met — choosing the Grand Promenade trailhead (turn ends there) or an unstamped landmark.` : 'Your stamp target is met — next, warp to the Grand Promenade trailhead (your turn ends there) or an unstamped landmark.')
+          : (ai ? `${pn} is choosing a landmark to warp to.` : 'Next, choose a landmark to warp to.'));
       return `<div class="mcard"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">Time Warp</h2></div>
         <p>${done ? (pd.ok ? okMsg : '<strong class="bad">Not quite.</strong> The right order:') : askMsg}</p>
         <div class="events">${items}</div>
@@ -1127,7 +1096,7 @@ function modalHTML() {
       }).join('');
       const v = actStop(), th = 'the Grand Promenade trailhead', noQ = '(ends turn, no landmark question)';
       const hd = ot ? 'Warp to the trailhead' : ht ? 'Warp to the trailhead or a landmark' : 'Warp to a landmark';
-      const ld = ot ? `All eight stamps held. ${v} ${th} to warp ${noQ}, or use Map to preview.` : ht ? `Stamp target met. ${v} ${th} ${noQ} or a landmark to warp, or use Map to preview.` : `${v} a landmark to warp and answer its question, or use Map to preview it.`;
+      const ld = ai ? `${pn} is choosing ${ot ? th : ht ? `${th} or a landmark` : 'a landmark'} to warp to…` : ot ? `All eight stamps held. ${v} ${th} to warp ${noQ}, or use Map to preview.` : ht ? `Stamp target met. ${v} ${th} ${noQ} or a landmark to warp, or use Map to preview.` : `${v} a landmark to warp and answer its question, or use Map to preview it.`;
       return `<div class="mcard map-list warp-list"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">${hd}</h2></div><p>${ld}</p><div class="list">${list}</div></div>`;
     }
     case 'postcard': {
@@ -1135,16 +1104,15 @@ function modalHTML() {
       return `<div class="mcard postcard"><div class="pc-stamp" aria-hidden="true">${ev.y}</div><p class="pc-greet" id="mtitle">Greetings from Hot Springs</p>
         <p class="pc-year">${ev.y} · ${esc(era ? era.name : '')}</p><p class="pc-text">${esc(ev.e)}</p><p class="src">Source: ${esc(ev.s)}</p><p class="outcome">+1 ticket</p><div class="mfoot">${cont()}</div></div>`;
     }
-    case 'jury': return `<div class="mcard"><div class="mhead">${ico('jury', '#9A2A1C', '#FFFFFF', 44)}<h2 id="mtitle">Grand Jury!</h2></div><p id="jury-rule">You’ve been called before the grand jury. Answer a <strong>${esc(Game.JURY_CAT)}</strong> question, or sit out your next turn.</p><p class="src" id="jury-line">In 1946 a federal judge threw out almost a quarter of the poll tax receipts used in the primary, after GI reform candidates sued.</p><div class="mfoot">${cont('Face the jury')}</div></div>`;
+    case 'jury': return `<div class="mcard"><div class="mhead">${ico('jury', '#9A2A1C', '#FFFFFF', 44)}<h2 id="mtitle">Grand Jury!</h2></div><p id="jury-rule">${ai ? `${pn} has been called before the grand jury. A right <strong>${esc(Game.JURY_CAT)}</strong> answer dismisses the case, or ${pn} sits out next turn.` : `You’ve been called before the grand jury. Answer a <strong>${esc(Game.JURY_CAT)}</strong> question, or sit out your next turn.`}</p><p class="src" id="jury-line">In 1946 a federal judge threw out almost a quarter of the poll tax receipts used in the primary, after GI reform candidates sued.</p><div class="mfoot">${cont('Face the jury')}</div></div>`;
     case 'summit': {
-      const c = CAT[pd.cat];
-      const tw = readyArtSrc('land-tower');
+      const c = CAT[pd.cat], tw = readyArtSrc('land-tower'), dm = `${plural(hops(TRAILHEAD, TOWER, true), 'movement point')} to the Tower`;
       return `<div class="mcard center summit">
         <div class="vane-copy" tabindex="0" role="region" aria-labelledby="mtitle">
           <div class="mhead">${ico('tower', '#8C877C', '#FFFFFF', 44)}<h2 id="mtitle">The Summit question</h2></div>
           <p class="vane-lead">Atop the 216-ft Mountain Tower, the weather vane points to:</p>
           <p class="vane${(pd.redraws | 0) > 0 ? ' vane-flip' : ''}">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p>
-          <p class="hint">Win with a hard question in this category. Miss and you return to the Grand Promenade trailhead (${plural(hops(TRAILHEAD, TOWER, true), 'movement point')} to the Tower), losing up to one ticket. You keep your stamps.</p>${tw ? `<div class="mbanner"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}
+          <p class="hint">${ai ? `${pn} wins with a hard question in this category. On a miss, ${pn} returns to the Grand Promenade trailhead (${dm}), losing up to one ticket, and keeps all stamps.` : `Win with a hard question in this category. Miss and you return to the Grand Promenade trailhead (${dm}), losing up to one ticket. You keep your stamps.`}</p>${tw ? `<div class="mbanner"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}
         </div>
         <div class="mfoot">${!ai && Game.canRedraw() ? btn('summit-redraw', 'Spin the vane again · once', { cls: 'ghost small', hint: 'S' }) : ''}${cont('Take the question')}</div>
       </div>`;
@@ -1163,7 +1131,7 @@ function factsHTML(x) {
 
 function passportHTML() {
   const t = Game.T(), who = ui.ppWho != null && t.players[ui.ppWho] ? ui.ppWho : t.turn, p = t.players[who];
-  const rec = G.save.data, human = p.kind === 'human';
+  const rec = G.save.data, human = p.kind === 'human', pn = esc(p.name);
   const cv = human ? coverOf(rec) : COVERS[0], worn = human ? titleName(rec.profile.title) : null;
   // The journal spans trips and belongs to the human player only. Never backfill from p.stamps or expose on AI turns (LEGACY-CD-WF0-08 / CD-WF6-17).
   const jr = rec.journal || {}, pages = human ? DISTRICTS.filter(d => jr[d.key]).length : 0;
@@ -1176,16 +1144,16 @@ function passportHTML() {
     return `<li class="stamp${have ? ' have' : ''}${open ? ' open' : ''}">${stampImg(d, have)}<div><strong>${esc(d.name)}</strong><small>${esc(d.cat)} · ${have ? 'stamped' : 'not yet'}</small><small>${d.name !== d.stamp ? esc(d.stamp) + ' · ' : ''}${esc(d.blurb)}</small><small>${cs[1] ? `${cs[0]}/${cs[1]} right` : 'no questions yet'}</small>${unlocked ? factsHTML(d) : lockHint}</div></li>`;
   }).join('');
   const tabs = t.players.length > 1 ? `<div class="seg pp-who" role="group" aria-label="Traveler passports">${t.players.map((x, i) => `<button class="seg-b${i === who ? ' on' : ''}" data-act="passport-who" data-arg="${i}" data-key="pp-who:${i}" aria-pressed="${i === who}">${esc(x.name)}</button>`).join('')}</div>` : '';
-  return `<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${esc(p.name)}’s passport</h2><span class="pp-sub">${worn ? esc(worn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>`
+  return `<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${pn}’s passport</h2><span class="pp-sub">${worn ? esc(worn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>`
     + tabs
     + `<p class="pp-stats">${stampCount(p)} of ${t.target} stamps needed · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>`
     + (pages ? `<p class="pp-journal">Read ${plural(pages, 'earned page')} below or in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>` : '')
     + `<ul class="stamps">${stamps}</ul><p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${Game.eligible(p)
       ? (p.node === TOWER
-        ? 'At the Mountain Tower — answer the hard Summit question to win.'
+        ? `At the Mountain Tower — ${human ? 'answer the hard Summit question to win.' : `${pn} faces the hard Summit question to win.`}`
         : (NODES[p.node].spur || p.node === TRAILHEAD)
           ? `Climbing to the Mountain Tower — ${plural(hops(p.node, TOWER, true), 'movement point')} left (Short Cut costs 2 per space, Peak Trail costs 1; extra movement stops at the Tower).`
-          : `Your trail to the Mountain Tower is open — ${plural(hops(p.node, TOWER, true), 'movement point')} left (${plural(hops(p.node, TRAILHEAD, true), 'space')} to the Grand Promenade trailhead behind Bathhouse Row).`)
+          : `${human ? 'Your' : `${pn}’s`} trail to the Mountain Tower is open — ${plural(hops(p.node, TOWER, true), 'movement point')} left (${plural(hops(p.node, TRAILHEAD, true), 'space')} to the Grand Promenade trailhead behind Bathhouse Row).`)
       : ''}</p><div class="mfoot">${btn('close-modal', 'Close', { cls: 'primary', hint: 'Esc', auto: true })}</div></div>`;
 }
 

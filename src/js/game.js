@@ -490,7 +490,7 @@ export function answer(choice) {
     return true; // quiz modes settle in quiz.js
   }
   clearTimers();
-  const t = T(); const p = cur();
+  const t = T(); const p = cur(); const ai = p.kind === 'ai';
   const pendingRecords = [];
   p.answered++;
   if (q.correct) {
@@ -524,7 +524,7 @@ export function answer(choice) {
           pendingRecords.push({ ev: 'stamp', count: stampCount(p), d: dist.key });
         }
         out.push(`+${ECON.LANDMARK_PAY} tickets`);
-      } else if (!p.stamps.includes(cat)) out.push('No stamp this time. Land here again to retry.');
+      } else if (!p.stamps.includes(cat)) out.push(ai ? 'No stamp this time.' : 'No stamp this time. Land here again to retry.');
       break;
     }
     case 'wager': {
@@ -538,13 +538,13 @@ export function answer(choice) {
       break;
     }
     case 'jury':
-      if (!q.correct) { p.skip = true; out.push('Sit out your next turn'); } else out.push('Case dismissed!');
+      if (!q.correct) { p.skip = true; out.push(ai ? `${p.name} sits out next turn` : 'Sit out your next turn'); } else out.push('Case dismissed!');
       break;
     case 'summit':
       if (q.correct) {
         t.winner = p.id;
-        const humanLost = p.kind === 'ai' && t.players.some((x) => x.kind === 'human');
-        out.push(humanLost ? `${p.name} reached the Mountain Tower first!` : 'You conquered the Mountain Tower!');
+        const humanLost = ai && t.players.some((x) => x.kind === 'human');
+        out.push(humanLost ? `${p.name} reached the Mountain Tower first!` : ai ? `${p.name} conquered the Mountain Tower!` : 'You conquered the Mountain Tower!');
       } else {
         const lost = Math.min(1, p.tickets);
         p.tickets -= lost;
@@ -772,19 +772,16 @@ export function canExpress(p = cur()) { return T().phase === 'roll' && p.tickets
 function finalLap(p, wasEligible = false) {
   const t = T();
   if (wasEligible || !eligible(p)) return null;
+  const ai = p.kind === 'ai', go = ai ? 'Grand Promenade to the Tower!' : 'climb from Grand Promenade to the Tower!';
   if (ECON.FINAL_LAP_EXPRESS > 0 && !t.lapBell) {
     t.lapBell = true;
     const others = t.players.filter((o) => o !== p && !eligible(o));
-    if (!others.length) {
-      return { text: 'The Final Lap bell rings: the Mountain Trail is open — climb from Grand Promenade to the Tower!', bell: true };
-    }
+    if (!others.length) return { text: `The Final Lap bell rings: ${ai ? p.name + '’s' : 'the'} Mountain Trail is open — ${go}`, bell: true };
     others.forEach((o) => { o.lap = ECON.FINAL_LAP_EXPRESS; });
-    return {
-      text: `The Final Lap bell rings: everyone else may ride ${ECON.FINAL_LAP_EXPRESS === 1 ? 'one free Express' : ECON.FINAL_LAP_EXPRESS + ' free Expresses'}. Your Mountain Trail is open — climb from Grand Promenade to the Tower!`,
-      bell: true,
-    };
+    const rides = ECON.FINAL_LAP_EXPRESS === 1 ? 'one free Express' : ECON.FINAL_LAP_EXPRESS + ' free Expresses';
+    return { text: `The Final Lap bell rings: everyone else may ride ${rides}. ${ai ? p.name + '’s' : 'Your'} Mountain Trail is open — ${go}`, bell: true };
   }
-  return { text: 'Mountain Trail open: climb from Grand Promenade to the Tower!', bell: false };
+  return { text: `Mountain Trail open${ai ? ' for ' + p.name : ''}: ${go}`, bell: false };
 }
 export function express() {
   const t = T(); const p = cur(); if (!canExpress(p)) return false;
