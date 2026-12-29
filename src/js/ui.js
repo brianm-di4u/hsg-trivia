@@ -429,6 +429,7 @@ export function update() {
   }
   if (sc === 'game') syncScrollCue($('#panel'));
   syncTravelOffer(st.trail);
+  if (ui.modal !== 'passport') ui.journalFacts.style = false;
   const m = ui.crash ? crashHTML() : ui.saveConflict ? saveConflictHTML() : ui.confirm ? confirmHTML() : sc === 'game' ? modalHTML() : '';
   const modal = $('#modal');
   const was = !modal.hidden;
@@ -1129,6 +1130,9 @@ function factsHTML(x) {
     + (open ? `<ol class="jfacts" id="${id}" aria-label="${esc(x.name)}: ${plural(n, 'fact')}">${x.facts.map((f) => `<li>${esc(f.text)}<span class="src">Source: ${esc(f.source)}</span></li>`).join('')}</ol>` : '');
 }
 
+const wearBtn = (k, id, l, on) => `<button class="btn ghost small${on ? ' worn' : ''}" aria-pressed="${on}" data-act="wear" data-arg="${k}:${id}" data-key="wear-${k}-${id || 'none'}">${esc(l)}</button>`;
+const coverOpt = (c, h) => `<span class="cover-opt"><i class="cover-sw" style="background:linear-gradient(180deg,${c.from},${c.to})" aria-hidden="true"></i>${h}</span>`;
+
 function passportHTML() {
   const t = Game.T(), who = ui.ppWho != null && t.players[ui.ppWho] ? ui.ppWho : t.turn, p = t.players[who];
   const rec = G.save.data, human = p.kind === 'human', pn = esc(p.name);
@@ -1144,10 +1148,16 @@ function passportHTML() {
     return `<li class="stamp${have ? ' have' : ''}${open ? ' open' : ''}">${stampImg(d, have)}<div><strong>${esc(d.name)}</strong><small>${esc(d.cat)} · ${have ? 'stamped' : 'not yet'}</small><small>${d.name !== d.stamp ? esc(d.stamp) + ' · ' : ''}${esc(d.blurb)}</small><small>${cs[1] ? `${cs[0]}/${cs[1]} right` : 'no questions yet'}</small>${unlocked ? factsHTML(d) : lockHint}</div></li>`;
   }).join('');
   const tabs = t.players.length > 1 ? `<div class="seg pp-who" role="group" aria-label="Traveler passports">${t.players.map((x, i) => `<button class="seg-b${i === who ? ' on' : ''}" data-act="passport-who" data-arg="${i}" data-key="pp-who:${i}" aria-pressed="${i === who}">${esc(x.name)}</button>`).join('')}</div>` : '';
+  const uT = human ? TITLES.filter(x => rec.ach[x.need]) : [], uC = human ? COVERS.filter(c => coverUnlocked(rec, c)) : [], so = !!ui.journalFacts.style;
+  const styleBox = human && (uT.length || uC.length > 1)
+    ? `<button type="button" class="btn ghost small pp-style-btn" data-act="journal-facts" data-arg="style" data-key="pp-style" aria-expanded="${so}" aria-controls="pp-style">${so ? 'Hide passport style' : 'Style passport · titles &amp; covers'}</button>`
+      + (so ? `<div class="pp-style" id="pp-style">${uT.length ? `<div class="wear-row" role="group" aria-label="Title">${wearBtn('title', '', 'No title', !rec.profile.title)}${uT.map(x => wearBtn('title', x.id, x.name, rec.profile.title === x.id)).join('')}</div>` : ''}${uC.length > 1 ? `<div class="wear-row" role="group" aria-label="Passport cover">${uC.map(c => coverOpt(c, wearBtn('cover', c.id, c.name, coverOf(rec).id === c.id))).join('')}</div>` : ''}<p class="hint">See <strong>Trail Record</strong> on the title screen for all unlock requirements.</p></div>` : '')
+    : '';
   return `<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${pn}’s passport</h2><span class="pp-sub">${worn ? esc(worn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>`
     + tabs
     + `<p class="pp-stats">${stampCount(p)} of ${t.target} stamps needed · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round((100 * p.correct) / p.answered) : 0}% right</p>`
     + (pages ? `<p class="pp-journal">Read ${plural(pages, 'earned page')} below or in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>` : '')
+    + styleBox
     + `<ul class="stamps">${stamps}</ul><p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${Game.eligible(p)
       ? (p.node === TOWER
         ? `At the Mountain Tower — ${human ? 'answer the hard Summit question to win.' : `${pn} faces the hard Summit question to win.`}`
@@ -1394,11 +1404,9 @@ function recordHTML() {
   }).join('');
   const eraBest = Object.values(d.best.era || {}).filter((v) => v > 0).length;
   const ach = ACHIEVEMENTS.map((a) => `<li class="${d.ach[a.id] ? 'got' : 'lock'}"><span class="ach-mark" aria-hidden="true">${d.ach[a.id] ? '✔' : '·'}</span><span><strong>${esc(a.name)}</strong><small>${esc(a.text)}${d.ach[a.id] ? ' · earned ' + esc(d.ach[a.id]) : ' · not yet'}</small></span></li>`).join('');
-  const wear = (kind, id, label, ok, cond, on) => (ok
-    ? `<button class="btn ghost small${on ? ' worn' : ''}" aria-pressed="${on}" data-act="wear" data-arg="${kind}:${id}" data-key="wear-${kind}-${id || 'none'}">${esc(label)}</button>`
-    : `<span class="locked-item"><strong>${esc(label)}</strong><small>Locked: ${esc(cond)}</small></span>`);
+  const wear = (k, id, l, ok, cond, on) => (ok ? wearBtn(k, id, l, on) : `<span class="locked-item"><strong>${esc(l)}</strong><small>Locked: ${esc(cond)}</small></span>`);
   const titles = wear('title', '', 'No title', true, '', !d.profile.title) + TITLES.map((x) => wear('title', x.id, x.name, !!d.ach[x.need], ACH[x.need].text, d.profile.title === x.id)).join('');
-  const covers = COVERS.map((c) => `<span class="cover-opt"><i class="cover-sw" style="background:linear-gradient(180deg,${c.from},${c.to})" aria-hidden="true"></i>${wear('cover', c.id, c.name, coverUnlocked(d, c), c.need ? ACH[c.need].text : '', coverOf(d).id === c.id)}</span>`).join('');
+  const covers = COVERS.map((c) => coverOpt(c, wear('cover', c.id, c.name, coverUnlocked(d, c), c.need ? ACH[c.need].text : '', coverOf(d).id === c.id))).join('');
   const backTo = ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : ui.recordBack === 'results' && G.state.quiz?.done ? 'results' : 'title';
   const boardAction = highScores();
   const jump = (id, label) => `<button type="button" class="btn ghost small" data-act="record-jump" data-arg="${id}" data-key="jump-${id}">${label}</button>`;
