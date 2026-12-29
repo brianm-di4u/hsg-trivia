@@ -20,7 +20,7 @@ export function fail(name) {
     if (rec.state === 'failed') return;
     if (rec.state === 'pending') ART.pending = Math.max(0, ART.pending - 1);
     rec.ok = false; rec.state = 'failed';
-    if (rec.img) rec.img.onload = rec.img.onerror = null;
+    rec.detach?.();
   } else {
     ART.imgs[name] = { img: null, ok: false, state: 'failed', p: Promise.resolve(null) };
   }
@@ -31,32 +31,33 @@ export function fail(name) {
 function bindImage(name, im) {
   const rec = { img: im, ok: false, state: 'pending', p: null };
   ART.imgs[name] = rec; ART.pending++;
-  rec.p = new Promise((resolve) => {
-    let settled = false;
-    const settle = (ok) => {
-      if (settled) return;
-      settled = true;
-      im.onload = im.onerror = null;
-      const wasPending = rec.state === 'pending';
-      const valid = !!ok && rec.state !== 'failed' && im.naturalWidth > 0 && im.naturalHeight > 0;
-      rec.ok = valid;
-      rec.state = valid ? 'ready' : 'failed';
-      if (wasPending) ART.pending = Math.max(0, ART.pending - 1);
-      if (!valid && !ART.failed.includes(name)) ART.failed.push(name);
-      ART.listeners.forEach((f) => f(name, valid));
-      resolve(valid ? im : null);
+  rec.p = new Promise((res) => {
+    let done = false;
+    const sz = () => im.naturalWidth > 0 && im.naturalHeight > 0;
+    const er = () => fin(false);
+    const ok = () => {
+      if (rec.state === 'failed' || !sz()) return fin(false);
+      if (typeof im.decode === 'function') im.decode().then(() => fin(true), er);
+      else fin(true);
     };
-    const onOk = () => {
-      if (!(im.naturalWidth > 0 && im.naturalHeight > 0)) return settle(false);
-      if (typeof im.decode === 'function') im.decode().then(() => settle(true), () => settle(false));
-      else settle(true);
+    const rm = () => { im.removeEventListener('load', ok); im.removeEventListener('error', er); im.onload = im.onerror = null; };
+    rec.detach = () => { rm(); done = true; res(null); };
+    const fin = (good) => {
+      if (done) return;
+      done = true; rm();
+      if (rec.state === 'failed') return res(null);
+      const pend = rec.state === 'pending', v = !!good && sz();
+      rec.ok = v; rec.state = v ? 'ready' : 'failed';
+      if (pend) ART.pending = Math.max(0, ART.pending - 1);
+      if (!v && !ART.failed.includes(name)) ART.failed.push(name);
+      ART.listeners.forEach((f) => f(name, v));
+      res(v ? im : null);
     };
     if (im.complete && im.getAttribute && im.getAttribute('src')) {
-      if (im.naturalWidth > 0 && im.naturalHeight > 0) onOk();
-      else settle(false);
+      if (sz()) ok(); else fin(false);
     } else {
-      im.addEventListener('load', onOk, { once: true });
-      im.addEventListener('error', () => settle(false), { once: true });
+      im.addEventListener('load', ok, { once: true });
+      im.addEventListener('error', er, { once: true });
     }
   });
   return rec.p;

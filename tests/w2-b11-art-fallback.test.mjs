@@ -267,4 +267,183 @@ export const tests = [
       t.expect(await t.game('isIdle'), 'isIdle true after decode rejection');
     },
   },
+  {
+    name: 'W6-S6-04 assets_fail_notifies_once_and_skips_post_fail_decode [node]: fail() detaches listeners, skips post-fail decode(), and notifies onLoad strictly once across load, mid-decode, and error races',
+    node: true,
+    async run() {
+      const [{ default: assert }, { spawnSync }, { fileURLToPath }] = await Promise.all([
+        import('node:assert/strict'),
+        import('node:child_process'),
+        import('node:url'),
+      ]);
+      const repo = fileURLToPath(new URL('..', import.meta.url));
+      const script = `
+        import { pathToFileURL } from 'node:url';
+        globalThis.ASSET_MANIFEST = { 'token-circle': 1, 'stamp-row': 1, 'pawn-circle': 1 };
+        const imgs = [];
+        class FakeImage {
+          constructor() {
+            this.listeners = { load: new Set(), error: new Set() };
+            this.naturalWidth = 0; this.naturalHeight = 0;
+            this.complete = false; this.src = '';
+            this.decodeCalls = 0; this.decodeDeferred = null;
+            imgs.push(this);
+          }
+          getAttribute(k) { return k === 'src' ? this.src : null; }
+          addEventListener(type, fn) { (this.listeners[type] ||= new Set()).add(fn); }
+          removeEventListener(type, fn) { this.listeners[type]?.delete(fn); }
+          dispatch(type) {
+            for (const fn of [...(this.listeners[type] || [])]) {
+              this.listeners[type].delete(fn);
+              fn();
+            }
+          }
+          decode() {
+            this.decodeCalls++;
+            if (this.holdDecode) return new Promise((res, rej) => { this.decodeDeferred = { res, rej }; });
+            return Promise.resolve();
+          }
+        }
+        globalThis.Image = FakeImage;
+        const Assets = await import(pathToFileURL(process.cwd() + '/src/js/assets.js').href);
+        const events = [];
+        Assets.onLoad((n, ok) => events.push([n, ok]));
+
+        // Case A: fail() while pending, then delayed load + error arrive
+        const pA = Assets.load('token-circle');
+        const imA = imgs[imgs.length - 1];
+        const pendingBeforeA = Assets.ART.pending;
+        Assets.fail('token-circle');
+        imA.naturalWidth = 64; imA.naturalHeight = 64; imA.complete = true;
+        imA.dispatch('load');
+        imA.dispatch('error');
+        await new Promise((r) => setTimeout(r, 10));
+        const resA = await Promise.race([pA, new Promise((r) => setTimeout(() => r('STUCK'), 40))]);
+        const caseA = {
+          pendingBefore: pendingBeforeA,
+          pendingAfter: Assets.ART.pending,
+          state: Assets.status('token-circle'),
+          decodeCalls: imA.decodeCalls,
+          remainingLoadListeners: imA.listeners.load.size,
+          remainingErrorListeners: imA.listeners.error.size,
+          events: events.filter(([n]) => n === 'token-circle'),
+          resolved: resA,
+        };
+
+        // Case B: load starts decode(), fail() fires mid-decode, then decode() resolves late
+        const pB = Assets.load('stamp-row');
+        const imB = imgs[imgs.length - 1];
+        imB.holdDecode = true; imB.naturalWidth = 64; imB.naturalHeight = 64; imB.complete = true;
+        imB.dispatch('load');
+        Assets.fail('stamp-row');
+        imB.decodeDeferred.res();
+        await new Promise((r) => setTimeout(r, 10));
+        const resB = await Promise.race([pB, new Promise((r) => setTimeout(() => r('STUCK'), 40))]);
+        const caseB = {
+          pendingAfter: Assets.ART.pending,
+          state: Assets.status('stamp-row'),
+          events: events.filter(([n]) => n === 'stamp-row'),
+          resolved: resB,
+        };
+
+        // Case C: observe() + capture-phase fail() before target-phase error
+        const imC = new FakeImage(); imC.src = 'assets/pawn-circle.webp';
+        const pC = Assets.observe(imC, 'pawn-circle');
+        Assets.fail('pawn-circle');
+        imC.dispatch('error');
+        await new Promise((r) => setTimeout(r, 10));
+        const resC = await Promise.race([pC, new Promise((r) => setTimeout(() => r('STUCK'), 40))]);
+        const caseC = {
+          pendingAfter: Assets.ART.pending,
+          state: Assets.status('pawn-circle'),
+          decodeCalls: imC.decodeCalls,
+          events: events.filter(([n]) => n === 'pawn-circle'),
+          resolved: resC,
+        };
+        console.log(JSON.stringify({ caseA, caseB, caseC }));
+      `;
+      const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: repo, encoding: 'utf8', timeout: 30000 });
+      assert.equal(r.status, 0, 'assets unit script exited 0: ' + r.stderr);
+      const { caseA, caseB, caseC } = JSON.parse(r.stdout.trim().split(/\r?\n/).pop());
+
+      assert.equal(caseA.pendingBefore, 1, 'Case A: pending was 1 while in-flight');
+      assert.equal(caseA.pendingAfter, 0, 'Case A: pending is 0 after fail + late load');
+      assert.equal(caseA.state, 'failed', 'Case A: state stays failed');
+      assert.equal(caseA.decodeCalls, 0, 'Case A: im.decode() never called after fail()');
+      assert.equal(caseA.remainingLoadListeners, 0, 'Case A: load listener detached');
+      assert.equal(caseA.remainingErrorListeners, 0, 'Case A: error listener detached');
+      assert.deepEqual(caseA.events, [['token-circle', false]], 'Case A: onLoad listener notified strictly once');
+      assert.equal(caseA.resolved, null, 'Case A: load() promise resolves to null instead of hanging');
+
+      assert.equal(caseB.pendingAfter, 0, 'Case B: pending stays 0 after mid-decode fail + late resolve');
+      assert.equal(caseB.state, 'failed', 'Case B: state stays failed');
+      assert.deepEqual(caseB.events, [['stamp-row', false]], 'Case B: onLoad listener notified strictly once');
+      assert.equal(caseB.resolved, null, 'Case B: promise resolves cleanly to null');
+
+      assert.equal(caseC.pendingAfter, 0, 'Case C: pending stays 0 after capture fail + error');
+      assert.equal(caseC.state, 'failed', 'Case C: state stays failed');
+      assert.equal(caseC.decodeCalls, 0, 'Case C: decode never called');
+      assert.deepEqual(caseC.events, [['pawn-circle', false]], 'Case C: onLoad listener notified strictly once');
+      assert.equal(caseC.resolved, null, 'Case C: observe() promise resolves cleanly to null');
+    },
+  },
+  {
+    name: 'W6-S6-04 assets_fail_notifies_once_and_skips_post_fail_decode [browser]: failing an in-flight intercepted WebP skips post-fail decode() and keeps failed state',
+    async run(t) {
+      let releaseToken = null;
+      const routeHandler = async (route) => {
+        await new Promise((r) => { releaseToken = r; });
+        await route.continue();
+      };
+      await t.page.addInitScript(() => {
+        window.__w10DecodeCalls = [];
+        const orig = HTMLImageElement.prototype.decode;
+        HTMLImageElement.prototype.decode = function () {
+          window.__w10DecodeCalls.push(this.src || '');
+          return orig ? orig.call(this) : Promise.resolve();
+        };
+      });
+      await t.page.route('**/assets/token-circle.webp', routeHandler);
+      try {
+        await t.reload();
+        await t.game('setState', { settings: { motion: 'reduced', seenCoach: true, theme: 'light' } });
+        await t.game('newGame', { mode: 'trail', seed: 7, players: [H1] });
+        await t.page.waitForFunction(() => {
+          const a = __game.getState().art;
+          return a.pending === 1 && a.states['token-circle'] === 'pending' && a.states['board-day-lo'] === 'ready';
+        }, null, { timeout: 8000 });
+
+        // Trigger Assets.fail('token-circle') via the real DOM error capture listener while token-circle is pending
+        await t.page.evaluate(() => {
+          const probe = document.createElement('img');
+          probe.dataset.art = 'token-circle';
+          document.body.appendChild(probe);
+          probe.dispatchEvent(new Event('error'));
+        });
+        const afterFail = await t.state();
+        t.equal(afterFail.art.pending, 0, 'ART.pending drops to 0 immediately on fail');
+        t.equal(afterFail.art.states['token-circle'], 'failed', 'token-circle marked failed');
+
+        // Release the intercepted response and let the browser finish loading the image
+        const respDone = t.page.waitForResponse((r) => r.url().includes('/assets/token-circle.webp'), { timeout: 6000 });
+        releaseToken();
+        await respDone;
+        await t.waitFrames(8);
+
+        const final = await t.page.evaluate(() => ({
+          art: window.__game.getState().art,
+          idle: window.__game.isIdle(),
+          decodes: window.__w10DecodeCalls.filter((u) => u.includes('token-circle.webp')),
+        }));
+        t.equal(final.decodes.length, 0, `im.decode() never called for failed token-circle.webp (got ${final.decodes.length})`);
+        t.equal(final.art.pending, 0, 'ART.pending remains 0 after delayed load');
+        t.equal(final.art.states['token-circle'], 'failed', 'token-circle remains failed');
+        t.equal(final.art.loaded.includes('token-circle'), false, 'token-circle never promoted to loaded');
+        t.equal(final.idle, true, 'isIdle remains true');
+      } finally {
+        releaseToken?.();
+        await t.page.unroute('**/assets/token-circle.webp', routeHandler);
+      }
+    },
+  },
 ];
