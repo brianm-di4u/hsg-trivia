@@ -94,7 +94,7 @@ export function settle() {
     const speed = qq.timeMax ? Math.round(50 * Math.max(0, qq.timeLeft) / qq.timeMax) : 0;
     streakBonus = Math.min(0.5, 0.1 * (q.streak - 1));
     pts = Math.round(base * (1 + streakBonus)) + speed;
-  } else q.streak = 0;
+  } else { q.streak = 0; G.hooks.haptic?.('miss'); }
   q.skill = updateSkill(q.skill, qq.difficulty, qq.correct);
   q.score += pts;
   q.results.push({ id: qq.id, correct: qq.correct, points: pts, difficulty: qq.difficulty });
@@ -109,7 +109,7 @@ function finish() {
   const share = q.results.filter((r) => r.correct).length / q.total;
   const kind = share < 0.7 ? 'consolation' : 'win';
   const tier = kind === 'win' ? (share >= 1 ? 2 : share >= 0.9 ? 1 : 0) : 0;
-  if (kind === 'consolation') sfx('consolation', { group: 'result' }); else sfx('win', { tier, group: 'result' }); // good, great, perfect (S5-20)
+  if (kind === 'consolation') sfx('consolation', { group: 'result' }); else { sfx('win', { tier, group: 'result' }); G.hooks.haptic?.('win'); } // good, great, perfect (S5-20)
   G.hooks.resultCadence?.({ scene: 'results', kind, tier });
   G.hooks.saveQuiz(q);
   G.hooks.scene('results');

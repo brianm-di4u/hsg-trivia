@@ -466,9 +466,10 @@ G.hooks.moveToken = (p, path, done, kind = 'walk') => {
 const HAPTICS = { miss: 20, stamp: 20, win: [20, 50, 20, 50, 25] };
 let pulsing = false;
 function haptic(kind) {
-  if (!G.state.settings.haptics || R.view.reduced || !canVibrate()) return;
+  if (!HAPTICS[kind] || !G.state.settings.haptics || R.view.reduced || !canVibrate()) return;
   try { pulsing = navigator.vibrate(HAPTICS[kind]) !== false; } catch (e) { /* a device that refuses a pulse is not an error */ }
 }
+G.hooks.haptic = haptic;
 // The printed seal makes contact at the start of the card's thump.
 // A dismissed or redrawn receipt must not strike the next card, and AI turns stay silent to the phone's motor (W6-S5-05).
 let stampPending = null;
