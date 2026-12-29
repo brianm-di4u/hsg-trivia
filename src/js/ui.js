@@ -801,7 +801,8 @@ export const spaceLabel = (id) => {
 
 // Where a person stands in the hunt: the nearest landmark with no stamp yet and how far it is (S3-19). Nothing once the stamps needed are held.
 function nearestLine(p) {
-  if (p.kind === 'ai' || Game.eligible(p)) return '';
+  if (p.kind === 'ai') return '';
+  if (Game.eligible(p)) return !(p.lap > 0) && !NODES[p.node].spur && p.node !== TRAILHEAD ? '<p class="hint express-note">Express targets unstamped landmarks (or Final Lap catch-up rides). Return to Grand Promenade via Trolley, Steam Vent, or Time Warp.</p>' : '';
   const n = Game.nearestStamp(p); if (!n) return '';
   return `<p class="hint nearest">Nearest missing stamp: <strong>${esc(NODES[n.id].name)}</strong>, ${plural(n.spaces, 'space')} away.</p>`;
 }
