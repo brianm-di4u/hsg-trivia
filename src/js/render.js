@@ -1289,15 +1289,15 @@ function draw(st, dt, held = false) {
 
 const cl = (v, a, b) => v < a ? a : v > b ? b : v;
 function paintCall(c, dpr, txt, sx, sy, o) {
-  const v = view, z = v.zoomBox, fs = o.fs, lh = fs + 3, pd = o.pd, dk = v.theme === 'dark', M = Math;
+  const v = view, z = v.zoomBox, fs = o.fs, lh = fs + 3, pd = o.pd, dk = v.theme === 'dark', fg = dk ? '#E8DFCC' : '#1F2F5C', { max: X, min: N, abs: A } = Math;
   c.save(); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.textAlign = 'left'; c.textBaseline = 'top';
   c.font = `600 ${fs}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
-  const mt = s => c.measureText(s).width, iw = M.max(120, M.min(o.mw, v.w - v.gl - v.gr - 16)) - pd * 2, ls = []; let u = '';
+  const mt = s => c.measureText(s).width, iw = X(120, N(o.mw, v.w - v.gl - v.gr - 16)) - pd * 2, ls = []; let u = '';
   const ad = (w, d) => { const n = u ? u + d + w : w; if (u && mt(n) > iw) { ls.push(u); u = w; } else u = n; };
   for (const t of txt.split(' · ')) { if (mt(t) <= iw) ad(t, ' · '); else { if (u) { ls.push(u); u = ''; } for (const w of t.split(' ')) ad(w, ' '); } }
   if (u) ls.push(u);
-  const w = M.ceil(M.max(...ls.map(mt))) + pd * 2, h = ls.length * lh + o.py, lx = v.gl + 8, rx = M.max(lx, v.w - v.gr - 8 - w), by = M.max(8, v.h - 8 - h), cx = cl(sx - w / 2, lx, rx);
-  const av = o.av, sb = o.sb, ob = [], sc = baseScale() * v.cam.z, ar = (x, y, a, b, g, f) => ob.push([x - a, x + a, y - b, y + b, g, f]);
+  const w = Math.ceil(X(...ls.map(mt))) + pd * 2, h = ls.length * lh + o.py, lx = v.gl + 8, rx = X(lx, v.w - v.gr - 8 - w), by = X(8, v.h - 8 - h), cx = cl(sx - w / 2, lx, rx);
+  const av = o.av, sb = o.sb, ob = [], ar = (x, y, a, b, g, f) => ob.push([x - a, x + a, y - b, y + b, g, f]);
   if (z) ob.push([z.l, z.r, z.t, z.b, 1e6, 1]);
   if (av) ob.push([...av, 1e3]);
   if (sb) ob.push([sb.x - 2, sb.x + sb.w + 2, sb.y - 2, sb.y + sb.h + 2, 1e5, 1]);
@@ -1305,37 +1305,32 @@ function paintCall(c, dpr, txt, sx, sy, o) {
     ar(k.x, k.y, 11, 11, 1e5, 1);
     if (k.star) ar(k.sx, k.sy, 5, 5, 1e5, 1);
     const n = NODES[k.id];
-    if (n) { const [a, b] = worldToScreen(n.x, n.y), r = (spaceR(n) + 6) * sc; ar(a, b, r, r * SQ, 1e4); }
+    if (n) { const [a, b] = worldToScreen(n.x, n.y), r = (spaceR(n) + 6) * baseScale() * v.cam.z; ar(a, b, r, r * SQ, 1e4); }
   }
   let x = lx, y = 8, lo = 1e18, bt = 1;
   const ev = (a, b, p) => {
-    const px = M.round(cl(a, lx, rx)), py = M.round(cl(b, 8, by)); let ho = 0, to = 0;
-    for (const q of ob) { const m = M.max(0, M.min(px + w, q[1]) - M.max(px, q[0])) * M.max(0, M.min(py + h, q[3]) - M.max(py, q[2])); if (m) { ho += m * q[4]; if (q[5]) to += m; } }
-    const k = ho + p + (M.abs(px + w / 2 - sx) + M.abs(py + h / 2 - sy)) * .05 + M.abs(py - b) * 2;
+    const px = cl(a, lx, rx) + .5 | 0, py = cl(b, 8, by) + .5 | 0; let ho = 0, to = 0;
+    for (const q of ob) { const m = X(0, N(px + w, q[1]) - X(px, q[0])) * X(0, N(py + h, q[3]) - X(py, q[2])); if (m) { ho += m * q[4]; if (q[5]) to += m; } }
+    const k = ho + p + (A(px + w / 2 - sx) + A(py + h / 2 - sy)) * .05 + A(py - b) * 2;
     if (k < lo) { lo = k; x = px; y = py; bt = to; }
   };
   const yt = sy - o.up - h, yd = sy + o.dn, ym = sy - h / 2;
   ev(cx, yt, 0); ev(cx, yd, 8);
   for (const a of [(av ? av[0] : sx) - w - 4, (av ? av[1] : sx) + 4]) { ev(a, yt, 14); ev(a, yd, 16); ev(a, ym, 18); }
   if (lo >= 1e4) {
-    for (const q of ob) for (const a of [q[0] - w - 4, q[1] + 4, cx]) for (const b of [q[2] - h - 4, q[3] + 4, yt, yd, ym]) ev(a, b, 24);
-    for (const a of [lx, cx, rx]) for (const b of [8, by / 2, by]) ev(a, b, 30);
+    for (const q of [...ob, [lx + w + 4, rx - 4, 8 + h + 4, by - 4]]) for (const a of [q[0] - w - 4, q[1] + 4, cx]) for (const b of [q[2] - h - 4, q[3] + 4, yt, yd, ym]) ev(a, b, 24);
   }
   if (o.sup && bt) { c.restore(); return null; }
   if (o.a != null) c.globalAlpha = o.a;
-  c.fillStyle = dk ? '#2a2433' : '#FBF6EA'; c.strokeStyle = o.st || (dk ? '#E8DFCC' : '#1F2F5C'); c.lineWidth = o.lw;
+  c.fillStyle = dk ? '#2a2433' : '#FBF6EA'; c.strokeStyle = o.st || fg; c.lineWidth = o.lw;
   roundRect(c, x, y, w, h, o.r); c.fill(); c.stroke();
   let tl = 'none';
-  if (o.tail) {
-    const tx = cl(sx, x + 12, x + w - 12);
-    if (y + h <= sy - 4) tl = 'down'; else if (y >= sy + 4) tl = 'up';
-    if (tl !== 'none') {
-      const y0 = tl === 'down' ? y + h : y, d = tl === 'down' ? 1 : -1;
-      c.beginPath(); c.moveTo(tx - 6, y0 - d); c.lineTo(tx, y0 + 7 * d); c.lineTo(tx + 6, y0 - d); c.closePath(); c.fill();
-      c.beginPath(); c.moveTo(tx - 6, y0); c.lineTo(tx, y0 + 7 * d); c.lineTo(tx + 6, y0); c.stroke();
-    }
+  if (o.tail && (y + h <= sy - 4 ? (tl = 'down') : y >= sy + 4 && (tl = 'up'))) {
+    const tx = cl(sx, x + 12, x + w - 12), d = tl === 'down' ? 1 : -1, y0 = d > 0 ? y + h : y;
+    const tr = e => { c.beginPath(); c.moveTo(tx - 6, y0 + e); c.lineTo(tx, y0 + 7 * d); c.lineTo(tx + 6, y0 + e); };
+    tr(-d); c.closePath(); c.fill(); tr(0); c.stroke();
   }
-  c.fillStyle = dk ? '#E8DFCC' : '#1F2F5C';
+  c.fillStyle = fg;
   ls.forEach((l, i) => c.fillText(l, x + pd, y + o.py / 2 + 1 + i * lh));
   c.restore();
   return { x, y, w, h, lines: ls, innerW: w - pd * 2, fontSize: fs, tail: tl };
@@ -1355,7 +1350,7 @@ function drawBubble(ctx, dpr, trail) {
   const dx = sx - v.w / 2, dy = sy - v.h / 2, dir = M.abs(dx) > M.abs(dy) ? (dx < 0 ? '←' : '→') : (dy < 0 ? '↑' : '↓');
   const txt = off ? `${dir} ${p.name}: ${b.text}` : b.text, ax = off ? cl(sx, v.gl + 8, v.w - v.gr - 8) : sx, ay = off ? cl(sy, 8, v.h - 8) : sy;
   const box = paintCall(ctx, dpr, txt, ax, ay, { fs: 13, pd: 8, py: 12, mw: 210, lw: 2.5, r: 9, st: p.color === '#F4F1EA' ? '#8C877C' : p.color, a: v.reduced ? 1 : cl(M.min(age / .15, (BUBBLE_S - age) / .4), 0, 1), up: off ? 0 : M.max(30, T.fy * k + 10), dn: off ? 0 : M.max(20, (T.h - T.fy) * k + 12), av, tail: !off, sup: trail.phase === 'choose' && trail.players[trail.turn]?.kind === 'human' });
-  v.bubbleBox = box ? { id: p.id, name: p.name, off, dir: off ? dir : '', ...box } : null;
+  v.bubbleBox = box && { id: p.id, name: p.name, off, dir: off ? dir : '', ...box };
 }
 
 let TABLE = null;
@@ -1634,28 +1629,27 @@ const TOKEN_SHADOW_SCALE = { circle: 0.96, square: 0.80, triangle: 0.86, diamond
 export function tokenLayout(tr) {
   const ap = tr.players[tr.turn], gs = {}, ls = [], M = Math;
   tr.players.forEach((p, seat) => { const tp = tokenPos(p), k = M.round(tp.x) + ',' + M.round(tp.y); (gs[k] = gs[k] || []).push({ p, seat, tp }); });
-  const mk = (o, act, x, y, scale, n) => ({
-    p: o.p, seat: o.seat, act, x, y, scale,
-    lift: o.tp.lift || 0, sq: o.tp.sq || 0, lean: o.tp.lean || 0,
-    warpScale: o.tp.warpScale ?? 1, owner: o.tp.owner || null, travelKind: o.tp.travelKind || null, groupSize: n,
-  });
+  const mk = (o, act, dx, dy, scale, n) => {
+    const t = o.tp;
+    return { p: o.p, seat: o.seat, act, x: t.x + dx, y: t.y + dy * SQ, scale, lift: t.lift || 0, sq: t.sq || 0, lean: t.lean || 0, warpScale: t.warpScale ?? 1, owner: t.owner || null, travelKind: t.travelKind || null, groupSize: n };
+  };
   for (const k in gs) {
     const g = gs[k], n = g.length;
-    if (n === 1) { ls.push(mk(g[0], g[0].p === ap, g[0].tp.x, g[0].tp.y, 1, 1)); continue; }
+    if (n === 1) { ls.push(mk(g[0], g[0].p === ap, 0, 0, 1, 1)); continue; }
     const ai = g.findIndex(x => x.p === ap);
     if (ai >= 0) {
       const a0 = g[ai], ot = g.filter((_, i) => i !== ai);
       if (ot.length === 1) {
-        ls.push(mk(ot[0], false, ot[0].tp.x - 7.5, ot[0].tp.y - 8.5 * SQ, 0.86, n), mk(a0, true, a0.tp.x + 4, a0.tp.y + 4.2 * SQ, 1, n));
+        ls.push(mk(ot[0], false, -7.5, -8.5, 0.86, n), mk(a0, true, 4, 4.2, 1, n));
       } else {
-        const T=[[[-8.5,-11.5,.86],[8.5,-11.5,.86]],[[-9.5,-11,.78],[0,-22,.76],[9.5,-11,.78]],[[-9.5,-10.5,.76],[-5,-19,.75],[5,-19,.75],[9.5,-10.5,.76]],[[-9.5,-10.5,.76],[-6,-17.5,.74],[0,-26.5,.74],[6,-17.5,.74],[9.5,-10.5,.76]]][ot.length-2];
-        ot.forEach((o,j)=>{const q=T?.[j]||[M.cos((j/ot.length-.9)*M.PI)*9.5,-14,.74];ls.push(mk(o,false,o.tp.x+q[0],o.tp.y+q[1]*SQ,q[2],n));});
-        ls.push(mk(a0,true,a0.tp.x,a0.tp.y+(ot.length<3?4.5:ot.length+4)*SQ,1,n));
+        const T = [[[-8.5, -11.5, .86], [8.5, -11.5, .86]], [[-9.5, -11, .78], [0, -22, .76], [9.5, -11, .78]], [[-9.5, -10.5, .76], [-5, -19, .75], [5, -19, .75], [9.5, -10.5, .76]], [[-9.5, -10.5, .76], [-6, -17.5, .74], [0, -26.5, .74], [6, -17.5, .74], [9.5, -10.5, .76]]][ot.length - 2];
+        ot.forEach((o, j) => { const q = T?.[j] || [0, -14, .74]; ls.push(mk(o, false, q[0], q[1], q[2], n)); });
+        ls.push(mk(a0, true, 0, ot.length < 3 ? 4.5 : ot.length + 4, 1, n));
       }
     } else {
       g.forEach((o, i) => {
         const a = (i / n) * M.PI * 2 - M.PI / 2;
-        ls.push(mk(o, false, o.tp.x + M.cos(a) * 8.5, o.tp.y + M.sin(a) * 7.5 * SQ, n >= 4 ? 0.82 : 0.88, n));
+        ls.push(mk(o, false, M.cos(a) * 8.5, M.sin(a) * 7.5, n >= 4 ? 0.82 : 0.88, n));
       });
     }
   }

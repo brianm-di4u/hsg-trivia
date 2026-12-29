@@ -74,7 +74,7 @@ body[data-theme="dark"] .dest.lm:not(.sel) { border-left-color: var(--color-rewa
 #board-tools { position: absolute; right: 8px; top: 8px; display: none; }
 #board-tools .btn { min-width: 44px; min-height: 44px; background: var(--page-bg); box-shadow: var(--focus-ring, 0 0 transparent), 0 2px 8px rgba(0, 0, 0, 0.25); }
 body.scene-game #board-tools { display: block; }
-body:not(.scene-game) #stage::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, var(--scrim) 30%, rgba(16, 20, 18, 0.66)); opacity: 0.82; }
+body:not(.scene-game) #stage::after { content: ""; position: absolute; inset: 0; background: radial-gradient(at 50% 45%, var(--scrim) 30%, #101412a8); opacity: 0.82; }
 body.scene-game #stage { right: var(--panel-w); }
 
 /* ---------- pages ---------- */
