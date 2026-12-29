@@ -431,8 +431,10 @@ body[data-theme="dark"] :is(:is(.mcard.passport, .mcard.trolley-list).has-more .
 @media (max-width: 760px) { #panel { --ppb: calc(10px + var(--sab)); } #panel:has(.rolled) { --ppb: calc(6px + var(--sab)); } }
 @media (orientation: landscape) and (max-height: 520px) { #panel { --ppb: 6px; } #panel.has-more::after { height: 22px; padding-bottom: 0; } }
 .page:not(#scene-setup, #scene-win, #scene-quiz) { padding-bottom: 0; scroll-padding-bottom: 36px; }
-.page-card:not(.setup-card, .win-card) { margin-bottom: 0; padding-bottom: 26px; --px: var(--space-6); }
-.mcard:not(.passport, .trolley-list, .summit) { padding-bottom: 26px; --px: 20px; }
+.page-card { --px: var(--space-6); }
+.page-card:not(.setup-card, .win-card) { margin-bottom: 0; padding-bottom: 26px; }
+.mcard { --px: 20px; }
+.mcard:not(.passport, .trolley-list, .summit) { padding-bottom: 26px; }
 #modal.dock .mcard { --px: 14px; }
 :is(.mcard:not(.passport, .trolley-list), .page-card:not(.setup-card, .win-card)).has-more { padding-bottom: 0; }
 :is(.mcard:not(.passport, .trolley-list), .page-card:not(.setup-card, .win-card)).has-more::after {
