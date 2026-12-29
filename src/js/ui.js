@@ -508,23 +508,24 @@ function syncDests() {
   const p = $('#panel'), d = p?.querySelector('.dests');
   if (!d) return;
   const f = d.closest('.panel-fold'), rows = [...d.children], st = d.style;
-  st.maxHeight = ''; st.removeProperty('--dest-min'); if (f) f.style.maxHeight = '';
+  st.maxHeight = ''; st.removeProperty('--dest-min'); if (f) f.style.maxHeight = f.style.minHeight = '';
   if (innerWidth > 760 || innerWidth > innerHeight && innerHeight <= 520 || !rows.length || p.clientHeight <= 0) return updateDestsCue(d);
   const a = d.parentElement, cs = getComputedStyle, g = px(cs(a).rowGap), dcs = cs(d), pT = px(dcs.paddingTop), pB = px(dcs.paddingBottom);
   if (f) f.style.maxHeight = 'none';
-  const bot = p.getBoundingClientRect().top + p.clientTop - p.scrollTop + p.clientHeight - px(cs(p).paddingBottom) - (hasMore(p) ? 18 : 0);
-  const c = a.querySelector('.coach'), av0 = Math.floor(bot - d.getBoundingClientRect().top - (c && px(cs(c).marginTop) < 50 ? c.offsetHeight + g : 0));
-  const nat = d.scrollHeight;
-  if (nat <= av0 + 1) { if (f) f.style.maxHeight = ''; return updateDestsCue(d); }
-  d.classList.add('has-more');
-  const cue = a.querySelector('.dests-cue'), av = Math.floor(av0 - (cue ? cue.offsetHeight + g : 0));
-  const snap = (i) => i + 1 < rows.length ? Math.min(rows[i].offsetTop + rows[i].offsetHeight + pB, rows[i + 1].offsetTop - 1) : nat;
-  let k = 0;
-  for (let i = 0; i < rows.length - 1 && snap(i) <= av; i++) k = i + 1;
-  if (k === 1) { const w = Math.min(Math.max(...rows.map((r) => r.offsetHeight)), av - pT - pB); if (w > rows[0].offsetHeight) st.setProperty('--dest-min', `${w}px`); }
-  if (f) f.style.maxHeight = k >= 1 ? '' : 'none';
-  st.maxHeight = `${snap(Math.max(0, k - 1))}px`;
+  const mP = hasMore(p), pC = cs(p), cH = mP ? (p.classList.add('has-more'), px(cs(p, '::after').height)) : 0;
+  const pBot = p.getBoundingClientRect().top + p.clientTop - p.scrollTop + p.clientHeight, bot = pBot - (mP ? Math.max(24, Math.ceil(cH) + 2) : px(pC.paddingBottom));
+  const c = a.querySelector('.coach'), av0 = Math.floor(bot - d.getBoundingClientRect().top - (c && px(cs(c).marginTop) < 50 ? c.offsetHeight + g : 0)), nat = d.scrollHeight;
+  if (nat <= av0 + 1) { if (f) f.style.maxHeight = ''; } else {
+    d.classList.add('has-more');
+    const cue = a.querySelector('.dests-cue'), av = Math.floor(av0 - (cue ? cue.offsetHeight + g : 0));
+    const snap = i => i + 1 < rows.length ? Math.min(rows[i].offsetTop + rows[i].offsetHeight + pB, rows[i + 1].offsetTop - 1) : nat;
+    let k = 0; for (let i = 0; i < rows.length - 1 && snap(i) <= av; i++) k = i + 1;
+    if (k === 1) { const w = Math.min(Math.max(...rows.map(r => r.offsetHeight)), av - pT - pB); if (w > rows[0].offsetHeight) st.setProperty('--dest-min', `${w}px`); }
+    if (f) f.style.maxHeight = k >= 1 ? '' : 'none';
+    st.maxHeight = `${snap(Math.max(0, k - 1))}px`;
+  }
   updateDestsCue(d);
+  if (mP && f) { const nx = f.nextElementSibling, nr = nx?.getBoundingClientRect(), at = pBot - cH; if (d.classList.contains('has-more') || nr && nr.top < at && nr.bottom > at + 1) f.style.minHeight = `${Math.max(0, Math.ceil(p.clientHeight - cH - px(pC.paddingTop)))}px`; }
 }
 
 const PAGE_SCROLL_CUES = [

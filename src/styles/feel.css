@@ -423,6 +423,7 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
   box-shadow: 0 -8px 12px -6px rgba(31, 42, 36, 0.28);
   font: 700 clamp(11px, 0.72rem, 12.5px)/1.15 var(--font-sans); color: var(--color-muted); pointer-events: none;
 }
+#panel.has-more:has(.dests.has-more)::after { content: "More below (tools & log) ↓"; }
 @media (max-width: 760px) { #panel { --ppb: calc(10px + var(--sab)); } #panel:has(.rolled) { --ppb: calc(6px + var(--sab)); } }
 @media (orientation: landscape) and (max-height: 520px) { #panel { --ppb: 6px; } #panel.has-more::after { height: 22px; padding-bottom: 0; } }
 .page:not(#scene-setup):not(#scene-win):not(#scene-quiz) { padding-bottom: 0; scroll-padding-bottom: 36px; }
