@@ -222,6 +222,8 @@ export function markDestination(index) {
 }
 
 const PIN_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>';
+const actStop = () => (ui.input === 'keys' ? 'Select' : tapWord());
+const prevBtn = (id, n, on) => `<button type="button" class="btn ghost icon preview-btn" data-act="preview-stop" data-arg="${id}" data-key="preview:${id}" aria-label="Preview ${esc(n.name)} on map" aria-pressed="${on}" title="Show on map">${PIN_SVG}<span>Map</span></button>`;
 function activeTravelOffer(t) {
   if (G.state.scene !== 'game' || !t || ui.menuOpen || ui.confirm || ui.saveConflict || ui.crash) return null;
   const p = Game.cur();
@@ -1199,15 +1201,16 @@ function modalHTML() {
         const badge = c ? ico(c.icon, c.color, c.ink, 22, '', true) : ico('trailhead', '', 'currentColor', 22);
         const sub = c ? `${esc(c.id)}${dn && dn !== n.name ? ' · ' + esc(dn) : ''} <span class="wdist">${plural(hops(p.node, id, false), 'space')} away</span>` : `${hops(id, TOWER, true)} movement points to Tower · ends turn`;
         const main = `<button class="btn listb" data-act="warp" data-arg="${id}" data-key="warp:${id}" aria-current="${on}"${ai ? ' disabled' : ''}${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${badge}<span class="dtext"><span class="dname">${esc(n.name)}</span><small class="dsub">${sub}</small></span></button>`;
-        const prev = ai ? '' : `<button type="button" class="btn ghost icon preview-btn" data-act="preview-stop" data-arg="${id}" data-key="preview:${id}" aria-label="Preview ${esc(n.name)} on map" aria-pressed="${on}" title="Show on map">${PIN_SVG}</button>`;
+        const prev = ai ? '' : prevBtn(id, n, on);
         return `<div class="travel-row${on ? ' sel' : ''}">${main}${prev}</div>`;
       }).join('');
       const heading = onlyTh ? 'Warp to the trailhead' : hasTh ? 'Warp to the trailhead or a landmark' : 'Warp to a landmark';
+      const v = actStop();
       const lead = onlyTh
-        ? 'You hold all eight stamps. Warp to the Grand Promenade trailhead for the mountain climb — your turn ends there with no landmark question.'
+        ? `All eight stamps held. ${v} the Grand Promenade trailhead to warp (ends turn, no landmark question), or use Map to preview.`
         : hasTh
-          ? 'Your stamp target is met. Warp to the Grand Promenade trailhead for the mountain climb (your turn ends there with no landmark question), or pick an unstamped landmark for its question.'
-          : 'Pick a landmark you don’t have yet. You’ll answer its question right away.';
+          ? `Stamp target met. ${v} the Grand Promenade trailhead (ends turn, no landmark question) or a landmark to warp, or use Map to preview.`
+          : `${v} a landmark to warp and answer its question, or use Map to preview it.`;
       return `<div class="mcard map-list warp-list"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">${heading}</h2></div><p>${lead}</p><div class="list">${list}</div></div>`;
     }
     case 'postcard': {
@@ -1281,10 +1284,9 @@ function trolleyHTML() {
     const near = !el ? Game.nearestStampFrom(id, p) : null;
     const goal = near ? `${plural(near.spaces, 'space')} to ${NODES[near.id].name}` : `${plural(hops(id, TOWER, true), 'movement point')} to Tower`;
     const main = `<button class="btn listb" data-act="trolley" data-arg="${id}" data-key="trolley:${id}" aria-current="${on}"${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${ico('trolley', '', 'currentColor', 22)}<span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${esc(goal)}</span><span class="dsub"><small>${esc(dist)}</small> · ${plural(ECON.TROLLEY_COST, 'ticket')} · ends turn</span></span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
-    const prev = `<button type="button" class="btn ghost icon preview-btn" data-act="preview-stop" data-arg="${id}" data-key="preview:${id}" aria-label="Preview ${esc(n.name)} on map" aria-pressed="${on}" title="Show on map">${PIN_SVG}</button>`;
-    return `<div class="travel-row${on ? ' sel' : ''}">${main}${prev}</div>`;
+    return `<div class="travel-row${on ? ' sel' : ''}">${main}${prevBtn(id, n, on)}</div>`;
   }).join('');
-  return `<div class="mcard map-list trolley-list"><div class="mhead">${ico('trolley', '#1F2F5C', '#FFFFFF', 44)}<h2 id="mtitle">Ride the trolley</h2></div><p>Pay 2 tickets to ride to another stop. Your turn ends there.</p><div class="list">${list}</div><div class="mfoot">${btn('close-modal', 'Cancel', { cls: 'ghost', hint: 'Esc' })}</div></div>`;
+  return `<div class="mcard map-list trolley-list"><div class="mhead">${ico('trolley', '#1F2F5C', '#FFFFFF', 44)}<h2 id="mtitle">Ride the trolley</h2></div><p>${actStop()} a stop to ride (2 tickets · ends turn), or use Map to preview it.</p><div class="list">${list}</div><div class="mfoot">${btn('close-modal', 'Cancel', { cls: 'ghost', hint: 'Esc' })}</div></div>`;
 }
 
 // Drawn straight into the dialog layer: update() may be the very thing that is failing.
