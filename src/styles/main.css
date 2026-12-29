@@ -7,7 +7,7 @@
   --color-success: #2E6A3C; --color-danger: #9A2A1C; --color-reward: #9E6B12; --color-reward-trim: #E5B94C;
   --color-selected: #1E5C8A; --color-highlight: #D9A23A; --color-border: #CDBF9F;
   --card-bg: #FBF6EA; --card-text: #1F2F5C; --card-muted: #4A5675; --card-edge: #E3D5B5;
-  --page-bg: rgba(242, 239, 232, 0.985); --scrim: rgba(31, 42, 36, 0.45);
+  --page-bg: rgba(242, 239, 232, 0.995); --scrim: rgba(31, 42, 36, 0.45);
   --font-serif-body: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, "Times New Roman", serif;
   --font-serif-victorian: "Old Standard TT", var(--font-serif-body);
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -24,7 +24,7 @@ body[data-theme="dark"] {
   --color-selected: #4FC3FF; --color-highlight: #4FC3FF; --color-border: #3A3550;
   --card-bg: #1F1C2E; --card-text: #D8CFBD; --card-muted: #9A95A0; --card-edge: #3A3550;
   --focus-ink: #fffcf1; --focus-paper: #14203b; --control-edge: #aea9b6;
-  --page-bg: rgba(20, 18, 31, 0.98); --scrim: rgba(0, 0, 0, 0.55);
+  --page-bg: rgba(20, 18, 31, 0.995); --scrim: rgba(0, 0, 0, 0.55);
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -74,7 +74,7 @@ body[data-theme="dark"] .dest.lm:not(.sel) { border-left-color: var(--color-rewa
 #board-tools { position: absolute; right: 8px; top: 8px; display: none; }
 #board-tools .btn { min-width: 44px; min-height: 44px; background: var(--page-bg); box-shadow: var(--focus-ring, 0 0 transparent), 0 2px 8px rgba(0, 0, 0, 0.25); }
 body.scene-game #board-tools { display: block; }
-body:not(.scene-game) #stage::after { content: ""; position: absolute; inset: 0; background: var(--scrim); opacity: 0.35; }
+body:not(.scene-game) #stage::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, var(--scrim) 30%, rgba(16, 20, 18, 0.66)); opacity: 0.82; }
 body.scene-game #stage { right: var(--panel-w); }
 
 /* ---------- pages ---------- */
