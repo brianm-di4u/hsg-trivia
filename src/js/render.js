@@ -1289,28 +1289,39 @@ function draw(st, dt, held = false) {
 
 const cl = (v, a, b) => v < a ? a : v > b ? b : v;
 function paintCall(c, dpr, txt, sx, sy, o) {
-  const { gl, gr, w: vw, h: vh, zoomBox: z } = view, fs = o.fs, lh = fs + 3, pd = o.pd, dk = view.theme === 'dark';
+  const v = view, z = v.zoomBox, fs = o.fs, lh = fs + 3, pd = o.pd, dk = v.theme === 'dark', M = Math;
   c.save(); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.textAlign = 'left'; c.textBaseline = 'top';
   c.font = `600 ${fs}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
-  const mt = s => c.measureText(s).width, iw = Math.max(120, Math.min(o.mw, vw - gl - gr - 16)) - pd * 2;
-  const ls = []; let u = '';
+  const mt = s => c.measureText(s).width, iw = M.max(120, M.min(o.mw, v.w - v.gl - v.gr - 16)) - pd * 2, ls = []; let u = '';
   const ad = (w, d) => { const n = u ? u + d + w : w; if (u && mt(n) > iw) { ls.push(u); u = w; } else u = n; };
-  for (const t of txt.split(' · ')) {
-    if (mt(t) <= iw) ad(t, ' · ');
-    else { if (u) { ls.push(u); u = ''; } for (const w of t.split(' ')) ad(w, ' '); }
-  }
+  for (const t of txt.split(' · ')) { if (mt(t) <= iw) ad(t, ' · '); else { if (u) { ls.push(u); u = ''; } for (const w of t.split(' ')) ad(w, ' '); } }
   if (u) ls.push(u);
-  const w = Math.ceil(Math.max(...ls.map(mt))) + pd * 2, h = ls.length * lh + o.py;
-  const lx = gl + 8, rx = Math.max(lx, vw - gr - 8 - w), by = Math.max(8, vh - 8 - h), cx = cl(sx - w / 2, lx, rx);
-  const av = o.av, cs = [[cx, sy - o.up - h, 0], [cx, sy + o.dn, 8]];
-  if (z) { const l = z.l - w - 2, b = z.b + 2; cs.push([l, sy - o.up - h, 4], [l, sy + o.dn, 12], [cx, Math.max(b, sy + o.dn), 10], [cx, b, 14], [l, 8, 16]); }
-  if (av) cs.push([av.l - w - 4, sy - h / 2, 18], [av.r + 4, sy - h / 2, 18]);
-  const ov = (x, y, q) => q ? Math.max(0, Math.min(x + w, q.r) - Math.max(x, q.l)) * Math.max(0, Math.min(y + h, q.b) - Math.max(y, q.t)) : 0;
-  let x = lx, y = 8, lo = 1e18;
-  for (const [a, b, p] of cs) {
-    const px = cl(a, lx, rx), py = cl(b, 8, by), k = ov(px, py, z) * 1e6 + ov(px, py, av) * 1e3 + p + Math.abs(px + w / 2 - sx) * .05 + Math.abs(py - b) * 2;
-    if (k < lo) { lo = k; x = Math.round(px); y = Math.round(py); }
+  const w = M.ceil(M.max(...ls.map(mt))) + pd * 2, h = ls.length * lh + o.py, lx = v.gl + 8, rx = M.max(lx, v.w - v.gr - 8 - w), by = M.max(8, v.h - 8 - h), cx = cl(sx - w / 2, lx, rx);
+  const av = o.av, sb = o.sb, ob = [], sc = baseScale() * v.cam.z, ar = (x, y, a, b, g, f) => ob.push([x - a, x + a, y - b, y + b, g, f]);
+  if (z) ob.push([z.l, z.r, z.t, z.b, 1e6, 1]);
+  if (av) ob.push([...av, 1e3]);
+  if (sb) ob.push([sb.x - 2, sb.x + sb.w + 2, sb.y - 2, sb.y + sb.h + 2, 1e5, 1]);
+  for (const k of v.travelMarks?.tickets || []) {
+    ar(k.x, k.y, 11, 11, 1e5, 1);
+    if (k.star) ar(k.sx, k.sy, 5, 5, 1e5, 1);
+    const n = NODES[k.id];
+    if (n) { const [a, b] = worldToScreen(n.x, n.y), r = (spaceR(n) + 6) * sc; ar(a, b, r, r * SQ, 1e4); }
   }
+  let x = lx, y = 8, lo = 1e18, bt = 1;
+  const ev = (a, b, p) => {
+    const px = M.round(cl(a, lx, rx)), py = M.round(cl(b, 8, by)); let ho = 0, to = 0;
+    for (const q of ob) { const m = M.max(0, M.min(px + w, q[1]) - M.max(px, q[0])) * M.max(0, M.min(py + h, q[3]) - M.max(py, q[2])); if (m) { ho += m * q[4]; if (q[5]) to += m; } }
+    const k = ho + p + (M.abs(px + w / 2 - sx) + M.abs(py + h / 2 - sy)) * .05 + M.abs(py - b) * 2;
+    if (k < lo) { lo = k; x = px; y = py; bt = to; }
+  };
+  const yt = sy - o.up - h, yd = sy + o.dn, ym = sy - h / 2;
+  ev(cx, yt, 0); ev(cx, yd, 8);
+  for (const a of [(av ? av[0] : sx) - w - 4, (av ? av[1] : sx) + 4]) { ev(a, yt, 14); ev(a, yd, 16); ev(a, ym, 18); }
+  if (lo >= 1e4) {
+    for (const q of ob) for (const a of [q[0] - w - 4, q[1] + 4, cx]) for (const b of [q[2] - h - 4, q[3] + 4, yt, yd, ym]) ev(a, b, 24);
+    for (const a of [lx, cx, rx]) for (const b of [8, by / 2, by]) ev(a, b, 30);
+  }
+  if (o.sup && bt) { c.restore(); return null; }
   if (o.a != null) c.globalAlpha = o.a;
   c.fillStyle = dk ? '#2a2433' : '#FBF6EA'; c.strokeStyle = o.st || (dk ? '#E8DFCC' : '#1F2F5C'); c.lineWidth = o.lw;
   roundRect(c, x, y, w, h, o.r); c.fill(); c.stroke();
@@ -1334,16 +1345,17 @@ function paintCall(c, dpr, txt, sx, sy, o) {
 const BUBBLE_S = 3.6;
 export function say(p, text) { view.bubble = { id: p.id, text, at: view.time }; markDirty(); }
 function drawBubble(ctx, dpr, trail) {
-  const b = view.bubble, age = view.time - b.at, p = trail.players.find(x => x.id === b.id);
-  if (age > BUBBLE_S || !p) { view.bubble = view.bubbleBox = null; return; }
-  if (view.stageCovered) { view.bubbleBox = null; return; }
+  const v = view, M = Math, T = TOK, b = v.bubble, age = v.time - b.at, p = trail.players.find(x => x.id === b.id);
+  if (age > BUBBLE_S || !p) { v.bubble = v.bubbleBox = null; return; }
+  if (v.stageCovered) { v.bubbleBox = null; return; }
   const li = tokenLayout(trail).find(x => x.p.id === p.id), tp = li || tokenPos(p), sc = li ? li.scale : 1;
-  const [sx, sy] = worldToScreen(tp.x, tp.y - (tp.lift || 0)), s = baseScale() * view.cam.z;
-  const off = sx < view.gl || sx > view.w - view.gr || sy < 0 || sy > view.h;
-  const k = s * TOK.r * sc / TOK.unit, av = off ? null : { l: sx - TOK.fx * k - 3, r: sx + (TOK.w - TOK.fx) * k + 3, t: sy - TOK.fy * k - 3, b: sy + (TOK.h - TOK.fy) * k + 3 };
-  const dx = sx - view.w / 2, dy = sy - view.h / 2, dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? '←' : '→') : (dy < 0 ? '↑' : '↓');
-  const txt = off ? `${dir} ${p.name}: ${b.text}` : b.text, ax = off ? cl(sx, view.gl + 8, view.w - view.gr - 8) : sx, ay = off ? cl(sy, 8, view.h - 8) : sy;
-  view.bubbleBox = { id: p.id, name: p.name, off, dir: off ? dir : '', ...paintCall(ctx, dpr, txt, ax, ay, { fs: 13, pd: 8, py: 12, mw: 210, lw: 2.5, r: 9, st: p.color === '#F4F1EA' ? '#8C877C' : p.color, a: view.reduced ? 1 : cl(Math.min(age / .15, (BUBBLE_S - age) / .4), 0, 1), up: off ? 0 : Math.max(30, TOK.fy * k + 10), dn: off ? 0 : Math.max(20, (TOK.h - TOK.fy) * k + 12), av, tail: !off }) };
+  const [sx, sy] = worldToScreen(tp.x, tp.y - (tp.lift || 0)), k = baseScale() * v.cam.z * T.r * sc / T.unit;
+  const off = sx < v.gl || sx > v.w - v.gr || sy < 0 || sy > v.h;
+  const av = off ? null : [sx - T.fx * k - 3, sx + (T.w - T.fx) * k + 3, sy - T.fy * k - 3, sy + (T.h - T.fy) * k + 3];
+  const dx = sx - v.w / 2, dy = sy - v.h / 2, dir = M.abs(dx) > M.abs(dy) ? (dx < 0 ? '←' : '→') : (dy < 0 ? '↑' : '↓');
+  const txt = off ? `${dir} ${p.name}: ${b.text}` : b.text, ax = off ? cl(sx, v.gl + 8, v.w - v.gr - 8) : sx, ay = off ? cl(sy, 8, v.h - 8) : sy;
+  const box = paintCall(ctx, dpr, txt, ax, ay, { fs: 13, pd: 8, py: 12, mw: 210, lw: 2.5, r: 9, st: p.color === '#F4F1EA' ? '#8C877C' : p.color, a: v.reduced ? 1 : cl(M.min(age / .15, (BUBBLE_S - age) / .4), 0, 1), up: off ? 0 : M.max(30, T.fy * k + 10), dn: off ? 0 : M.max(20, (T.h - T.fy) * k + 12), av, tail: !off, sup: trail.phase === 'choose' && trail.players[trail.turn]?.kind === 'human' });
+  v.bubbleBox = box ? { id: p.id, name: p.name, off, dir: off ? dir : '', ...box } : null;
 }
 
 let TABLE = null;
@@ -2206,8 +2218,8 @@ function drawNudge(ctx) {
 export function setTip(id, text) { if (id == null) { if (view.tip) { view.tip = view.tipBox = null; markDirty(); } return; } if (!view.tip || view.tip.id !== id || view.tip.text !== text) { view.tip = { id, text }; markDirty(); } }
 function drawTip(ctx, dpr) {
   const tp = view.tip, n = NODES[tp.id]; if (!n) { view.tipBox = null; return; }
-  const [sx, sy] = worldToScreen(n.x, n.y), nr = spaceR(n) * baseScale() * view.cam.z;
-  view.tipBox = { id: tp.id, text: tp.text, ...paintCall(ctx, dpr, tp.text, sx, sy, { fs: view.w <= 420 ? 12 : 13, pd: 9, py: 10, mw: 360, lw: 1.8, r: 8, up: nr * SQ + 10, dn: nr * SQ + 10, av: { l: sx - nr, r: sx + nr, t: sy - nr * SQ, b: sy + nr * SQ } }) };
+  const [sx, sy] = worldToScreen(n.x, n.y), nr = spaceR(n) * baseScale() * view.cam.z, d = nr * SQ;
+  view.tipBox = { id: tp.id, text: tp.text, ...paintCall(ctx, dpr, tp.text, sx, sy, { fs: view.w <= 420 ? 12 : 13, pd: 9, py: 10, mw: 360, lw: 1.8, r: 8, up: d + 10, dn: d + 10, av: [sx - nr, sx + nr, sy - d, sy + d], sb: view.bubbleBox }) };
 }
 export const towerTop = () => { const t = towerTopY(); return t ? { x: t[0], y: t[1] } : { x: NODES[TOWER].x, y: NODES[TOWER].y - 40 }; };
 export { START, ADJ };
