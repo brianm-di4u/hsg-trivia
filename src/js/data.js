@@ -80,7 +80,7 @@ export function pickQuestion(rng, asked, { category, eras, difficulty, strict = 
   const excluded = exclude ? new Set(exclude) : null;
   const used = new Set(asked);
   const want = difficulty || weightedPick(diffWeights(skill), rng);
-  const order = { easy: ['easy', 'medium', 'hard'], medium: ['medium', 'easy', 'hard'], hard: ['hard', 'medium', 'easy'] }[want];
+  const order = { easy: ['easy', 'medium', 'hard'], medium: recycleTier && skill >= 0.54 ? ['medium', 'hard', 'easy'] : ['medium', 'easy', 'hard'], hard: ['hard', 'medium', 'easy'] }[want];
   const pickFrom = (list, diff) => {
     const about = place ? list.filter((q) => isAbout(q, place)) : [];
     const localN = about.length && about.length < list.length ? base.filter((q) => q.difficulty === diff && isAbout(q, place)).length : about.length;

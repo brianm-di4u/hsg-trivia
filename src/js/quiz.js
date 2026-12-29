@@ -63,8 +63,8 @@ export function next() {
     const exclude = new Set(q.ids);
     for (const r of q.results) if (r && r.id) exclude.add(r.id);
     const category = q.cats?.[q.idx], difficulty = quizDifficulty(q.skill);
-    src = (category && pickQuestion(G.rng, G.state.asked, { eras, category, difficulty, exclude, recycleTier: true }))
-      || pickQuestion(G.rng, G.state.asked, { eras, difficulty, exclude, recycleTier: true });
+    const opt = { eras, difficulty, exclude, recycleTier: true, skill: q.skill };
+    src = (category && pickQuestion(G.rng, G.state.asked, { ...opt, category })) || pickQuestion(G.rng, G.state.asked, opt);
     if (src) q.ids.push(src.id);
     G.hooks.seen();
   }
