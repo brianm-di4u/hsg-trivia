@@ -69,8 +69,9 @@ const eraTag = (id) => (ERA[id] ? ERA[id].name + (ERA[id].start > 0 ? ` ${ERA[id
 const DIST_OF = Object.fromEntries(DISTRICTS.map((d) => [d.cat, d]));
 const SUBJECT_ART = [
   [/arlington/i, 'central', 'Central Avenue'], [/mountain tower|hot springs mountain/i, 'tower', 'Hot Springs Mountain'],
-  [/oaklawn|racing|derby|thoroughbred|jockey/i, 'oaklawn', 'Oaklawn'], [/bathhouse|bath house|bathhouse row|fordyce|quapaw|buckstaff|maurice|superior|ozark|lamar|hale bath/i, 'row', 'Bathhouse Row'],
-  [/lake (ouachita|hamilton|catherine)|garvan|\bdam\b|fishing|bass/i, 'lakes', 'The Lakes'], [/whittington|ballpark|spring training|baseball|majestic park|fogel|ban johnson/i, 'ballfields', 'The Ballfields'],
+  [/oaklawn|racing|derby|thoroughbred|jockey/i, 'oaklawn', 'Oaklawn'], [/lake (ouachita|hamilton|catherine)|garvan|\bdam\b|fishing|bass/i, 'lakes', 'The Lakes'],
+  [/bathhouse|bath house|(?<!samuel\s+)fordyce|quapaw|buckstaff|maurice(?!\s+jennings)|superior|ozark|lamar|hale bath/i, 'row', 'Bathhouse Row'],
+  [/whittington|ballpark|spring training|baseball|majestic park|fogel|ban johnson/i, 'ballfields', 'The Ballfields'],
   [/happy hollow|mcleod/i, 'hollow', 'Happy Hollow'], [/park avenue|motor court|motel|velda rose/i, 'park', 'Park Avenue'], [/bridge street|parade/i, 'bridge', 'Bridge Street'],
 ];
 function cardArt(q) {
