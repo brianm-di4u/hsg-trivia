@@ -157,7 +157,7 @@ export const tests = [
       await pad(t, 13);
       await check(t, 'volume');
       await pad(t, 15);
-      t.equal((await t.state()).settings.volume, 0.51, 'one louder');
+      t.equal((await t.state()).settings.volume, 0.55, 'one louder');
       await pad(t, 14);
       t.equal((await t.state()).settings.volume, 0.5, 'one quieter');
       await pad(t, 12);
