@@ -63,7 +63,12 @@ export const tests = [
       await t.checkLayout();
       await t.game('act', 'roll', 4);
       await phase(t, 'choose');
+      const pre = await t.page.evaluate(() => ({ idle: window.__game.isIdle(), st: window.__game.getState() }));
+      if (!pre.st.ui.reduced && pre.st.ui.rings < 1) t.equal(pre.idle, false, 'isIdle stays false while full-motion choose rings fade in');
       await t.shot('04-destinations');
+      const post = await t.state();
+      t.equal(post.ui.rings, 1, '04-destinations captured after choose rings reach full opacity');
+      if (post.ui.theme !== 'dark') t.equal(post.ui.choiceScrim, 0.14, '04-destinations captured with Day choice scrim at 0.14');
     },
   },
   {
