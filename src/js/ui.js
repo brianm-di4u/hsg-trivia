@@ -593,14 +593,20 @@ if (typeof document !== 'undefined') {
 // Measure the labels in the actual typeface and available columns. A word
 // that cannot fit intact, or a third line, puts the whole set in one column.
 export function fitChoices() {
-  const grid = document.querySelector('.qcard .answers');
-  if (grid && grid.clientWidth) {
-    grid.classList.add('pairs');
-    const fits = [...grid.querySelectorAll('.atext')].every(el =>
-      el.scrollWidth <= el.clientWidth && el.clientHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1);
-    grid.classList.toggle('pairs', fits);
+  const g = $('.qcard .answers'), cs = getComputedStyle;
+  if (g?.clientWidth) {
+    g.classList.add('pairs');
+    g.classList.toggle('pairs', [...g.querySelectorAll('.atext')].every(e =>
+      e.scrollWidth <= e.clientWidth && e.clientHeight <= 2 * px(cs(e).lineHeight) + 1));
   }
+  const d = $('#modal.dock .qcard'), c = d?.querySelector('.coach');
+  if (c) c.style.marginTop = '';
   syncScrollCue();
+  if (c && !d.scrollTop) {
+    const b = Math.min(innerHeight, d.getBoundingClientRect().bottom), r = c.getBoundingClientRect();
+    if (r.top < b - 1 && r.bottom > b + 1) c.style.marginTop = `${px(cs(c).marginTop) + Math.ceil(b - r.top) + 2}px`;
+    if (ui.coachCur === 2 && !coachPaused() && coachInView('answer')) ui.coachSeen = true;
+  }
 }
 
 function focusFirst(root) {
@@ -1826,7 +1832,7 @@ const tapWord = () => (ui.input === 'touch' ? 'Tap' : 'Click');
 const COACH = [
   { id: 'goal', at: 'panel', due: (ph) => ph === 'roll', text: (t) => `Goal: win ${t.target} stamps at gold-ring landmarks, then climb the Tower.` },
   { id: 'move', at: 'panel', due: (ph) => ph === 'choose', text: () => (ui.input === 'keys' ? 'Press a number, or use arrows and Enter, to move there.' : `${tapWord()} a lit space on the map, or a numbered button.`) },
-  { id: 'answer', at: 'modal', due: (ph) => ph === 'question', text: () => (ui.input === 'keys' ? 'Press A to D to answer. Landmark answers also pay stamps.' : `${tapWord()} an answer. Landmark answers also pay stamps.`) },
+  { id: 'answer', at: 'modal', due: (ph) => ph === 'question' && G.state.question?.purpose !== 'summit', text: () => (ui.input === 'keys' ? 'Press A to D to answer. Landmark answers also pay stamps.' : `${tapWord()} an answer. Landmark answers also pay stamps.`) },
   { id: 'tickets', at: 'panel', due: (ph) => ph === 'roll', text: () => 'Tickets buy re-rolls, 50/50 hints and trolley rides.' },
 ];
 // Test hook: the words of every tip for an input kind ('touch', 'mouse' or 'keys').
@@ -1850,15 +1856,12 @@ export const objective = (t) => {
 // Moves the tips along with the game and returns the one to show now (or null). A tip that was shown is over once its moment has passed;
 // one that never came is passed over if the next one's moment is here.
 function coachInView(id) {
-  if (typeof document === 'undefined') return false;
-  const el = document.querySelector(`.coach[data-tip="${id}"]`);
+  const el = typeof document < 'u' && $(`.coach[data-tip="${id}"]`);
   if (!el) return false;
   const r = el.getBoundingClientRect();
   if (r.width <= 0 || r.height <= 0) return false;
-  const host = el.closest('#panel, .qcard, .sheet');
-  const hr = host ? host.getBoundingClientRect() : { top: 0, bottom: innerHeight };
-  const top = Math.max(0, hr.top), bot = Math.min(innerHeight, hr.bottom);
-  return r.bottom > top + 8 && r.top < bot - 8;
+  const hr = el.closest('#panel,.qcard,.sheet')?.getBoundingClientRect();
+  return Math.min(r.bottom, innerHeight, hr ? hr.bottom : innerHeight) - Math.max(r.top, 0, hr ? hr.top : 0) >= Math.min(32, r.height / 2);
 }
 function coachPaused() {
   const sc = G.state?.scene;
@@ -1868,13 +1871,17 @@ const cPop = b => (b & 1) + (b >> 1 & 1) + (b >> 2 & 1) + (b >> 3 & 1);
 function coachReset(all) {
   const u = ui;
   u.coachCur = -1; u.coachAt = u.coachElapsed = 0; u.coachSeen = false;
-  if (all) { u.coachBits = u.coachStep = 0; u.coachSaid = ''; u.coachDone = false; }
+  if (all) { u.coachBits = u.coachStep = u.coachAns = 0; u.coachAnsQ = null; u.coachSaid = ''; u.coachDone = false; }
 }
 function coachNow() {
   const st = G.state, t = st.trail, u = ui;
   if (st.settings.seenCoach !== false || st.mode !== 'trail' || st.scene !== 'game' || !t || t.phase === 'over' || Game.cur().kind !== 'human') return null;
-  const ph = t.phase, p = coachPaused();
+  const ph = t.phase, p = coachPaused(), q = st.question;
   let c = u.coachCur, b = u.coachBits | 0;
+  if (!(b & 4) && ph === 'feedback' && (q?.chosen ?? -1) >= 0 && q !== u.coachAnsQ) {
+    u.coachAnsQ = q;
+    if ((u.coachAns = (u.coachAns | 0) + 1) >= 2) b |= 4;
+  }
   if (c >= 0) {
     if (b & 1 << c) { coachReset(); c = -1; }
     else {
