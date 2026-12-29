@@ -1805,9 +1805,10 @@ function settingsHTML() {
     : activeTrail
       ? 'In Trail Game, timer changes apply to future questions (marking the trip as mixed). Quizzes keep their starting timer until the next quiz.'
       : 'Quizzes keep their starting timer; changes apply to the next quiz. In Trail Game, changes apply to future questions.';
+  const vol = Math.round(s.volume * 100);
   return `<div class="page-card settings-card"><h2>Settings</h2>${saveWarn()}`
     + seg('sound', 'Sound')
-    + `<label class="slider">Volume <input type="range" min="0" max="100" value="${Math.round(s.volume * 100)}" data-key="volume" data-setting="volume" aria-label="Volume"></label>`
+    + `<label class="slider">Volume <input type="range" min="0" max="100" step="1" value="${vol}" data-key="volume" data-setting="volume" aria-label="Volume"><output class="slider-val">${vol}%</output></label>`
     + seg('effects', 'Sound effects') + seg('music', 'Music') + seg('ambience', 'Ambience')
     + seg('softSteam', 'Steam sound', [[false, 'Classic'], [true, 'Softer']])
     + (canVibrate() ? seg('haptics', 'Vibration') : '')

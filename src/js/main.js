@@ -866,7 +866,7 @@ function wireInput() {
     const el = e.target;
     if (el.dataset.seat !== undefined) { ui.setup.seats[+el.dataset.seat].name = el.value; }
     // While dragging, only the sound follows; the setting is saved once, on 'change'.
-    if (el.dataset.setting === 'volume') { G.state.settings.volume = el.value / 100; setAudio({ on: G.state.settings.sound, volume: G.state.settings.volume }); }
+    if (el.dataset.setting === 'volume') { G.state.settings.volume = el.value / 100; setAudio({ on: G.state.settings.sound, volume: G.state.settings.volume }); const o = el.nextElementSibling; if (o) o.textContent = el.value + '%'; }
   });
   document.addEventListener('change', (e) => {
     const el = e.target;
@@ -1181,7 +1181,7 @@ function stepControl(root, dir) {
 function adjustControl(el, dir) {
   const before = el.value;
   if (el.matches('select')) el.selectedIndex = Math.max(0, Math.min(el.length - 1, el.selectedIndex + dir));
-  else el.stepUp(dir);
+  else el.stepUp(dir * 5);
   if (before === el.value) return;
   el.dispatchEvent(new Event('input', { bubbles: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
