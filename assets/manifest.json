@@ -153,13 +153,13 @@
   "file": "board-night.webp",
   "w": 3200,
   "h": 2723,
-  "bytes": 643336
+  "bytes": 637334
  },
  "board-night-lo": {
   "file": "board-night-lo.webp",
   "w": 1600,
   "h": 1362,
-  "bytes": 235306
+  "bytes": 230846
  },
  "pawn-circle": {
   "file": "pawn-circle.webp",

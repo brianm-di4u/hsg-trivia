@@ -221,7 +221,7 @@ const paintBoard = async (o) => {
     // lit windows: the painting's own dark panes (its darkest, bluest pixels) glow warm, so each landmark keeps its
     // detail; then a little lamplight pools at its door
     for (const s of placed) {
-      if (!s.im) continue;
+      if (!s.im || s.file === 'blakely-dam') continue;
       const c = document.createElement('canvas'); c.width = s.im.width; c.height = s.im.height; const x = c.getContext('2d', { willReadFrequently: true });
       x.drawImage(s.im, 0, 0); const id = x.getImageData(0, 0, c.width, c.height), d = id.data;
       for (let i = 0; i < d.length; i += 4) {
