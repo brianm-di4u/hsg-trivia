@@ -394,6 +394,7 @@ body[data-theme="dark"] .qcard.has-more { box-shadow: inset 0 -16px 16px -10px r
   position: relative; z-index: 2;
   box-shadow: 0 -10px 16px -4px rgba(31, 42, 36, 0.28), 0 6px 20px rgba(0, 0, 0, 0.2);
 }
+.sheet { scroll-padding-bottom: 30px; }
 .sheet:has(.mcard.passport) { scroll-padding-bottom: 68px; }
 #modal.dock .sheet:has(.trolley-list) { scroll-padding-bottom: 64px; }
 .mcard.trolley-list { padding-bottom: 0; }
@@ -401,16 +402,18 @@ body[data-theme="dark"] .qcard.has-more { box-shadow: inset 0 -16px 16px -10px r
   position: sticky; bottom: 0; z-index: 2; background: var(--card-bg); border-top: 1px solid var(--card-edge);
   margin: 10px -14px 0; padding: 8px 14px; border-radius: 0 0 calc(var(--radius-lg) - 2px) calc(var(--radius-lg) - 2px);
 }
-.mcard.passport.has-more .mfoot, .mcard.trolley-list.has-more .mfoot, .setup-card.has-more > .row, .win-card.has-more > .row {
+:is(.mcard.passport, .mcard.trolley-list).has-more .mfoot, .vane-copy.has-more + .mfoot, :is(.setup-card, .win-card).has-more > .row {
   position: sticky; z-index: 2;
   box-shadow: 0 -10px 12px -8px rgba(31, 42, 36, 0.34);
 }
 body[data-theme="dark"] .qcard.has-more + .mfoot { box-shadow: 0 -10px 18px -4px rgba(0, 0, 0, 0.65), 0 6px 20px rgba(0, 0, 0, 0.35); }
-body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list.has-more .mfoot, .setup-card.has-more > .row, .win-card.has-more > .row, #panel.has-more::after) { box-shadow: 0 -10px 14px -8px rgba(0, 0, 0, 0.72); }
-.qcard.has-more + .mfoot::before, .mcard.passport.has-more .mfoot::before, .mcard.trolley-list.has-more .mfoot::before, .win-card.has-more > .row::before {
+body[data-theme="dark"] :is(:is(.mcard.passport, .mcard.trolley-list).has-more .mfoot, .vane-copy.has-more + .mfoot, :is(.setup-card, .win-card).has-more > .row, #panel.has-more::after) { box-shadow: 0 -10px 14px -8px rgba(0, 0, 0, 0.72); }
+:is(.qcard, .vane-copy).has-more + .mfoot::before, :is(.mcard.passport, .mcard.trolley-list).has-more .mfoot::before, .win-card.has-more > .row::before {
   content: "More below ↓"; margin-right: auto; font-size: clamp(11px, 0.74rem, 13px);
   font-weight: 700; color: var(--card-muted); white-space: nowrap;
 }
+.vane-copy.has-more + .mfoot { background: var(--card-bg); border-top: 1px solid var(--card-edge); padding-top: 4px; }
+.vane-copy.has-more + .mfoot::before { flex: 1 0 100%; text-align: center; margin: 0; }
 .win-card > .row { padding-top: 23px; row-gap: 4px; }
 .win-card.has-more > .row { padding-top: 4px; }
 .win-card.has-more > .row::before { flex: 1 0 100%; height: 15px; line-height: 15px; text-align: right; color: var(--color-muted); margin: 0; }
@@ -426,21 +429,22 @@ body[data-theme="dark"] :is(.mcard.passport.has-more .mfoot, .mcard.trolley-list
 #panel.has-more:has(.dests.has-more)::after { content: "More below (tools & log) ↓"; }
 @media (max-width: 760px) { #panel { --ppb: calc(10px + var(--sab)); } #panel:has(.rolled) { --ppb: calc(6px + var(--sab)); } }
 @media (orientation: landscape) and (max-height: 520px) { #panel { --ppb: 6px; } #panel.has-more::after { height: 22px; padding-bottom: 0; } }
-.page:not(#scene-setup):not(#scene-win):not(#scene-quiz) { padding-bottom: 0; scroll-padding-bottom: 36px; }
-.page-card:not(.setup-card):not(.win-card) { margin-bottom: 0; padding-bottom: 26px; --px: var(--space-6); }
-.mcard.map-list:not(:has(.mfoot)) { padding-bottom: 26px; }
-:is(.mcard.map-list:not(:has(.mfoot)), .page-card:not(.setup-card):not(.win-card)).has-more { padding-bottom: 0; }
-:is(.mcard.map-list:not(:has(.mfoot)), .page-card:not(.setup-card):not(.win-card)).has-more::after {
+.page:not(#scene-setup, #scene-win, #scene-quiz) { padding-bottom: 0; scroll-padding-bottom: 36px; }
+.page-card:not(.setup-card, .win-card) { margin-bottom: 0; padding-bottom: 26px; --px: var(--space-6); }
+.mcard:not(.passport, .trolley-list, .summit) { padding-bottom: 26px; --px: 20px; }
+#modal.dock .mcard:not(.passport, .trolley-list, .summit) { --px: 14px; }
+:is(.mcard:not(.passport, .trolley-list, .summit), .page-card:not(.setup-card, .win-card)).has-more { padding-bottom: 0; }
+:is(.mcard:not(.passport, .trolley-list, .summit), .page-card:not(.setup-card, .win-card)).has-more::after {
   content: "More below ↓"; position: sticky; bottom: 0; z-index: 2;
   display: flex; align-items: center; justify-content: center;
-  height: 26px; margin: 0 calc(var(--px, 14px) * -1); padding: 0 12px;
+  box-sizing: border-box; height: 26px; margin: 0 calc(var(--px, 14px) * -1); padding: 0 12px;
   background: var(--color-bg); border-top: 1px solid var(--color-border);
   box-shadow: 0 -8px 12px -6px rgba(31, 42, 36, 0.28);
   font: 700 clamp(11px, 0.74rem, 13px)/1.15 var(--font-sans); color: var(--color-muted); pointer-events: none;
 }
-.mcard.map-list:not(:has(.mfoot)).has-more::after { background: var(--card-bg); border-top-color: var(--card-edge); color: var(--card-muted); }
-body[data-theme="dark"] :is(.mcard.map-list:not(:has(.mfoot)), .page-card:not(.setup-card):not(.win-card)).has-more::after { box-shadow: 0 -10px 14px -8px rgba(0, 0, 0, 0.72); }
-@media (max-width: 760px) { .page-card:not(.setup-card):not(.win-card) { --px: 16px; } }
+.mcard:not(.passport, .trolley-list, .summit).has-more::after { background: var(--card-bg); border-top-color: var(--card-edge); color: var(--card-muted); }
+body[data-theme="dark"] :is(.mcard:not(.passport, .trolley-list, .summit), .page-card:not(.setup-card, .win-card)).has-more::after { box-shadow: 0 -10px 14px -8px rgba(0, 0, 0, 0.72); }
+@media (max-width: 760px) { .page-card:not(.setup-card, .win-card) { --px: 16px; } .mcard:not(.passport, .trolley-list, .summit) { --px: 14px; } }
 @media (max-height: 640px) { .title-card { --px: 14px; } }
 .quiz-wrap > .quiz-top { flex: none; margin: 0 0 6px; gap: 4px 10px; padding: 5px 10px; line-height: 1.2; }
 .quiz-wrap .qt-title { flex: 1 1 auto; }

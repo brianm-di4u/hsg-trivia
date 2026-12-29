@@ -450,13 +450,13 @@ export function update() {
     // S4-13: a question takes the panel's place, so the board and the token stay in view while it is open.
     modal.classList.toggle('dock', sc === 'game' && !!sheet.querySelector('.qcard, .map-list'));
     if (changed) {
-      if (sheet.querySelector('.qcard, .map-list, .summit')) sheet.scrollTop = 0;
+      if (ui.menuOpen || sheet.querySelector('.qcard, .map-list, .summit')) sheet.scrollTop = 0;
       if (sheet.querySelector('.qcard')) fitChoices();
-      else if (sheet.querySelector('.mcard.passport, .mcard.map-list')) syncScrollCue(sheet);
       if (!modal.contains(document.activeElement) && !(sheet.querySelector('.map-list') && document.activeElement?.id === 'btn-zoom')) focusFirst(modal);
       if (document.activeElement.matches('.ev:enabled, .events + .order-key + .mfoot button')) revealControl(document.activeElement);
       if (st.question?.removed.length && document.activeElement.matches('.ans:enabled')) revealControl(document.activeElement);
     }
+    if (!sheet.querySelector('.qcard')) syncScrollCue(sheet);
   } else if (was) {
     modal.classList.remove('dock'); modal.hidden = true; last.modal = ''; modal.innerHTML = '';
     const caller = sc === 'game' && ui.caller && $('#panel').querySelector(`[data-key="${CSS.escape(ui.caller)}"]:enabled`);
@@ -550,10 +550,10 @@ export function syncScrollCue(t) {
   if (!t || t.classList?.contains('qcard')) {
     for (const el of t?.classList?.contains('qcard') ? [t] : [...document.querySelectorAll('.qcard')]) el.classList.toggle('has-more', hasMore(el));
   }
-  if (!t || t.classList?.contains('sheet')) {
-    const sc = t?.classList?.contains('sheet') ? t : $('#modal .sheet');
-    const card = sc?.querySelector('.mcard.passport, .mcard.map-list');
-    if (card) card.classList.toggle('has-more', hasMore(sc));
+  if (!t || t.matches?.('.sheet,.vane-copy')) {
+    const sc = t?.matches?.('.sheet') ? t : $('#modal .sheet'), vc = t?.matches?.('.vane-copy') ? t : sc?.querySelector('.vane-copy');
+    if (vc) vc.classList.toggle('has-more', hasMore(vc));
+    else { const c = sc?.querySelector(':scope>.mcard'); if (c) c.classList.toggle('has-more', hasMore(sc)); }
   }
   if (!t || t.matches?.(PAGE_SCROLL_SEL)) {
     for (const [id, sel] of PAGE_SCROLL_CUES) {
@@ -568,7 +568,7 @@ export function syncScrollCue(t) {
 }
 if (typeof document !== 'undefined') {
   document.addEventListener('scroll', (e) => {
-    if (e.target instanceof Element && e.target.matches(`#panel,.qcard,.sheet,.dests,${PAGE_SCROLL_SEL}`)) syncScrollCue(e.target);
+    if (e.target instanceof Element && e.target.matches(`#panel,.qcard,.sheet,.vane-copy,.dests,${PAGE_SCROLL_SEL}`)) syncScrollCue(e.target);
   }, { capture: true, passive: true });
 }
 
