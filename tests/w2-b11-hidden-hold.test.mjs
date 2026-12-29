@@ -1,6 +1,6 @@
 // W2-B11 (W3-S5-06 / W4-S5-10 / W4-S4-14): zero hidden rAF rearming, synchronous retired-loop drain,
 // parked 25 ms audio scheduler on hold/mute/interruption, and independent visibility/menu/host holds.
-import { soloGame, phase, H1 } from './helpers.mjs';
+import { soloGame, phase, landOn, waitFor, H1 } from './helpers.mjs';
 
 function instrumentLoops() {
   if (window.__b11Inst) return;
@@ -8,6 +8,7 @@ function instrumentLoops() {
     rafActive: new Set(), rafCalls: 0,
     intervals25: new Set(),
     loopStarted: 0, loopStopped: 0, loopDisconnected: 0,
+    sources: [],
     ctx: null,
   });
   const oRaf = window.requestAnimationFrame.bind(window);
@@ -37,15 +38,23 @@ function instrumentLoops() {
   const trackProto = (proto, isLoop) => {
     const oStart = proto.start, oStop = proto.stop, oDisc = proto.disconnect;
     proto.start = function (...args) {
-      if (this.context === M.ctx && isLoop(this)) { this.__b11Loop = true; M.loopStarted++; }
+      if (this.context === M.ctx) {
+        const loop = isLoop(this);
+        if (loop) { this.__b11Loop = true; M.loopStarted++; }
+        const rec = { loop, stoppedNow: false, disconnected: false };
+        this.__b11Rec = rec;
+        M.sources.push(rec);
+      }
       return oStart.apply(this, args);
     };
     proto.stop = function (...args) {
       if (this.__b11Loop && !this.__b11Stopped) { this.__b11Stopped = true; M.loopStopped++; }
+      if (this.__b11Rec && args.length === 0) this.__b11Rec.stoppedNow = true;
       return oStop.apply(this, args);
     };
     proto.disconnect = function (...args) {
       if (this.__b11Loop && !this.__b11Disc) { this.__b11Disc = true; M.loopDisconnected++; }
+      if (this.__b11Rec) this.__b11Rec.disconnected = true;
       return oDisc.apply(this, args);
     };
   };
@@ -276,6 +285,118 @@ export const tests = [
       await t.page.waitForFunction(() => window.__b11Inst.intervals25.size === 0 && !__game.audioState().scheduling, null, { timeout: 3500 });
       const bothOff = await probe(t);
       t.equal(bothOff.intervals25, 0, 'scheduler auto-parks when both music and ambience are disabled');
+    },
+  },
+  {
+    name: 'W6-S6-03 interrupted_context_retires_live_cues_and_result_cadence: visible interrupted state cancels active resultCadence, stops/disconnects live cues with 0 stale tails, and resumes permitted layers cleanly',
+    initScript: instrumentLoops,
+    async run(t) {
+      const ALL4 = ['Sports', 'Entertainment', 'Nature & Lakes', 'People'];
+      await soloGame(t, {
+        seed: 1077,
+        target: 4,
+        players: [H1],
+        settings: { seenCoach: true, motion: 'reduced', sound: true, effects: true, music: true, ambience: true, timer: 0 },
+      });
+      await unlockLiveAudio(t);
+      const s0 = await t.state();
+      await t.game('setState', { trail: { phase: 'roll', players: [{ tickets: 6, node: 68, stamps: ALL4 }] } });
+      await landOn(t, s0.board.tower);
+      await phase(t, 'summit');
+      await t.game('act', 'continue');
+      await phase(t, 'question');
+      await t.page.waitForFunction(() => __game.audioState().music === 'summit' && __game.audioState().ambience === 'mountain', null, { timeout: 4000 });
+      await t.page.waitForTimeout(100);
+      await t.game('act', 'answer', 'correct');
+      await phase(t, 'feedback');
+
+      // Clear source log right before entering Win so we capture the tier-2 win fanfare liveCues cleanly.
+      await t.page.evaluate(() => { window.__b11Inst.sources.length = 0; });
+      await t.page.locator('#modal [data-act="proceed"]').click();
+      await waitFor(t, (s) => s.scene === 'win' && s.trail.phase === 'over', 4000, 'win scene');
+      const before = await probe(t);
+      const winSourcesBefore = await t.page.evaluate(() => window.__b11Inst.sources.slice());
+      t.expect(!!before.audio.cadence && before.audio.cadence.scene === 'win' && before.audio.cadence.tier === 2,
+        `tier-2 win cadence active before interruption: ${JSON.stringify(before.audio.cadence)}`);
+      t.equal(before.audio.music, null, 'title waits during active win cadence');
+      t.expect(winSourcesBefore.length >= 10, `active win tier-2 cue created live sources (${winSourcesBefore.length})`);
+      const winBeforeInt = (await t.state()).audio.log.filter((c) => c.name === 'win').length;
+
+      // Transition visible AudioContext to 'interrupted' and dispatch 'statechange'.
+      await t.page.evaluate(() => {
+        const ctx = window.__b11Inst.ctx;
+        const origResume = ctx.resume.bind(ctx);
+        window.__b11RestoreInt = () => {
+          delete ctx.state;
+          ctx.resume = origResume;
+          ctx.dispatchEvent(new Event('statechange'));
+        };
+        ctx.resume = () => Promise.resolve();
+        Object.defineProperty(ctx, 'state', { configurable: true, get: () => 'interrupted' });
+        ctx.dispatchEvent(new Event('statechange'));
+      });
+
+      const during = await probe(t);
+      const winSourcesAfter = await t.page.evaluate(() => window.__b11Inst.sources.slice());
+      t.equal(during.audio.cadence, null, 'interrupted state immediately clears activeResultCadence()');
+      t.equal(during.audio.kitHeld, true, 'interrupted state holds kit');
+      t.equal(during.intervals25, 0, 'interrupted state parks 25ms scheduler');
+      t.equal(during.audio.retiring, 0, 'interrupted state drains retired loops');
+      t.equal(during.audio.want.music, 'title', 'cancelResultCadence({ notify: true }) advances desired score to title');
+      t.equal(during.audio.want.ambience, 'valley', 'cancelResultCadence({ notify: true }) advances desired ambience to valley');
+      t.equal(during.audio.music, null, 'interrupted state does not start title while interrupted');
+      const unstopped = winSourcesAfter.filter((s) => !s.stoppedNow || !s.disconnected);
+      t.equal(unstopped.length, 0, `all ${winSourcesAfter.length} live win cue sources stopped and disconnected on interrupted (${unstopped.length} left active)`);
+
+      // Restore AudioContext to 'running': title + valley resume cleanly with 0 stale win replay.
+      await t.page.evaluate(() => window.__b11RestoreInt());
+      await t.page.waitForFunction(
+        () => __game.audioState().scheduling === true && __game.audioState().music === 'title' && __game.audioState().ambience === 'valley',
+        null,
+        { timeout: 4000 },
+      );
+      const recovered = await probe(t);
+      t.equal(recovered.intervals25, 1, 'single scheduler active after win interruption recovery');
+      t.equal(recovered.audio.cadence, null, 'cadence stays cleared after recovery');
+      t.equal(recovered.audio.music, 'title', 'permitted title music resumes after recovery');
+      t.equal(recovered.audio.ambience, 'valley', 'permitted valley ambience resumes after recovery');
+      t.equal((await t.state()).audio.log.filter((c) => c.name === 'win').length, winBeforeInt, 'zero stale fanfare cues replayed on recovery');
+
+      // Case B: sustained buffer + oscillator SFX during play with music off / ambience on.
+      await soloGame(t, {
+        seed: 1078,
+        target: 4,
+        players: [H1],
+        settings: { seenCoach: true, motion: 'reduced', sound: true, effects: true, music: false, ambience: true, timer: 0 },
+      });
+      await t.page.waitForFunction(() => __game.audioState().scheduling === true && __game.audioState().ambience !== null, null, { timeout: 3000 });
+      await t.page.waitForTimeout(100);
+      await t.page.evaluate(() => { window.__b11Inst.sources.length = 0; });
+      await t.game('cue', 'steam');
+      await t.game('cue', 'win', { tier: 1 });
+      const livePlay = await t.page.evaluate(() => window.__b11Inst.sources.slice());
+      t.expect(livePlay.length >= 6, `sustained steam+win cues started live sources (${livePlay.length})`);
+
+      await t.page.evaluate(() => {
+        const ctx = window.__b11Inst.ctx;
+        const origResume = ctx.resume.bind(ctx);
+        window.__b11RestoreInt2 = () => {
+          delete ctx.state;
+          ctx.resume = origResume;
+          ctx.dispatchEvent(new Event('statechange'));
+        };
+        ctx.resume = () => Promise.resolve();
+        Object.defineProperty(ctx, 'state', { configurable: true, get: () => 'interrupted' });
+        ctx.dispatchEvent(new Event('statechange'));
+      });
+      const liveAfterInt = await t.page.evaluate(() => window.__b11Inst.sources.slice());
+      t.equal(liveAfterInt.filter((s) => !s.stoppedNow || !s.disconnected).length, 0, 'all sustained steam+win live sources stopped and disconnected on interrupted');
+
+      await t.page.evaluate(() => window.__b11RestoreInt2());
+      await t.page.waitForFunction(() => __game.audioState().scheduling === true && __game.audioState().ambience !== null, null, { timeout: 3000 });
+      const rec2 = await probe(t);
+      t.equal(rec2.audio.music, null, 'disabled music layer stays off after cue interruption recovery');
+      t.expect(rec2.audio.ambience !== null, 'permitted ambience layer resumes after cue interruption recovery');
     },
   },
 ];

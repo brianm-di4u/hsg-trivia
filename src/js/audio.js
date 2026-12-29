@@ -71,6 +71,10 @@ function ensure() {
     ac.onstatechange = () => {
       if (hiddenNow()) return parkHidden();
       if (ac.state === 'running') return reconcileResume();
+      const keep = resuming ? pending : null;
+      cancelResultCadence({ notify: true });
+      cancelCues({ immediate: true });
+      if (keep) pending = keep;
       syncHold();
       if (ac.state !== 'closed' && !paused && !hostHold && opts.on) unlockAudio();
     };
