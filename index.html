@@ -4602,15 +4602,10 @@ if(ai>=0){
 const a0=g[ai],ot=g.filter((_,i)=>i!==ai);
 if(ot.length===1){
 ls.push(mk(ot[0],false,ot[0].tp.x-7.5,ot[0].tp.y-8.5*SQ,0.86,n),mk(a0,true,a0.tp.x+4,a0.tp.y+4.2*SQ,1,n));
-}else if(ot.length===2){
-ot.forEach((o,j)=>ls.push(mk(o,false,o.tp.x+(j?8.5:-8.5),o.tp.y-10*SQ,0.86,n)));
-ls.push(mk(a0,true,a0.tp.x,a0.tp.y+4.2*SQ,1,n));
 }else{
-ot.forEach((o,j)=>{
-const a=-0.92*M.PI+(ot.length>1?j /(ot.length-1):0.5)*0.84*M.PI;
-ls.push(mk(o,false,o.tp.x+M.cos(a)*9.5,o.tp.y-4.2*SQ+M.sin(a)*7.5*SQ,0.8,n));
-});
-ls.push(mk(a0,true,a0.tp.x,a0.tp.y+4.6*SQ,1,n));
+const T=[[[-8.5,-11.5,.86],[8.5,-11.5,.86]],[[-9.5,-11,.78],[0,-22,.76],[9.5,-11,.78]],[[-9.5,-10.5,.76],[-5,-19,.75],[5,-19,.75],[9.5,-10.5,.76]],[[-9.5,-10.5,.76],[-6,-17.5,.74],[0,-26.5,.74],[6,-17.5,.74],[9.5,-10.5,.76]]][ot.length-2];
+ot.forEach((o,j)=>{const q=T?.[j]||[M.cos((j/ot.length-.9)*M.PI)*9.5,-14,.74];ls.push(mk(o,false,o.tp.x+q[0],o.tp.y+q[1]*SQ,q[2],n));});
+ls.push(mk(a0,true,a0.tp.x,a0.tp.y+(ot.length<3?4.5:ot.length+4)*SQ,1,n));
 }
 }else{
 g.forEach((o,i)=>{
