@@ -224,57 +224,34 @@ export function markDestination(index) {
 const PIN_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>';
 const actStop = () => (ui.input === 'keys' ? 'Select' : tapWord());
 const prevBtn = (id, n, on) => `<button type="button" class="btn ghost icon preview-btn" data-act="preview-stop" data-arg="${id}" data-key="preview:${id}" aria-label="Preview ${esc(n.name)} on map" aria-pressed="${on}" title="Show on map">${PIN_SVG}<span>Map</span></button>`;
+const emitOffer = (o, pan) => G.hooks.setTravelOffer?.(o && { kind: o.kind, from: o.from, options: o.options.slice(), selected: ui.travelPreview, panned: !!ui.travelPanned }, pan);
 function activeTravelOffer(t) {
   if (G.state.scene !== 'game' || !t || ui.menuOpen || ui.confirm || ui.saveConflict || ui.crash) return null;
   const p = Game.cur();
   if (!p) return null;
-  if (ui.modal === 'trolley') {
-    const options = Game.trolleyOptions(p);
-    return options.length ? { kind: 'trolley', from: p.node, options } : null;
-  }
-  if ((!ui.modal || ui.modal === 'routes') && t.phase === 'warp' && t.pending?.options?.length) {
-    return { kind: 'warp', from: p.node, options: t.pending.options };
-  }
-  return null;
+  if (ui.modal === 'trolley') { const options = Game.trolleyOptions(p); return options.length ? { kind: 'trolley', from: p.node, options } : null; }
+  return (!ui.modal || ui.modal === 'routes') && t.phase === 'warp' && t.pending?.options?.length ? { kind: 'warp', from: p.node, options: t.pending.options } : null;
 }
 function syncTravelOffer(t) {
-  const offer = activeTravelOffer(t);
-  if (!offer) {
-    ui.travelSig = '';
-    ui.travelPreview = null;
-    ui.travelPanned = false;
-    G.hooks.setTravelOffer?.(null, false);
-    return null;
-  }
-  const sig = `${offer.kind}:${offer.from}:${offer.options.join(',')}`;
-  const fresh = ui.travelSig !== sig;
-  if (fresh || !offer.options.includes(ui.travelPreview)) {
-    ui.travelSig = sig;
-    ui.travelPreview = offer.options[0] ?? null;
-    ui.travelPanned = ui.travelPreview != null;
-  }
-  G.hooks.setTravelOffer?.({ kind: offer.kind, from: offer.from, options: offer.options.slice(), selected: ui.travelPreview, panned: !!ui.travelPanned }, fresh);
-  return { ...offer, selected: ui.travelPreview };
+  const o = activeTravelOffer(t);
+  if (!o) { ui.travelSig = ''; ui.travelPreview = null; ui.travelPanned = false; emitOffer(null, false); return null; }
+  const sig = `${o.kind}:${o.from}:${o.options.join(',')}`, fresh = ui.travelSig !== sig;
+  if (fresh || !o.options.includes(ui.travelPreview)) { ui.travelSig = sig; ui.travelPreview = o.options[0] ?? null; ui.travelPanned = ui.travelPreview != null; }
+  emitOffer(o, fresh);
+  return { ...o, selected: ui.travelPreview };
 }
-export function previewTravelStop(nodeId, { say = false, pan = true } = {}) {
-  const offer = activeTravelOffer(Game.T());
-  if (!offer || !offer.options.includes(nodeId)) return false;
-  ui.travelPreview = nodeId;
-  if (pan) ui.travelPanned = true;
-  G.hooks.setTravelOffer?.({ kind: offer.kind, from: offer.from, options: offer.options.slice(), selected: nodeId, panned: !!ui.travelPanned }, !!pan);
-  last.modal = '';
-  const list = document.querySelector('#modal .map-list');
-  if (list) {
-    list.querySelectorAll('.travel-row').forEach((row) => {
-      const main = row.querySelector('[data-act="trolley"], [data-act="warp"]');
-      const prev = row.querySelector('[data-act="preview-stop"]');
-      const on = Number(main?.dataset.arg) === nodeId;
-      row.classList.toggle('sel', on);
-      if (main) main.setAttribute('aria-current', String(on));
-      if (prev) prev.setAttribute('aria-pressed', String(on));
-    });
-  }
-  if (say && NODES[nodeId]) announce(`Previewing ${NODES[nodeId].name} on the map.`);
+export function previewTravelStop(id, { say = false, pan = true } = {}) {
+  const o = activeTravelOffer(Game.T());
+  if (!o || !o.options.includes(id)) return false;
+  ui.travelPreview = id; if (pan) ui.travelPanned = true;
+  emitOffer(o, !!pan); last.modal = '';
+  document.querySelectorAll('#modal .map-list .travel-row').forEach((row) => {
+    const main = row.querySelector('[data-act="trolley"],[data-act="warp"]'), prev = row.querySelector('[data-act="preview-stop"]'), on = Number(main?.dataset.arg) === id;
+    row.classList.toggle('sel', on);
+    main?.setAttribute('aria-current', String(on));
+    prev?.setAttribute('aria-pressed', String(on));
+  });
+  if (say && NODES[id]) announce(`Previewing ${NODES[id].name} on the map.`);
   return true;
 }
 
@@ -872,123 +849,68 @@ export function leaderOf(t) {
 }
 function panelHTML() {
   const t = Game.T(); if (!t) return '';
-  const p = Game.cur(); const ai = p.kind === 'ai';
-  let action = '', belowFold = '';
-  const who = `<strong>${esc(p.name)}</strong>`;
-  const panelCoach = coachHTML('panel');
-  let coachPlaced = false;
+  const p = Game.cur(), ai = p.kind === 'ai', who = `<strong>${esc(p.name)}</strong>`, pc = coachHTML('panel');
+  let action = '', below = '', placed = false;
   if (t.phase !== 'choose') ui.listSig = '';
   switch (t.phase) {
     case 'roll': {
-      const exp = expressOffer(p);
-      const expLocked = p.tickets < Game.expressCost(p);
-      if (!ai && panelCoach) coachPlaced = true;
-      action = ai ? `<p class="status">${who} is getting ready…</p>` :
-        `${btn('roll', 'Roll the steam gauge', { cls: 'primary big', hint: 'Space', auto: true })}
-         ${Game.canTrolley(p) ? btn('trolley-open', `Ride the trolley · ${plural(ECON.TROLLEY_COST, 'ticket')}`, { cls: 'ghost', hint: 'T' }) : ''}
-         ${expLocked ? `${panelCoach}${exp}` : `${exp}${panelCoach}`}${nearestLine(p)}`;
+      const exp = expressOffer(p), lk = p.tickets < Game.expressCost(p);
+      if (!ai && pc) placed = true;
+      action = ai ? `<p class="status">${who} is getting ready…</p>`
+        : `${btn('roll', 'Roll the steam gauge', { cls: 'primary big', hint: 'Space', auto: true })}${Game.canTrolley(p) ? btn('trolley-open', `Ride the trolley · ${plural(ECON.TROLLEY_COST, 'ticket')}`, { cls: 'ghost', hint: 'T' }) : ''}${lk ? `${pc}${exp}` : `${exp}${pc}`}${nearestLine(p)}`;
       break;
     }
     case 'choose': {
       // The list is new when its places, the turn, the roll or the re-roll differ, and always after any other phase (C4-12): the same list twice running is held twice.
-      const sig = [t.round, t.turn, t.rollSeq || 0, t.roll, t.rerolled ? 1 : 0, ...t.dests.map((d) => d.node)].join(','); if (ui.listSig !== sig) { ui.listSig = sig; ui.listAt = performance.now(); } // (S1-04: when the list of places appeared)
+      const sig = [t.round, t.turn, t.rollSeq || 0, t.roll, t.rerolled ? 1 : 0, ...t.dests.map(d => d.node)].join(','); if (ui.listSig !== sig) { ui.listSig = sig; ui.listAt = performance.now(); } // (S1-04: when the list of places appeared)
       const list = t.dests.map((d, i) => {
-        const n = NODES[d.node]; const c = n.cat ? CAT[n.cat] : null;
-        const kind = kindOf(n); const dn = spaceDistrict(n);
-        const spIcon = n.type === 'vent' && isColdSpring(n.id) ? 'ripple' : n.type === 'tower' ? 'tower' : n.type === 'trail' ? 'trailhead' : ({ start: 'star' }[n.type] || n.type);
-        const cn = climbNote(p, t, d.node);
-        const sc = specialCue(n);
-        const specialTag = sc ? `<strong class="dsub special-cue">${esc(sc)}</strong>` : '';
-        const stampHeld = n.type === 'landmark' && p.stamps.includes(n.cat);
-        const stampBonus = n.type === 'landmark' && !stampHeld && Game.eligible(p);
-        const stampCls = stampHeld ? 'held' : stampBonus ? 'bonus' : 'avail';
-        const stampAttr = stampHeld ? 'held' : stampBonus ? 'bonus' : 'available';
-        const stampText = stampHeld
-          ? `✔ Stamp held · +${ECON.LANDMARK_PAY} tickets`
-          : stampBonus
-            ? `Bonus stamp · +${ECON.LANDMARK_PAY} tickets`
-            : `Stamp available · +${ECON.LANDMARK_PAY} tickets`;
-        const stampTag = n.type === 'landmark'
-          ? `<strong class="dsub stamp-state ${stampCls}" data-stamp="${stampAttr}">${stampText}</strong>`
-          : '';
-        return `<li><button class="dest${i === t.sel ? ' sel' : ''}${n.type === 'landmark' ? ' lm' : ''}" data-act="choose" data-arg="${d.node}" data-key="dest${d.node}"${ai ? ' disabled' : ''} aria-current="${i === t.sel}">
-          <span class="num">${i + 1}</span>${c && (n.type === 'cat' || n.type === 'landmark') ? ico(c.icon, c.color, c.ink, 24, '', n.type === 'landmark') : ico(spIcon, '', 'currentColor', 24)}
-          <span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${stampTag}${specialTag}${cn ? `<strong class="dsub climb-note">${esc(cn)}</strong>` : ''}</span></button></li>`;
+        const n = NODES[d.node], c = n.cat ? CAT[n.cat] : null, kind = kindOf(n), dn = spaceDistrict(n), lm = n.type === 'landmark';
+        const sp = n.type === 'vent' && isColdSpring(n.id) ? 'ripple' : n.type === 'tower' ? 'tower' : n.type === 'trail' ? 'trailhead' : ({ start: 'star' }[n.type] || n.type);
+        const cn = climbNote(p, t, d.node), sc = specialCue(n), sh = lm && p.stamps.includes(n.cat), sb = lm && !sh && Game.eligible(p);
+        const sTag = lm ? `<strong class="dsub stamp-state ${sh ? 'held' : sb ? 'bonus' : 'avail'}" data-stamp="${sh ? 'held' : sb ? 'bonus' : 'available'}">${sh ? '✔ Stamp held' : sb ? 'Bonus stamp' : 'Stamp available'} · +${ECON.LANDMARK_PAY} tickets</strong>` : '';
+        return `<li><button class="dest${i === t.sel ? ' sel' : ''}${lm ? ' lm' : ''}" data-act="choose" data-arg="${d.node}" data-key="dest${d.node}"${ai ? ' disabled' : ''} aria-current="${i === t.sel}"><span class="num">${i + 1}</span>${c && (n.type === 'cat' || lm) ? ico(c.icon, c.color, c.ink, 24, '', lm) : ico(sp, '', 'currentColor', 24)}<span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${sTag}${sc ? `<strong class="dsub special-cue">${esc(sc)}</strong>` : ''}${cn ? `<strong class="dsub climb-note">${esc(cn)}</strong>` : ''}</span></button></li>`;
       }).join('');
-      if (!ai && panelCoach) coachPlaced = true;
-      action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} ${t.rerolled ? 're-rolled' : 'rolled'} <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p>
-        <ol class="dests" aria-label="Destinations">${list}</ol><p class="dests-cue" aria-hidden="true">More below ↓</p>${!ai ? panelCoach : ''}`;
-      belowFold = `${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${chooseStampPlanHTML(t, p)}`;
+      if (!ai && pc) placed = true;
+      action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} ${t.rerolled ? 're-rolled' : 'rolled'} <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p><ol class="dests" aria-label="Destinations">${list}</ol><p class="dests-cue" aria-hidden="true">More below ↓</p>${!ai ? pc : ''}`;
+      below = `${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${chooseStampPlanHTML(t, p)}`;
       break;
     }
     case 'moving': action = `<p class="status" tabindex="-1" data-key="moving" data-autofocus>${who} is on the move…</p>`; break;
     case 'skipped': action = `<p class="status">${who} sits out this turn.</p>${ai ? '' : btn('proceed', 'Continue', { cls: 'primary', hint: 'Enter', auto: true })}`; break;
     case 'stuck': action = `<p class="status">No space is exactly ${t.roll} away — ${who} waits in the steam.</p>${ai ? '' : btn('proceed', 'Continue', { cls: 'primary', hint: 'Enter', auto: true })}`; break;
     case 'landed': {
-      const landedNode = NODES[p.node];
-      const climbTail = Game.eligible(p) && (landedNode.spur || p.node === TRAILHEAD)
-        ? ` — ${plural(hops(p.node, TOWER, true), 'movement point')} to the Mountain Tower`
-        : '';
-      action = `<p class="status">${who} stops at ${esc(landedNode.name)}${climbTail}.</p>`;
+      const ln = NODES[p.node], ct = Game.eligible(p) && (ln.spur || p.node === TRAILHEAD) ? ` — ${plural(hops(p.node, TOWER, true), 'movement point')} to the Mountain Tower` : '';
+      action = `<p class="status">${who} stops at ${esc(ln.name)}${ct}.</p>`;
       break;
     }
     case 'over': action = `<p class="status">${who} wins!</p>`; break;
     default: {
-      const statusText = ai ? 'is thinking…' : ({
-        question: 'answers at ' + esc(NODES[p.node].name),
-        feedback: 'answers at ' + esc(NODES[p.node].name),
-        vent: isColdSpring(p.node) ? 'is at the cold spring' : 'is at the steam vent',
-        wager: 'is at Post Time',
-        order: 'is at Time Warp',
-        orderResult: 'is at Time Warp',
-        warp: 'is at Time Warp — choosing a stop',
-        postcard: 'reads a postcard',
-        jury: 'is before the Grand Jury',
-        summit: 'is at the Mountain Tower',
-        pass: 'is up next',
-      }[t.phase] || '— your move');
-      action = `<p class="status">${who} ${statusText}</p>`;
+      const at = 'answers at ' + esc(NODES[p.node].name), tw = 'is at Time Warp';
+      const st = ai ? 'is thinking…' : ({ question: at, feedback: at, vent: isColdSpring(p.node) ? 'is at the cold spring' : 'is at the steam vent', wager: 'is at Post Time', order: tw, orderResult: tw, warp: tw + ' — choosing a stop', postcard: 'reads a postcard', jury: 'is before the Grand Jury', summit: 'is at the Mountain Tower', pass: 'is up next' }[t.phase] || '— your move');
+      action = `<p class="status">${who} ${st}</p>`;
     }
   }
-  const leader = leaderOf(t);
-  const climbers = t.players.filter((q) => stampCount(q) >= t.target);
-  const minClimb = climbers.length ? Math.min(...climbers.map((q) => hops(q.node, TOWER, true))) : null;
-  const tiedClimbers = new Set(!leader && climbers.length > 1 ? climbers.filter((q) => hops(q.node, TOWER, true) === minClimb) : []);
-  const mates = t.players.filter((q) => q.id !== p.id && q.node === p.node);
+  const leader = leaderOf(t), cl = t.players.filter(q => stampCount(q) >= t.target);
+  const mc = cl.length ? Math.min(...cl.map(q => hops(q.node, TOWER, true))) : null;
+  const tc = new Set(!leader && cl.length > 1 ? cl.filter(q => hops(q.node, TOWER, true) === mc) : []);
+  const mates = t.players.filter(q => q.id !== p.id && q.node === p.node);
   const players = t.players.map((q, i) => {
-    const qEl = stampCount(q) >= t.target;
-    const qRem = qEl ? hops(q.node, TOWER, true) : null;
-    const climbTag = qEl
-      ? (q.node === TOWER
-        ? ' <small class="climb-dist">at Tower</small>'
-        : ` <small class="climb-dist">${plural(qRem, 'pt')} to Tower<span class="sr-only"> (${plural(qRem, 'movement point')} to the Mountain Tower)</span></small>`)
-      : '';
-    const lapTag = q.lap > 0 && (!qEl || (!NODES[q.node].spur && q.node !== TRAILHEAD)) ? ` <small class="lap-left">${plural(q.lap, 'free ride')}</small>` : '';
-    return `<li class="pl${i === t.turn ? ' on' : ''}${q === leader ? ' ahead' : ''}" style="--pc:${q.color}">${tokenIco(q, 30)}
-      <span class="pname">${esc(q.name)}<span class="sr-only"> (${shapeLabel(q)})</span>${q.kind === 'ai' ? ` <small>AI · ${q.level}</small>` : ''}${q === leader ? ' <small class="lead">ahead</small>' : ''}${tiedClimbers.has(q) ? ' <small class="climb-tie">tied</small>' : ''}${climbTag}${lapTag}${q.id !== p.id && q.node === p.node ? ' <small class="co">same space</small>' : ''}${q.skip ? ' <small class="warn">skips next</small>' : ''}${q.kind === 'ai' && Game.personaTrait(q.persona) ? `<small class="trait">${esc(Game.personaTrait(q.persona))}</small>` : ''}</span>
-      ${stampPips(q, t.target)}<span class="pstat"><span>${stampCount(q)}/${t.target}</span><span class="tix" title="Bath tickets">${TICKET}<span class="sr-only">tickets:</span> ${q.tickets}</span></span></li>`;
+    const qe = stampCount(q) >= t.target, qr = qe ? hops(q.node, TOWER, true) : null;
+    const ct = qe ? (q.node === TOWER ? ' <small class="climb-dist">at Tower</small>' : ` <small class="climb-dist">${plural(qr, 'pt')} to Tower<span class="sr-only"> (${plural(qr, 'movement point')} to the Mountain Tower)</span></small>`) : '';
+    const lt = q.lap > 0 && (!qe || (!NODES[q.node].spur && q.node !== TRAILHEAD)) ? ` <small class="lap-left">${plural(q.lap, 'free ride')}</small>` : '';
+    const tr = q.kind === 'ai' && Game.personaTrait(q.persona);
+    return `<li class="pl${i === t.turn ? ' on' : ''}${q === leader ? ' ahead' : ''}" style="--pc:${q.color}">${tokenIco(q, 30)}<span class="pname">${esc(q.name)}<span class="sr-only"> (${shapeLabel(q)})</span>${q.kind === 'ai' ? ` <small>AI · ${q.level}</small>` : ''}${q === leader ? ' <small class="lead">ahead</small>' : ''}${tc.has(q) ? ' <small class="climb-tie">tied</small>' : ''}${ct}${lt}${q.id !== p.id && q.node === p.node ? ' <small class="co">same space</small>' : ''}${q.skip ? ' <small class="warn">skips next</small>' : ''}${tr ? `<small class="trait">${esc(tr)}</small>` : ''}</span>${stampPips(q, t.target)}<span class="pstat"><span>${stampCount(q)}/${t.target}</span><span class="tix" title="Bath tickets">${TICKET}<span class="sr-only">tickets:</span> ${q.tickets}</span></span></li>`;
   }).join('');
   const el = Game.eligible(p);
   // Where the active token stands: the district painting (when art is on), space name, and landmark blurb.
-  const here = NODES[p.node]; const hd = here.district && DISTRICT[here.district];
-  const hkey = hd ? 'land-' + hd.key : here.district === 'mountain' ? 'land-tower' : 'land-row';
-  const hideHereTower = t.phase === 'summit' && hkey === 'land-tower' && !ui.menuOpen && !ui.modal;
-  const hsrc = hideHereTower ? null : readyArtSrc(hkey);
+  const here = NODES[p.node], hd = here.district && DISTRICT[here.district], hkey = hd ? 'land-' + hd.key : here.district === 'mountain' ? 'land-tower' : 'land-row';
+  const hsrc = t.phase === 'summit' && hkey === 'land-tower' && !ui.menuOpen && !ui.modal ? null : readyArtSrc(hkey);
   const hname = hd ? hd.name : here.district === 'mountain' ? 'Hot Springs Mountain' : 'Downtown';
-  const herecard = `<figure class="here${hsrc ? '' : ' no-art'}">${hsrc ? `<img data-art="${hkey}" src="${hsrc}" alt="" aria-hidden="true">` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
-  const sharedNote = mates.length ? ` · <span class="shared-count">${plural(mates.length, 'other')} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map((m) => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>` : '';
-  const ppLock = passportLocked(), ch = t.phase === 'choose';
-  const latestLog = t.log[0] || '';
-  const dupRoll = ch && !ai && t.roll != null && latestLog === `${p.name} ${t.rerolled ? 're-rolled' : 'rolled'} a ${t.roll}.`;
-  return `${ch ? '<div class="panel-fold">' : ''}<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sharedNote}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>
-    ${saveWarn()}${dupRoll ? '' : `<p class="lastline" aria-hidden="true">${esc(latestLog)}</p>`}
-    <div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>${ch ? '</div>' : ''}${belowFold}
-    ${coachPlaced ? '' : panelCoach}<p class="objective">${esc(objective(t))}</p>
-    ${herecard}
-    <ol class="players" aria-label="Travelers">${players}</ol>
-    <div class="tools">${btn('passport', 'Passport', { cls: 'ghost small', hint: 'P', dis: ppLock, attrs: ppLock ? 'aria-disabled="true" title="Passport is closed during active questions and Time Warp"' : '' })}${btn('menu', 'Menu', { cls: 'ghost small', hint: 'Esc' })}${t.players.some((q) => q.kind === 'ai') ? btn('ai-speed', `AI speed: ${AI_SPEED_LABEL[G.state.settings.aiSpeed] || 'Brisk'}`, { cls: 'ghost small' }) : ''}</div>
-    <p class="hint map-hint">${ui.input === 'touch' ? 'Tap' : 'Hover'} any map space to inspect · drag to pan in Close-up.</p>
-    <ul class="log" aria-label="Recent events">${t.log.slice(0, 4).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+  const hc = `<figure class="here${hsrc ? '' : ' no-art'}">${hsrc ? `<img data-art="${hkey}" src="${hsrc}" alt="" aria-hidden="true">` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
+  const sn = mates.length ? ` · <span class="shared-count">${plural(mates.length, 'other')} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map(m => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>` : '';
+  const pp = passportLocked(), ch = t.phase === 'choose', ll = t.log[0] || '';
+  const dr = ch && !ai && t.roll != null && ll === `${p.name} ${t.rerolled ? 're-rolled' : 'rolled'} a ${t.roll}.`;
+  return `${ch ? '<div class="panel-fold">' : ''}<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sn}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>${saveWarn()}${dr ? '' : `<p class="lastline" aria-hidden="true">${esc(ll)}</p>`}<div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>${ch ? '</div>' : ''}${below}${placed ? '' : pc}<p class="objective">${esc(objective(t))}</p>${hc}<ol class="players" aria-label="Travelers">${players}</ol><div class="tools">${btn('passport', 'Passport', { cls: 'ghost small', hint: 'P', dis: pp, attrs: pp ? 'aria-disabled="true" title="Passport is closed during active questions and Time Warp"' : '' })}${btn('menu', 'Menu', { cls: 'ghost small', hint: 'Esc' })}${t.players.some(q => q.kind === 'ai') ? btn('ai-speed', `AI speed: ${AI_SPEED_LABEL[G.state.settings.aiSpeed] || 'Brisk'}`, { cls: 'ghost small' }) : ''}</div><p class="hint map-hint">${ui.input === 'touch' ? 'Tap' : 'Hover'} any map space to inspect · drag to pan in Close-up.</p><ul class="log" aria-label="Recent events">${t.log.slice(0, 4).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
 }
 
 // What the card says after an answer: one of a few lines, fixed by the question so the card does not change when it redraws (S4-02).
@@ -1195,24 +1117,18 @@ function modalHTML() {
         ${done ? `<ol class="order-key">${right.map((i) => `<li><strong>${evs[i].y}</strong> ${esc(evs[i].e)} <small>(${esc(evs[i].s)})</small></li>`).join('')}</ol><div class="mfoot">${cont()}</div>` : ''}</div>`;
     }
     case 'warp': {
-      const onlyTh = pd.options.every(id => NODES[id].type !== 'landmark'), hasTh = pd.options.some(id => NODES[id].type !== 'landmark');
-      const selId = pd.options.includes(ui.travelPreview) ? ui.travelPreview : pd.options[0];
+      const ot = pd.options.every(id => NODES[id].type !== 'landmark'), ht = pd.options.some(id => NODES[id].type !== 'landmark');
+      const si = pd.options.includes(ui.travelPreview) ? ui.travelPreview : pd.options[0];
       const list = pd.options.map((id, i) => {
-        const n = NODES[id], c = n.type === 'landmark' && n.cat ? CAT[n.cat] : null, dn = DISTRICT[n.district]?.name, on = id === selId;
-        const badge = c ? ico(c.icon, c.color, c.ink, 22, '', true) : ico('trailhead', '', 'currentColor', 22);
+        const n = NODES[id], c = n.type === 'landmark' && n.cat ? CAT[n.cat] : null, dn = DISTRICT[n.district]?.name, on = id === si;
+        const bg = c ? ico(c.icon, c.color, c.ink, 22, '', true) : ico('trailhead', '', 'currentColor', 22);
         const sub = c ? `${esc(c.id)}${dn && dn !== n.name ? ' · ' + esc(dn) : ''} <span class="wdist">${plural(hops(p.node, id, false), 'space')} away</span>` : `${hops(id, TOWER, true)} movement points to Tower · ends turn`;
-        const main = `<button class="btn listb" data-act="warp" data-arg="${id}" data-key="warp:${id}" aria-current="${on}"${ai ? ' disabled' : ''}${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${badge}<span class="dtext"><span class="dname">${esc(n.name)}</span><small class="dsub">${sub}</small></span></button>`;
-        const prev = ai ? '' : prevBtn(id, n, on);
-        return `<div class="travel-row${on ? ' sel' : ''}">${main}${prev}</div>`;
+        return `<div class="travel-row${on ? ' sel' : ''}"><button class="btn listb" data-act="warp" data-arg="${id}" data-key="warp:${id}" aria-current="${on}"${ai ? ' disabled' : ''}${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${bg}<span class="dtext"><span class="dname">${esc(n.name)}</span><small class="dsub">${sub}</small></span></button>${ai ? '' : prevBtn(id, n, on)}</div>`;
       }).join('');
-      const heading = onlyTh ? 'Warp to the trailhead' : hasTh ? 'Warp to the trailhead or a landmark' : 'Warp to a landmark';
-      const v = actStop();
-      const lead = onlyTh
-        ? `All eight stamps held. ${v} the Grand Promenade trailhead to warp (ends turn, no landmark question), or use Map to preview.`
-        : hasTh
-          ? `Stamp target met. ${v} the Grand Promenade trailhead (ends turn, no landmark question) or a landmark to warp, or use Map to preview.`
-          : `${v} a landmark to warp and answer its question, or use Map to preview it.`;
-      return `<div class="mcard map-list warp-list"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">${heading}</h2></div><p>${lead}</p><div class="list">${list}</div></div>`;
+      const v = actStop(), th = 'the Grand Promenade trailhead', noQ = '(ends turn, no landmark question)';
+      const hd = ot ? 'Warp to the trailhead' : ht ? 'Warp to the trailhead or a landmark' : 'Warp to a landmark';
+      const ld = ot ? `All eight stamps held. ${v} ${th} to warp ${noQ}, or use Map to preview.` : ht ? `Stamp target met. ${v} ${th} ${noQ} or a landmark to warp, or use Map to preview.` : `${v} a landmark to warp and answer its question, or use Map to preview it.`;
+      return `<div class="mcard map-list warp-list"><div class="mhead">${ico('warp', '#5B4A8B', '#FFFFFF', 44)}<h2 id="mtitle">${hd}</h2></div><p>${ld}</p><div class="list">${list}</div></div>`;
     }
     case 'postcard': {
       const ev = pd.ev; const era = ERA[ev.era];
@@ -1274,18 +1190,11 @@ function passportHTML() {
 }
 
 function trolleyHTML() {
-  const p = Game.cur();
-  const el = Game.eligible(p);
-  const opts = Game.trolleyOptions(p);
-  const selId = opts.includes(ui.travelPreview) ? ui.travelPreview : opts[0];
+  const p = Game.cur(), el = Game.eligible(p), opts = Game.trolleyOptions(p), si = opts.includes(ui.travelPreview) ? ui.travelPreview : opts[0];
   const list = opts.map((id, i) => {
-    const n = NODES[id];
-    const on = id === selId;
-    const dist = n.district ? DISTRICT[n.district].name : 'Downtown';
-    const near = !el ? Game.nearestStampFrom(id, p) : null;
-    const goal = near ? `${plural(near.spaces, 'space')} to ${NODES[near.id].name}` : `${plural(hops(id, TOWER, true), 'movement point')} to Tower`;
-    const main = `<button class="btn listb" data-act="trolley" data-arg="${id}" data-key="trolley:${id}" aria-current="${on}"${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${ico('trolley', '', 'currentColor', 22)}<span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${esc(goal)}</span><span class="dsub"><small>${esc(dist)}</small> · ${plural(ECON.TROLLEY_COST, 'ticket')} · ends turn</span></span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
-    return `<div class="travel-row${on ? ' sel' : ''}">${main}${prevBtn(id, n, on)}</div>`;
+    const n = NODES[id], on = id === si, dist = n.district ? DISTRICT[n.district].name : 'Downtown', nr = !el ? Game.nearestStampFrom(id, p) : null;
+    const goal = nr ? `${plural(nr.spaces, 'space')} to ${NODES[nr.id].name}` : `${plural(hops(id, TOWER, true), 'movement point')} to Tower`;
+    return `<div class="travel-row${on ? ' sel' : ''}"><button class="btn listb" data-act="trolley" data-arg="${id}" data-key="trolley:${id}" aria-current="${on}"${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${ico('trolley', '', 'currentColor', 22)}<span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${esc(goal)}</span><span class="dsub"><small>${esc(dist)}</small> · ${plural(ECON.TROLLEY_COST, 'ticket')} · ends turn</span></span><span class="kbd" aria-hidden="true">${i + 1}</span></button>${prevBtn(id, n, on)}</div>`;
   }).join('');
   return `<div class="mcard map-list trolley-list"><div class="mhead">${ico('trolley', '#1F2F5C', '#FFFFFF', 44)}<h2 id="mtitle">Ride the trolley</h2></div><p>${actStop()} a stop to ride (2 tickets · ends turn), or use Map to preview it.</p><div class="list">${list}</div><div class="mfoot">${btn('close-modal', 'Cancel', { cls: 'ghost', hint: 'Esc' })}</div></div>`;
 }
