@@ -401,14 +401,8 @@ export function update() {
   const st = G.state; const sc = st.scene;
   if (sc === 'game') { if (G.hooks.markDirty) G.hooks.markDirty(); else if (G.view) G.view.dirty = true; }
   syncToast();
-  if (sc === 'title') { write($('#scene-title'), titleHTML(), 'title'); syncScrollCue($('#scene-title')); }
-  if (sc === 'setup') { write($('#scene-setup'), setupHTML(), 'setup'); syncScrollCue($('#scene-setup')); }
-  if (sc === 'era') { write($('#scene-era'), eraHTML(), 'era'); syncScrollCue($('#scene-era')); }
-  if (sc === 'help') { write($('#scene-help'), helpHTML(), 'help'); syncScrollCue($('#scene-help')); }
-  if (sc === 'settings') { write($('#scene-settings'), settingsHTML(), 'settings'); syncScrollCue($('#scene-settings')); }
-  if (sc === 'results') { write($('#scene-results'), resultsHTML(), 'results'); syncScrollCue($('#scene-results')); }
-  if (sc === 'win') { write($('#scene-win'), winHTML(), 'win'); syncScrollCue($('#scene-win')); }
-  if (sc === 'record') { const ceremony = ui.journalCeremony; write($('#scene-record'), recordHTML(), 'record'); syncScrollCue($('#scene-record')); if (ceremony) { ui.journalCeremony = false; G.hooks.journalDone(); } }
+  const pg = { title: titleHTML, setup: setupHTML, era: eraHTML, help: helpHTML, settings: settingsHTML, results: resultsHTML, win: winHTML, record: recordHTML }[sc];
+  if (pg) { const el = $('#scene-' + sc), cer = sc === 'record' && ui.journalCeremony; write(el, pg(), sc); syncScrollCue(el); if (cer) { ui.journalCeremony = false; G.hooks.journalDone(); } }
   if (sc === 'quiz' && write($('#scene-quiz'), quizHTML(), 'quiz')) {
     fitChoices();
     if (st.question?.chosen != null && !ui.confirm) focusFirst($('#scene-quiz'));
@@ -528,42 +522,23 @@ function syncDests() {
   if (mP && f) { const nx = f.nextElementSibling, nr = nx?.getBoundingClientRect(), at = pBot - cH; if (d.classList.contains('has-more') || nr && nr.top < at && nr.bottom > at + 1) f.style.minHeight = `${Math.max(0, Math.ceil(p.clientHeight - cH - px(pC.paddingTop)))}px`; }
 }
 
-const PAGE_SCROLL_CUES = [
-  ['#scene-title', '.title-card'],
-  ['#scene-era', '.era-page'],
-  ['#scene-settings', '.settings-card'],
-  ['#scene-setup', '.setup-card'],
-  ['#scene-win', '.win-card'],
-  ['#scene-results', '.results-card'],
-  ['#scene-record', '.record-card'],
-  ['#scene-help', '.help-card'],
-];
+const PAGE_SCROLL_CUES = [['#scene-title', '.title-card'], ['#scene-era', '.era-page'], ['#scene-settings', '.settings-card'], ['#scene-setup', '.setup-card'], ['#scene-win', '.win-card'], ['#scene-results', '.results-card'], ['#scene-record', '.record-card'], ['#scene-help', '.help-card']];
 const PAGE_SCROLL_SEL = PAGE_SCROLL_CUES.map(([id]) => id).join(',');
 export function syncScrollCue(t) {
   if (typeof document === 'undefined') return;
-  if (t?.classList?.contains('dests')) return updateDestsCue(t);
+  if (t?.matches?.('.dests')) return updateDestsCue(t);
   if (!t) syncDests();
-  if (!t || t.id === 'panel') {
-    const p = $('#panel');
-    if (p && G.state.scene === 'game') p.classList.toggle('has-more', hasMore(p));
-  }
-  if (!t || t.classList?.contains('qcard')) {
-    for (const el of t?.classList?.contains('qcard') ? [t] : [...document.querySelectorAll('.qcard')]) el.classList.toggle('has-more', hasMore(el));
-  }
+  if (!t || t.id === 'panel') { const p = $('#panel'); if (p && G.state.scene === 'game') p.classList.toggle('has-more', hasMore(p)); }
+  if (!t || t.matches?.('.qcard')) for (const el of t ? [t] : [...document.querySelectorAll('.qcard')]) el.classList.toggle('has-more', hasMore(el));
   if (!t || t.matches?.('.sheet,.vane-copy')) {
     const sc = t?.matches?.('.sheet') ? t : $('#modal .sheet'), vc = t?.matches?.('.vane-copy') ? t : sc?.querySelector('.vane-copy');
     if (vc) vc.classList.toggle('has-more', hasMore(vc));
     else { const c = sc?.querySelector(':scope>.mcard'); if (c) c.classList.toggle('has-more', hasMore(sc)); }
   }
-  if (!t || t.matches?.(PAGE_SCROLL_SEL)) {
-    for (const [id, sel] of PAGE_SCROLL_CUES) {
-      if (t && t.id !== id.slice(1)) continue;
-      const pg = $(id);
-      if (!pg || pg.hidden) continue;
-      const more = hasMore(pg);
-      pg.classList.toggle('has-more', more);
-      pg.querySelector(sel)?.classList.toggle('has-more', more);
-    }
+  if (!t || t.matches?.(PAGE_SCROLL_SEL)) for (const [id, sel] of PAGE_SCROLL_CUES) {
+    if (t && t.id !== id.slice(1)) continue;
+    const pg = $(id); if (!pg || pg.hidden) continue;
+    const m = hasMore(pg); pg.classList.toggle('has-more', m); pg.querySelector(sel)?.classList.toggle('has-more', m);
   }
 }
 if (typeof document !== 'undefined') {

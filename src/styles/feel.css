@@ -433,9 +433,9 @@ body[data-theme="dark"] :is(:is(.mcard.passport, .mcard.trolley-list).has-more .
 .page:not(#scene-setup, #scene-win, #scene-quiz) { padding-bottom: 0; scroll-padding-bottom: 36px; }
 .page-card:not(.setup-card, .win-card) { margin-bottom: 0; padding-bottom: 26px; --px: var(--space-6); }
 .mcard:not(.passport, .trolley-list, .summit) { padding-bottom: 26px; --px: 20px; }
-#modal.dock .mcard:not(.passport, .trolley-list, .summit) { --px: 14px; }
-:is(.mcard:not(.passport, .trolley-list, .summit), .page-card:not(.setup-card, .win-card)).has-more { padding-bottom: 0; }
-:is(.mcard:not(.passport, .trolley-list, .summit), .page-card:not(.setup-card, .win-card)).has-more::after {
+#modal.dock .mcard { --px: 14px; }
+:is(.mcard:not(.passport, .trolley-list), .page-card:not(.setup-card, .win-card)).has-more { padding-bottom: 0; }
+:is(.mcard:not(.passport, .trolley-list), .page-card:not(.setup-card, .win-card)).has-more::after {
   content: "More below ↓"; position: sticky; bottom: 0; z-index: 2;
   display: flex; align-items: center; justify-content: center;
   box-sizing: border-box; height: 26px; margin: 0 calc(var(--px, 14px) * -1); padding: 0 12px;
@@ -443,9 +443,9 @@ body[data-theme="dark"] :is(:is(.mcard.passport, .mcard.trolley-list).has-more .
   box-shadow: 0 -8px 12px -6px rgba(31, 42, 36, 0.28);
   font: 700 clamp(11px, 0.74rem, 13px)/1.15 var(--font-sans); color: var(--color-muted); pointer-events: none;
 }
-.mcard:not(.passport, .trolley-list, .summit).has-more::after { background: var(--card-bg); border-top-color: var(--card-edge); color: var(--card-muted); }
-body[data-theme="dark"] :is(.mcard:not(.passport, .trolley-list, .summit), .page-card:not(.setup-card, .win-card)).has-more::after { box-shadow: 0 -10px 14px -8px rgba(0, 0, 0, 0.72); }
-@media (max-width: 760px) { .page-card:not(.setup-card, .win-card) { --px: 16px; } .mcard:not(.passport, .trolley-list, .summit) { --px: 14px; } }
+.mcard:not(.passport, .trolley-list).has-more::after { background: var(--card-bg); border-top-color: var(--card-edge); color: var(--card-muted); }
+body[data-theme="dark"] :is(.mcard:not(.passport, .trolley-list), .page-card:not(.setup-card, .win-card)).has-more::after { box-shadow: 0 -10px 14px -8px rgba(0, 0, 0, 0.72); }
+@media (max-width: 760px) { .page-card { --px: 16px; } .mcard { --px: 14px; } }
 @media (max-height: 640px) { .title-card { --px: 14px; } }
 .quiz-wrap > .quiz-top { flex: none; margin: 0 0 6px; gap: 4px 10px; padding: 5px 10px; line-height: 1.2; }
 .quiz-wrap .qt-title { flex: 1 1 auto; }
