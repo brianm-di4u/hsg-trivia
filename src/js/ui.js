@@ -987,6 +987,7 @@ function panelHTML() {
     ${herecard}
     <ol class="players" aria-label="Travelers">${players}</ol>
     <div class="tools">${btn('passport', 'Passport', { cls: 'ghost small', hint: 'P', dis: ppLock, attrs: ppLock ? 'aria-disabled="true" title="Passport is closed during active questions and Time Warp"' : '' })}${btn('menu', 'Menu', { cls: 'ghost small', hint: 'Esc' })}${t.players.some((q) => q.kind === 'ai') ? btn('ai-speed', `AI speed: ${AI_SPEED_LABEL[G.state.settings.aiSpeed] || 'Brisk'}`, { cls: 'ghost small' }) : ''}</div>
+    <p class="hint map-hint">${ui.input === 'touch' ? 'Tap' : 'Hover'} any map space to inspect · drag to pan in Close-up.</p>
     <ul class="log" aria-label="Recent events">${t.log.slice(0, 4).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
 }
 

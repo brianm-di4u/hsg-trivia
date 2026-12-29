@@ -185,7 +185,7 @@ body[data-theme="dark"] .page-card { background: var(--page-bg); }
 .here figcaption { padding: 6px 10px 8px; display: flex; flex-direction: column; gap: 1px; }
 .here figcaption strong { font-family: var(--font-serif-victorian); }
 .here figcaption span { font-size: 0.82rem; color: var(--color-muted); }
-#panel .players { order: 3; } #panel .tools { order: 4; } #panel .log { order: 6; }
+#panel .players { order: 3; } #panel .tools { order: 4; } #panel .map-hint { order: 4; margin: 0; font-size: 0.78rem; line-height: 1.25; } #panel .log { order: 6; }
 @media (max-width: 760px) { .here { display: none; } }
 
 /* ---------- Trail record, achievements toast, first-run tips (wave 2) ---------- */
