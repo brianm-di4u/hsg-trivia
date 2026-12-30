@@ -1,8 +1,7 @@
 // Council wave 3, batch B: controls, rules and play; difficulty, progression and records
 // (S2-06, S3-12, S4-05, S6-08, S4-09, S4-13, S1-08, S3-07, S3-09, S3-11).
-import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { H1, soloGame, landOn, moveTo, waitFor, phase } from './helpers.mjs';
+import { runSimRowsAsync } from './sim-cache.mjs';
 
 const KEY = 'hs-trivia-v1';
 const stored = (t) => t.page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), KEY);
@@ -341,9 +340,8 @@ export const tests = [
     async run(t) {
       // The economy simulation plays whole Trail Games with the real rules on virtual timers and fixed seeds (1000 and up),
       // so the answer is the same every run. 80 games a row; the windows are wide and sit far from the old figures (Hard 87 and 100).
-      const sim = fileURLToPath(new URL('../tools/econ-sim.mjs', import.meta.url));
-      const out = execFileSync(process.execPath, [sim, '80', '6,7,8'], { encoding: 'utf8', maxBuffer: 1 << 24, timeout: 280000 });
-      const rows = Object.fromEntries(out.trim().split('\n').map((l) => JSON.parse(l)).map((r) => [r.label, r]));
+      const simRows = await runSimRowsAsync('econ-sim.mjs', ['80', '6,7,8'], { timeout: 280000 });
+      const rows = Object.fromEntries(simRows.map((r) => [r.label, r]));
       const mh = rows['AI medium vs hard'].win; const eh = rows['AI easy vs hard'].win; const em = rows['AI easy vs medium'].win;
       t.log(`Medium vs Hard ${mh.join('/')} · Easy vs Hard ${eh.join('/')} · Easy vs Medium ${em.join('/')}`);
       t.expect(mh[1] > 52 && mh[1] < 85, `Hard beats Medium by a fair margin, not a rout: ${mh[1]}`);

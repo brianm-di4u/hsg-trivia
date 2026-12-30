@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { runSimRowsAsync } from './sim-cache.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const node = (name, run) => ({ name, node: true, run });
@@ -20,12 +21,6 @@ const inNode = (code) => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', head + code], { cwd: REPO, encoding: 'utf8', timeout: 120000 });
   if (r.status !== 0) throw new Error('node snippet failed: ' + r.stderr.slice(0, 1200));
   return JSON.parse(r.stdout.trim().split(/\r?\n/).pop());
-};
-
-const runSim = (script, args) => {
-  const r = spawnSync(process.execPath, ['tools/' + script, ...args], { cwd: REPO, encoding: 'utf8', timeout: 300000 });
-  if (r.status !== 0) throw new Error(`${script} failed (exit ${r.status}): ${r.stderr.slice(0, 800)}`);
-  return r.stdout.trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
 };
 
 export const tests = [
@@ -124,8 +119,11 @@ export const tests = [
     assert.deepEqual(r.humanEcon, { start: 3, express: 6, trolley: 2, lifeline: 2, summitHint: 4 }, 'human ticket economics untouched');
   }),
 
-  node('W6-S3-05 ai_hoard_and_fifty_guardrails_pass: econ-sim easy mirror, easy vs medium, 4p medium, medium mirror, medium vs hard, and lead-sim pass with zero warnings', () => {
-    const econRows = runSim('econ-sim.mjs', ['200', '0,1,3,6,7,8', '--check']);
+  node('W6-S3-05 ai_hoard_and_fifty_guardrails_pass: econ-sim easy mirror, easy vs medium, 4p medium, medium mirror, medium vs hard, and lead-sim pass with zero warnings', async () => {
+    const [econRows, leadRows] = await Promise.all([
+      runSimRowsAsync('econ-sim.mjs', ['200', '0,1,3,6,7,8', '--check']),
+      runSimRowsAsync('lead-sim.mjs', ['400', 'both', '--check']),
+    ]);
     const byLabel = Object.fromEntries(econRows.map((r) => [r.label, r]));
 
     for (const row of econRows) {
@@ -146,7 +144,6 @@ export const tests = [
     assert.ok(easyMed.win[1] > 50 && easyMed.win[1] <= 75, `easy vs medium tier ordering 50 < ${easyMed.win[1]} <= 75`);
     assert.ok(medHard.win[1] > 50 && medHard.win[1] <= 75, `medium vs hard tier ordering 50 < ${medHard.win[1]} <= 75`);
 
-    const leadRows = runSim('lead-sim.mjs', ['400', 'both', '--check']);
     for (const row of leadRows) {
       assert.equal(row.stalled, 0, `${row.label} stalled === 0`);
       assert.equal(row.guardrails.fail, 0, `${row.label} 0 fails`);

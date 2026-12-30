@@ -10,6 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { H1, H2, soloGame, moveTo, phase, waitFor } from './helpers.mjs';
+import { runSimAsync } from './sim-cache.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const PROOF_DIR = process.env.W6_B01_PROOF_DIR || '';
@@ -138,7 +139,7 @@ export const tests = [
       t.equal(await t.page.locator('#panel [data-act="express"]').count(), 0, 'Qualified player cannot use paid Express once lap reaches 0');
     },
   },
-  node('W6-S3-02 final_lap_trailhead_ride_respects_spur_climb & lead_sim_2p_snowball_under_65_pct: state machine guards and 400-game 2p/4p lead-sim --check pass with 0 warnings', () => {
+  node('W6-S3-02 final_lap_trailhead_ride_respects_spur_climb & lead_sim_2p_snowball_under_65_pct: state machine guards and 400-game 2p/4p lead-sim --check pass with 0 warnings', async () => {
     // 1. State-machine unit check for trailhead free Express, 8-point spur preservation, and paid Express block at lap === 0.
     const unit = inNode(`
       const Game = await imp('game.js');
@@ -215,7 +216,7 @@ export const tests = [
     assert.equal(unit.canPaidEligible, false, 'qualified player cannot use paid Express once lap === 0');
 
     // 2. Full 400-game 2p & 4p Medium lead-sim --check -> 2p <= 65%, 4p <= 50%, 0 stalls, 0 fails, 0 warnings!
-    const sim = spawnSync(process.execPath, ['tools/lead-sim.mjs', '400', 'both', '--check'], { cwd: REPO, encoding: 'utf8', timeout: 300000 });
+    const sim = await runSimAsync('lead-sim.mjs', ['400', 'both', '--check']);
     assert.equal(sim.status, 0, 'lead-sim 400 both --check exits 0: ' + sim.stderr.slice(0, 500));
     const rows = sim.stdout.trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
     assert.equal(rows.length, 2, 'lead-sim returned 2p and 4p rows');

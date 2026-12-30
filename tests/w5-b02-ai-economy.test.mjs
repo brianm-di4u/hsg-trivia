@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { runSimRowsAsync } from './sim-cache.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const node = (name, run) => ({ name, node: true, run });
@@ -20,12 +21,6 @@ const inNode = (code) => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', head + code], { cwd: REPO, encoding: 'utf8', timeout: 120000 });
   if (r.status !== 0) throw new Error('node snippet failed: ' + r.stderr.slice(0, 1200));
   return JSON.parse(r.stdout.trim().split(/\r?\n/).pop());
-};
-
-const runSim = (script, args) => {
-  const r = spawnSync(process.execPath, ['tools/' + script, ...args], { cwd: REPO, encoding: 'utf8', timeout: 300000 });
-  if (r.status !== 0) throw new Error(`${script} failed (exit ${r.status}): ${r.stderr.slice(0, 800)}`);
-  return r.stdout.trim().split(/\r?\n/).map((l) => JSON.parse(l));
 };
 
 export const tests = [
@@ -118,7 +113,7 @@ export const tests = [
     }, 'AI_ACC remains untouched (LEGACY-CD-WF6-03)');
   }),
 
-  node('W6-S3-05 medium_ai_exercises_travel_economy_without_tier_inversion: bounded Express/reroll decisions and 200-game economy verification', () => {
+  node('W6-S3-05 medium_ai_exercises_travel_economy_without_tier_inversion: bounded Express/reroll decisions and 200-game economy verification', async () => {
     // 1. Direct decision check for Medium Express (when far with tickets), Medium re-roll, and Easy restraint
     const unit = inNode(`
       let now = 0, q = [], seq = 0;
@@ -203,7 +198,7 @@ export const tests = [
     assert.equal(unit.easyReroll, 0, 'Easy never re-rolls');
 
     // 2. Full 200-game economy simulation confirming metrics and Easy < Medium < Hard ordering
-    const [med, mh, em] = runSim('econ-sim.mjs', ['200', '1,6,8']);
+    const [med, mh, em] = await runSimRowsAsync('econ-sim.mjs', ['200', '1,6,8']);
     assert.ok(med.per_game.fifty <= 20, `Medium mirror 50/50 spam reduced sharply (got ${med.per_game.fifty}, was 33.5-37.0)`);
     assert.ok(med.per_game.reroll >= 1.0, `Medium executes non-zero re-rolls (${med.per_game.reroll})`);
     assert.ok(med.per_game.express >= 5.0, `Medium executes paid Express beyond Final Lap (${med.per_game.express})`);

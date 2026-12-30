@@ -1,6 +1,6 @@
 // Council wave 2, batch B: ticket economy (S3-02) and AI turn pace (S1-03).
-import { spawnSync } from 'node:child_process';
 import { H1, soloGame, landOn, waitFor, phase } from './helpers.mjs';
+import { runSimAsync } from './sim-cache.mjs';
 
 const ALL = ['Sports', 'Entertainment', 'Nature & Lakes', 'People', 'History', 'Places & Landmarks', 'Food & Culture', 'Legends & Oddities'];
 const text = (t, sel) => t.page.locator(sel).first().innerText();
@@ -262,18 +262,21 @@ export const tests = [
     name: 'S3-02 economy simulation: unspent tickets end under 8 and the human profile keeps its edge over Normal',
     node: true,
     async run(t) {
-      const run = (rows, games) => {
-        const r = spawnSync(process.execPath, ['tools/econ-sim.mjs', String(games), rows], { encoding: 'utf8', timeout: 240000 });
+      const run = async (rows, games) => {
+        const r = await runSimAsync('econ-sim.mjs', [String(games), rows], { timeout: 240000 });
         if (r.status !== 0) { t.fail('simulation failed: ' + r.stderr.slice(0, 400)); return []; }
-        return r.stdout.trim().split('\n').map((l) => JSON.parse(l));
+        return r.rows;
       };
-      const [med, easy, hard] = run('1,0,2', 60);
+      const [[med, easy, hard], [fan], [strong], [mh, em]] = await Promise.all([
+        run('1,0,2', 60),
+        run('9', 500),
+        run('10', 120),
+        run('6,8', 80),
+      ]);
       t.log(`medium mirror: end tickets median ${med.endTicketsMedian}, easy ${easy.endTicketsMedian}, hard ${hard.endTicketsMedian}`);
       for (const [name, row] of [['Medium', med], ['Easy', easy], ['Hard', hard]]) {
         for (const m of row.endTicketsMedian) t.expect(m < 8, `${name} AI median unspent tickets ${m} is under 8`);
       }
-      const [fan] = run('9', 500);
-      const [strong] = run('10', 120);
       t.log(`human fan (500g): win ${fan.win[0]} % (was 76.7 pre-Final-Lap), end tickets ${fan.endTicketsMedian}; strong (120g): win ${strong.win[0]} % (was 89), end tickets ${strong.endTicketsMedian}`);
       for (const m of [...fan.endTicketsMedian, ...strong.endTicketsMedian]) t.expect(m < 8, `human-profile median unspent ${m} is under 8`);
       // W9-B09 (W6-S3-02/W6-S3-03 follow-up, mirroring C4-16 below): Final Lap (S3-03) and AI personas (S3-04) narrowed the human-fan edge from pre-Final-Lap 76.7 % to ~65-66 %
@@ -284,7 +287,6 @@ export const tests = [
       // C4-16: the floor is 70.3 %, 4.7 points under what the tip reads: 75.0 % over these seeded 120 games (75.7 % over 300: tools/econ-sim.mjs 300 10). The wave-3 tip read 81.7 and 80.3 %, and 72.7 % before the personas.
       // The run is seeded, so the 120 games give the same 75.0 % every time; a Final Lap or persona about twice as strong would drop below 70.3 %. It was 64 before this item and is not eased back.
       t.expect(strong.win[0] >= 70.3, `strong profile still wins ${strong.win[0]} % against Medium (floor 70.3 %; 75.0 % over these 120 games and 75.7 % over 300 at the tip; was 89 % before the Final Lap)`);
-      const [mh, em] = run('6,8', 80);
       t.expect(mh.win[1] > 55, `Hard beats Medium (${mh.win[1]} %; S3-09 pulled the tiers to about 65/35, it was above 70)`);
       t.expect(em.win[1] > 55, `Medium beats Easy (${em.win[1]} %; S3-09 pulled the tiers to about 65/35, it was above 85)`);
     },
@@ -415,11 +417,13 @@ export const tests = [
     name: 'S1-03 pace in the rules engine: seconds per AI turn at each speed',
     node: true,
     async run(t) {
+      const speeds = ['normal', 'brisk', 'fast'];
+      const results = await Promise.all(speeds.map((sp) => runSimAsync('econ-sim.mjs', ['12', '1'], { timeout: 120000, env: { PACE: sp } })));
       const out = {};
-      for (const sp of ['normal', 'brisk', 'fast']) {
-        const r = spawnSync(process.execPath, ['tools/econ-sim.mjs', '12', '1'], { encoding: 'utf8', timeout: 120000, env: { ...process.env, PACE: sp } });
+      for (let i = 0; i < speeds.length; i++) {
+        const r = results[i];
         if (r.status !== 0) { t.fail('pace run failed: ' + r.stderr.slice(0, 300)); return; }
-        out[sp] = JSON.parse(r.stdout.trim().split('\n')[0]).secondsPerTurn;
+        out[speeds[i]] = r.rows[0].secondsPerTurn;
       }
       t.log(`seconds per AI turn: Relaxed ${out.normal}, Brisk ${out.brisk}, Fast ${out.fast}`);
       t.expect(out.normal > 5.5 && out.normal < 8, `Relaxed is the old pace, about 7 s (${out.normal})`);

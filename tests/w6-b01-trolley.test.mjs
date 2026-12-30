@@ -11,6 +11,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { H1, soloGame, phase, waitFor } from './helpers.mjs';
+import { runSimAsync } from './sim-cache.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const PROOF_DIR = process.env.W6_B01_PROOF_DIR || '';
@@ -105,7 +106,7 @@ export const tests = [
       t.equal(after.trail.round, roundBefore + 1, 'trolley ride ended the turn without same-turn chaining');
     },
   },
-  node('W6-S3-01 trolley_sim_utilization_above_floor & sim_guardrails_zero_warnings: scoreDest values trolley stops and econ-sim clears all guardrails with 0 warnings', () => {
+  node('W6-S3-01 trolley_sim_utilization_above_floor & sim_guardrails_zero_warnings: scoreDest values trolley stops and econ-sim clears all guardrails with 0 warnings', async () => {
     // 1. Unit check: scoreDest() scores a high-gain trolley stop above plain category space when funded,
     //    and drops back to low score when tickets < TROLLEY_COST.
     const unit = inNode(`
@@ -139,7 +140,7 @@ export const tests = [
     assert.equal(unit.roundAfter, unit.round0 + 1, 'riding trolley ended turn immediately (no same-turn chaining)');
 
     // 2. Full 200-game econ-sim --check across rows 1,6,8 -> 0 stalls, 0 fails, 0 warnings!
-    const sim = spawnSync(process.execPath, ['tools/econ-sim.mjs', '200', '1,6,8', '--check'], { cwd: REPO, encoding: 'utf8', timeout: 300000 });
+    const sim = await runSimAsync('econ-sim.mjs', ['200', '1,6,8', '--check']);
     assert.equal(sim.status, 0, 'econ-sim --check exits 0: ' + sim.stderr.slice(0, 500));
     const rows = sim.stdout.trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
     assert.equal(rows.length, 3, 'econ-sim returned 3 cohorts');

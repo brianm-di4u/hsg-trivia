@@ -5,77 +5,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { waitFor } from './helpers.mjs';
+import { runTripRoundsAsync } from './sim-cache.mjs';
 
-const REPO = fileURLToPath(new URL('..', import.meta.url));
 const PROOF_DIR = process.env.W7_B02_PROOF_DIR || '';
 const node = (name, run) => ({ name, node: true, run });
 
-const inNode = (code) => {
-  const head = `import fs from 'node:fs'; import { pathToFileURL } from 'node:url';
-    globalThis.window = {};
-    for (const [k, f] of [['QUESTIONS','questions'],['TIMELINE','timeline-lite'],['BOARD_GEO','board-geo']]) {
-      globalThis[k] = JSON.parse(fs.readFileSync('data/' + f + '.json', 'utf8'));
-    }
-    const imp = (f) => import(pathToFileURL(process.cwd() + '/src/js/' + f).href);`;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', head + code], { cwd: REPO, encoding: 'utf8', timeout: 300000 });
-  if (r.status !== 0) throw new Error('node snippet failed: ' + r.stderr.slice(0, 1200));
-  return JSON.parse(r.stdout.trim().split(/\r?\n/).pop());
-};
-
 export const tests = [
-  node('W6-S3-07 trip_rounds_matches_current_sim_medians: 1, 2, 4, and 6 Medium seats across targets 4, 6, and 8 stay within +/-2 rounds (<= 10%)', () => {
-    const r = inNode(`
-      let now = 0, q = [], seq = 0;
-      globalThis.setTimeout = (fn, ms) => { const id = ++seq; q.push({ id, t: now + ms, fn }); return id; };
-      globalThis.clearTimeout = (id) => { q = q.filter((x) => x.id !== id); };
-      const Game = await imp('game.js');
-      const { makeRng } = await imp('util.js');
-      const { G, TRIP_ROUNDS, tripMinutes } = Game;
-
-      function runGame(nSeats, target, seed) {
-        q = []; now = 0;
-        G.rng = makeRng(seed);
-        G.state = { settings: { aiSpeed: 'fast', timer: 0, passScreen: false }, asked: [], scene: 'game', mode: 'trail', question: null };
-        G.hooks.announce = () => {};
-        G.hooks.moveToken = (p, pth, cb) => { cb(); };
-        G.hooks.scene = () => {}; G.hooks.effect = () => {}; G.hooks.save = () => {}; G.hooks.update = () => {};
-        Game.newTrail({ players: Array.from({ length: nSeats }, () => ({ kind: 'ai', level: 'medium' })), target });
-        let guard = 0;
-        while (G.state.trail.phase !== 'over' && guard++ < 2e6) {
-          q.sort((a, b) => a.t - b.t || a.id - b.id);
-          const next = q.shift(); if (!next) break; now = next.t;
-          next.fn();
-          if (G.state.trail.round > 400) break;
-        }
-        return { over: G.state.trail.phase === 'over', rounds: G.state.trail.round };
-      }
-
-      const cells = [];
-      for (const target of [4, 6, 8]) {
-        for (const nSeats of [1, 2, 4, 6]) {
-          const rounds = [];
-          let stalled = 0;
-          for (let i = 0; i < 100; i++) {
-            const res = runGame(nSeats, target, 1000 + i);
-            if (!res.over) stalled++;
-            else rounds.push(res.rounds);
-          }
-          rounds.sort((a, b) => a - b);
-          const median = rounds[Math.floor(rounds.length / 2)];
-          const tableVal = TRIP_ROUNDS[target][nSeats - 1];
-          cells.push({ target, nSeats, tableVal, median, diff: tableVal - median, pct: +((Math.abs(tableVal - median) / median) * 100).toFixed(2), stalled });
-        }
-      }
-
-      const default2 = [4, 6, 8].map((t) => tripMinutes([{ kind: 'human' }, { kind: 'ai', level: 'medium' }], t, 'brisk'));
-      const easy2 = tripMinutes([{ kind: 'human' }, { kind: 'ai', level: 'easy' }], 6, 'brisk');
-      const hard2 = tripMinutes([{ kind: 'human' }, { kind: 'ai', level: 'hard' }], 6, 'brisk');
-
-      console.log(JSON.stringify({ TRIP_ROUNDS, cells, default2, easy2, hard2 }));
-    `);
+  node('W6-S3-07 trip_rounds_matches_current_sim_medians: 1, 2, 4, and 6 Medium seats across targets 4, 6, and 8 stay within +/-2 rounds (<= 10%)', async () => {
+    const r = await runTripRoundsAsync();
 
     for (const c of r.cells) {
       assert.equal(c.stalled, 0, `target=${c.target} seats=${c.nSeats} stalled=${c.stalled}`);
