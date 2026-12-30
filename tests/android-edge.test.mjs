@@ -43,6 +43,83 @@ async function checkInsets(t, tag, { android = true } = {}) {
   }
   return m;
 }
+async function checkTimedFold(t, rootSel, tag) {
+  const m = await t.page.evaluate((sel) => {
+    const root = document.querySelector(sel);
+    const card = root?.querySelector('.qcard');
+    const topbar = document.querySelector('#topbar');
+    const qtop = root?.querySelector('.quiz-top');
+    const timer = card?.querySelector('.timer');
+    const qhead = card?.querySelector('.qhead');
+    const qtext = card?.querySelector('.qtext');
+    const foot = root?.querySelector('.mfoot');
+    const r = (el) => el?.getBoundingClientRect().toJSON() || null;
+    const cardR = r(card), footR = r(foot);
+    const visibleBot = Math.min(innerHeight, cardR ? cardR.bottom : innerHeight, footR ? footR.top : innerHeight);
+    const ans = [0, 1, 2, 3].map((i) => {
+      const el = card?.querySelector(`[data-key="ans${i}"]`);
+      const br = r(el);
+      const hit = br && br.width > 0 && br.height > 0
+        ? document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2)
+        : null;
+      return {
+        i,
+        rect: br,
+        text: el?.querySelector('.atext')?.textContent?.trim() || '',
+        clickable: !!(el && hit && (el === hit || el.contains(hit))),
+      };
+    });
+    return {
+      vw: innerWidth,
+      vh: innerHeight,
+      overflowX: document.documentElement.scrollWidth > innerWidth + 1 || (card ? card.scrollWidth > card.clientWidth + 1 : false),
+      scrollTop: card?.scrollTop ?? -1,
+      topbar: r(topbar),
+      qtop: r(qtop),
+      card: cardR,
+      timer: r(timer),
+      qhead: r(qhead),
+      qtext: r(qtext),
+      qtextStr: qtext?.textContent?.trim() || '',
+      foot: footR,
+      visibleBot,
+      pairs: !!card?.querySelector('.answers.pairs'),
+      ans,
+    };
+  }, rootSel);
+  t.equal(m.overflowX, false, `${tag}: zero horizontal overflow`);
+  t.equal(m.scrollTop, 0, `${tag}: unanswered .qcard starts at scrollTop 0`);
+  t.expect(m.topbar && m.topbar.height >= 44 && m.topbar.top >= -0.5, `${tag}: #topbar stays >= 44px (${m.topbar?.height?.toFixed(1)})`);
+  t.expect(m.timer && m.card && m.timer.top >= m.card.top - 1 && m.timer.bottom <= m.visibleBot + 0.5,
+    `${tag}: timer visible inside .qcard (timer=${m.timer?.top?.toFixed(1)}..${m.timer?.bottom?.toFixed(1)})`);
+  t.expect(m.qhead && m.timer && m.qhead.top >= m.timer.bottom - 1,
+    `${tag}: .qhead clears sticky timer (${m.qhead?.top?.toFixed(1)} >= ${m.timer?.bottom?.toFixed(1)})`);
+  t.expect(m.qtext && m.qtextStr.length > 0 && m.qtext.top >= m.qhead.bottom - 1 && m.qtext.bottom <= m.visibleBot + 0.5,
+    `${tag}: complete stem visible above fold (${m.qtext?.top?.toFixed(1)}..${m.qtext?.bottom?.toFixed(1)} <= ${m.visibleBot?.toFixed(1)})`);
+  if (m.qtop) {
+    t.expect(m.qtop.top >= m.topbar.bottom - 0.5 && m.qtop.bottom <= m.card.top + 0.5,
+      `${tag}: .quiz-top clears #topbar and sits above .qcard`);
+  }
+  if (m.foot) {
+    t.expect(m.card.bottom <= m.foot.top + 0.5 && m.foot.bottom <= m.vh + 0.5,
+      `${tag}: .qcard sits cleanly above sticky .mfoot (${m.card?.bottom?.toFixed(1)} <= ${m.foot?.top?.toFixed(1)})`);
+  }
+  for (const a of m.ans.slice(0, 2)) {
+    const label = `${tag}: ans${a.i} (${a.text.slice(0, 24)})`;
+    t.expect(a.rect && a.text.length > 0 && a.rect.width >= 44 && a.rect.height >= 44,
+      `${label} >= 44x44 (${a.rect?.width?.toFixed(1)}x${a.rect?.height?.toFixed(1)})`);
+    t.expect(a.rect && a.rect.top >= m.qtext.bottom - 1 && a.rect.bottom <= m.visibleBot + 0.5,
+      `${label} visible above fold without scrolling (${a.rect?.top?.toFixed(1)}..${a.rect?.bottom?.toFixed(1)} <= ${m.visibleBot?.toFixed(1)})`);
+    t.equal(a.clickable, true, `${label} directly clickable above fold`);
+  }
+  const [a0, a1] = m.ans;
+  if (a0.rect && a1.rect) {
+    const overlap = Math.min(a0.rect.right, a1.rect.right) > Math.max(a0.rect.left, a1.rect.left) + 0.5
+      && Math.min(a0.rect.bottom, a1.rect.bottom) > Math.max(a0.rect.top, a1.rect.top) + 0.5;
+    t.equal(overlap, false, `${tag}: ans0 and ans1 do not overlap`);
+  }
+  return m;
+}
 // The board's spaces on screen: how far each circle (whose centre is on the stage) is from the side edges of the screen.
 const spaces = (t) => t.page.evaluate(() => {
   const G = window.__game, g = G.act('geo'), st = document.getElementById('stage').getBoundingClientRect();
@@ -104,6 +181,7 @@ export const tests = [
         await phase(t, 'question');
         await t.waitForStable();
         await checkInsets(t, `${tag} trail question`);
+        if (w === 863 && h === 256) await checkTimedFold(t, '#modal.dock', `${tag} trail question`);
         if (w !== 412) await t.shot(`android-${tag}-question`);
         else await t.shot('android-412-question');
         const q = (await t.state()).question;
@@ -118,6 +196,7 @@ export const tests = [
         await t.game('act', 'ui', 'close-modal');
         await t.game('newGame', { mode: 'quick' }); await settle(t, 400);
         await checkInsets(t, `${tag} quiz`);
+        if (w === 863 && h === 256) await checkTimedFold(t, '#scene-quiz', `${tag} quiz`);
         if (w === 863) await t.shot('android-863x256-quiz');
         await t.game('act', 'answer', 0); await settle(t, 300);
         await checkInsets(t, `${tag} quiz answered`);
