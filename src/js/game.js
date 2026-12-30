@@ -75,11 +75,11 @@ export const ECON = {
   AI_PERSONA_SWING: 0.1, // S3-04: a named computer traveler is this much more likely to answer right in its strong categories and as much less in its weak ones (0 turns the personalities off; before wave 3 there were none)
   AI_PERSONA_STEER: 6, // S3-04: and its destination score gets this much for an ordinary space of a strong category (0 for none)
 };
-// S2-14: how hard the questions of a trip run. A player's hidden skill (0.35 to start, up with right answers, down with misses) picks the mix of
-// easy, medium and hard; this scales it: Relaxed halves it, Adaptive is the skill itself (what every trip was before), Expert lifts it to between 0.5 and 1.
+// S2-14 / W6-S3-01: how hard a human player's questions run. A player's hidden skill (0.35 to start, up with right answers, down with misses) picks the mix of
+// easy, medium and hard; this scales human turns only (Relaxed halves it, Adaptive is the skill itself, Expert lifts it to 0.5–1) while AI seats keep their tier.
 export const QDIFF = { relaxed: { mul: 0.5, add: 0, label: 'Relaxed' }, adaptive: { mul: 1, add: 0, label: 'Adaptive' }, expert: { mul: 0.5, add: 0.5, label: 'Expert' } };
 export const qdiffOf = (t = T()) => (t && QDIFF[t.qdiff] ? t.qdiff : 'adaptive'); // a trip saved before the setting existed is Adaptive
-export const questionSkill = (p, t = T()) => { const m = QDIFF[qdiffOf(t)]; return clamp(p.skill * m.mul + m.add, 0, 1); };
+export const questionSkill = (p, t = T()) => { const m = QDIFF[qdiffOf(t)]; return clamp(p?.kind === 'ai' ? p.skill : p.skill * m.mul + m.add, 0, 1); };
 // S3-04: what each named computer traveler is good and bad at. The same number of strong and weak categories each, so a level's accuracy over the whole bank is what it was;
 // The Professor is even across the board. Keyed by the seat's default name; a seat keeps its persona if the player types another name over it.
 export const AI_PERSONAS = {

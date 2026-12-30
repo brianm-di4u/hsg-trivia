@@ -619,35 +619,16 @@ function titleHTML() {
 
 // ---------- setup ----------
 function defaultSetup() { return { seats: [{ name: '', kind: 'human', level: 'medium' }, { name: '', kind: 'ai', level: 'medium' }], target: 6, qdiff: 'adaptive' }; }
-const QDIFF_HINT = { relaxed: 'Relaxed: mostly easy and medium questions, however you are doing.', adaptive: 'Adaptive: harder as you win, easier as you miss.', expert: 'Expert: mostly medium and hard questions from the start.' };
+const QDIFF_AI = ' AI opponents keep their seat tier.';
+const QDIFF_HINT = { relaxed: 'Relaxed: mostly easy and medium questions for human players.' + QDIFF_AI, adaptive: 'Adaptive: harder as you win, easier as you miss.' + QDIFF_AI, expert: 'Expert: mostly medium and hard questions for human players.' + QDIFF_AI };
 function setupHTML() {
   const su = ui.setup || (ui.setup = defaultSetup());
-  const names = Game.defaultNames(su.seats);
-  const rows = su.seats.map((s, i) => `<li class="seat">
-      ${tokenIco({ id: i, shape: TOKEN_SHAPES[i], color: TOKEN_COLORS[i] }, 26)}
-      <label class="sr-only" for="seat-name-${i}">Seat ${i + 1} name (${shapeLabel({ shape: TOKEN_SHAPES[i] })} token)</label>
-      <input id="seat-name-${i}" data-key="name${i}" data-seat="${i}" class="seat-name" maxlength="16" placeholder="${esc(names[i])}" value="${esc(s.name)}">
-      <label class="sr-only" for="seat-kind-${i}">Seat ${i + 1} player type</label>
-      <select id="seat-kind-${i}" data-key="kind${i}" data-seatkind="${i}">
-        ${[['human', 'Human'], ['ai:easy', 'AI · Easy'], ['ai:medium', 'AI · Medium'], ['ai:hard', 'AI · Hard']].map(([v, l]) => `<option value="${v}"${(s.kind === 'human' ? 'human' : 'ai:' + s.level) === v ? ' selected' : ''}>${l}</option>`).join('')}
-      </select>
-      ${su.seats.length > 1 ? btn('seat-remove', '<span aria-hidden="true">✕</span><span class="sr-only">Remove seat ' + (i + 1) + '</span>', { arg: String(i), cls: 'icon' }) : ''}
-      ${s.kind === 'ai' && Game.personaTrait(names[i]) ? `<span class="trait">${esc(Game.personaTrait(names[i]))}</span>` : ''}
-    </li>`).join('');
-  return `<div class="page-card setup-card">
-    <h2>Plan your trip</h2>
-    <h3>Travelers <small>(${su.seats.length} of 6)</small></h3>
-    <ol class="seats">${rows}</ol>
-    ${su.seats.length < 6 ? btn('seat-add', '+ Add a traveler', { cls: 'ghost' }) : ''}
-    <p class="goal-line"><strong>Goal:</strong> win district stamps at the gold-ring landmarks (the dots under each traveler’s name fill in), then climb to the Mountain Tower and answer the Summit question.</p>
-    <h3>Stamps to collect</h3>
-    <div class="seg" role="radiogroup" aria-label="Stamps to collect">${Game.TARGETS.map((x, i) => `<button class="seg-b${su.target === x.n ? ' on' : ''}" role="radio" aria-checked="${su.target === x.n}" tabindex="${stop(su.target === x.n, i, Game.TARGETS.some((y) => y.n === su.target))}" data-act="target" data-arg="${x.n}" data-key="target${x.n}">${x.label}<small>${x.n} stamps</small><small>about ${Math.max(1, Math.round(Game.tripMinutes(su.seats, x.n, G.state.settings.aiSpeed)))} min</small></button>`).join('')}</div>
-    <h3>Questions</h3>
-    <div class="seg" role="radiogroup" aria-label="Question difficulty">${Object.keys(Game.QDIFF).map((id, i) => `<button class="seg-b${su.qdiff === id ? ' on' : ''}" role="radio" aria-checked="${su.qdiff === id}" tabindex="${stop(su.qdiff === id, i, !!Game.QDIFF[su.qdiff])}" data-act="qdiff" data-arg="${id}" data-key="qdiff-${id}">${Game.QDIFF[id].label}</button>`).join('')}</div>
-    <p class="hint" id="qdiff-hint">${QDIFF_HINT[su.qdiff] || QDIFF_HINT.adaptive}</p>
-    <p class="hint">Answer timer: <strong>${G.state.settings.timer ? G.state.settings.timer + ' s' : 'Off'}</strong> · change it in Settings. Hot-seat: pass the device when the screen says so.</p>
-    <div class="row"><div class="setup-bar-meta"><span class="setup-plan">${su.target} stamps · ${esc((Game.QDIFF[su.qdiff] || Game.QDIFF.adaptive).label)}</span><span class="scroll-more" aria-hidden="true">More below ↓</span></div>${btn('goto', 'Back', { arg: ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title', cls: 'ghost' })}${btn('start-trail', 'Start the trip', { cls: 'primary' })}</div>
-  </div>`;
+  const { seats, target, qdiff } = su, names = Game.defaultNames(seats), qd = Game.QDIFF[qdiff] || Game.QDIFF.adaptive;
+  const rows = seats.map((s, i) => {
+    const sh = TOKEN_SHAPES[i], tr = s.kind === 'ai' && Game.personaTrait(names[i]), cur = s.kind === 'human' ? 'human' : 'ai:' + s.level;
+    return `<li class="seat">${tokenIco({ id: i, shape: sh, color: TOKEN_COLORS[i] }, 26)}<label class="sr-only" for="seat-name-${i}">Seat ${i + 1} name (${shapeLabel({ shape: sh })} token)</label><input id="seat-name-${i}" data-key="name${i}" data-seat="${i}" class="seat-name" maxlength="16" placeholder="${esc(names[i])}" value="${esc(s.name)}"><label class="sr-only" for="seat-kind-${i}">Seat ${i + 1} player type</label><select id="seat-kind-${i}" data-key="kind${i}" data-seatkind="${i}">${[['human', 'Human'], ['ai:easy', 'AI · Easy'], ['ai:medium', 'AI · Medium'], ['ai:hard', 'AI · Hard']].map(([v, l]) => `<option value="${v}"${cur === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${seats.length > 1 ? btn('seat-remove', '<span aria-hidden="true">✕</span><span class="sr-only">Remove seat ' + (i + 1) + '</span>', { arg: String(i), cls: 'icon' }) : ''}${tr ? `<span class="trait">${esc(tr)}</span>` : ''}</li>`;
+  }).join('');
+  return `<div class="page-card setup-card"><h2>Plan your trip</h2><h3>Travelers <small>(${seats.length} of 6)</small></h3><ol class="seats">${rows}</ol>${seats.length < 6 ? btn('seat-add', '+ Add a traveler', { cls: 'ghost' }) : ''}<p class="goal-line"><strong>Goal:</strong> win district stamps at the gold-ring landmarks (the dots under each traveler’s name fill in), then climb to the Mountain Tower and answer the Summit question.</p><h3>Stamps to collect</h3><div class="seg" role="radiogroup" aria-label="Stamps to collect">${Game.TARGETS.map((x, i) => `<button class="seg-b${target === x.n ? ' on' : ''}" role="radio" aria-checked="${target === x.n}" tabindex="${stop(target === x.n, i, Game.TARGETS.some((y) => y.n === target))}" data-act="target" data-arg="${x.n}" data-key="target${x.n}">${x.label}<small>${x.n} stamps</small><small>about ${Math.max(1, Math.round(Game.tripMinutes(seats, x.n, G.state.settings.aiSpeed)))} min</small></button>`).join('')}</div><h3>Questions</h3><div class="seg" role="radiogroup" aria-label="Question difficulty">${Object.keys(Game.QDIFF).map((id, i) => `<button class="seg-b${qdiff === id ? ' on' : ''}" role="radio" aria-checked="${qdiff === id}" tabindex="${stop(qdiff === id, i, !!Game.QDIFF[qdiff])}" data-act="qdiff" data-arg="${id}" data-key="qdiff-${id}">${Game.QDIFF[id].label}</button>`).join('')}</div><p class="hint" id="qdiff-hint">${QDIFF_HINT[qdiff] || QDIFF_HINT.adaptive}</p><p class="hint">Answer timer: <strong>${G.state.settings.timer ? G.state.settings.timer + ' s' : 'Off'}</strong> · change it in Settings. Hot-seat: pass the device when the screen says so.</p><div class="row"><div class="setup-bar-meta"><span class="setup-plan">${target} stamps · ${esc(qd.label)}</span><span class="scroll-more" aria-hidden="true">More below ↓</span></div>${btn('goto', 'Back', { arg: ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title', cls: 'ghost' })}${btn('start-trail', 'Start the trip', { cls: 'primary' })}</div></div>`;
 }
 
 // ---------- game panel ----------

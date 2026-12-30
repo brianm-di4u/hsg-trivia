@@ -165,10 +165,10 @@ pass? → roll ──(roll gauge 1–6)──▶ choose ──(pick dest)──�
 
 - Indexed by id, category, era and difficulty at boot (`608` questions: `576` `confirmed`, `32` `claim`, `0` `summary`).
 - `pickQuestion(rng, asked, opts)` (`src/js/data.js`):
-  1. In Trail Game, `questionSkill(p)` maps `p.skill` ∈ `[0.05, 0.95]` (start `0.35`) through trip difficulty
-     `QDIFF` (`relaxed`: `0.5s`, `adaptive`: `s`, `expert`: `0.5s + 0.5`), then samples target difficulty from
-     `easy = (1 − s)²`, `medium = 2s(1 − s) + 0.1`, `hard = s²` (unless `difficulty` is forced; `summit` and
-     `steepClimb` set `strict: true, difficulty: 'hard'`).
+  1. In Trail Game, `questionSkill(p)` maps human `p.skill` ∈ `[0.05, 0.95]` (start `0.35`) through trip difficulty
+     `QDIFF` (`relaxed`: `0.5s`, `adaptive`: `s`, `expert`: `0.5s + 0.5`) while AI seats (`p?.kind === 'ai'`) stay on
+     adaptive `clamp(p.skill, 0, 1)`, then samples target difficulty from `easy = (1 − s)²`, `medium = 2s(1 − s) + 0.1`,
+     `hard = s²` (unless `difficulty` is forced; `summit` and `steepClimb` set `strict: true, difficulty: 'hard'`).
      In Quick 10 and Era Express, `quizDifficulty(skill)` (`src/js/quiz.js`) uses deterministic skill thresholds
      (`< 0.42` easy, `< 0.65` medium, `>= 0.65` hard) so identical accuracy sequences share identical ladders.
   2. Excludes `state.asked` and active-run `exclude`; prefers place-specific landmark matches (`PLACE_RES`) inside

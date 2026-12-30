@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const SIM_ENV_KEYS = ['ECON', 'MAX_ROUNDS', 'PACE', 'ALL_IN', 'SIM_CHECK'];
-const ALL_ECON_ROWS = Array.from({ length: 15 }, (_, i) => String(i));
+const ALL_ECON_ROWS = Array.from({ length: 20 }, (_, i) => String(i));
 const DEFAULT_TIMEOUT = 300000;
 const WORKER_LIMIT = Math.max(1, Math.min(4, os.cpus().length || 1));
 

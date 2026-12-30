@@ -19,7 +19,7 @@ let now = 0, q = [], seq = 0;
 globalThis.setTimeout = (fn, ms) => { const id = ++seq; q.push({ id, t: now + ms, fn }); return id; };
 globalThis.clearTimeout = (id) => { q = q.filter((x) => x.id !== id); };
 const imp = (f) => import(pathToFileURL(REPO + '/src/js/' + f).href);
-const Game = await imp('game.js'); const { makeRng } = await imp('util.js');
+const Game = await imp('game.js'); const Board = await imp('board.js'); const { makeRng } = await imp('util.js');
 const { G, AI_ACC } = Game;
 if (process.env.ECON && Game.ECON) { const o = JSON.parse(process.env.ECON); for (const k of Object.keys(o)) Game.ECON[k] = (o[k] && typeof o[k] === 'object' && !Array.isArray(o[k])) ? { ...Game.ECON[k], ...o[k] } : o[k]; }
 const ORIG = JSON.parse(JSON.stringify(AI_ACC));
@@ -30,19 +30,88 @@ const N = +(posArgs[0] || 300);
 const ROUND_LIMIT = +(process.env.MAX_ROUNDS || 400);
 let hopMs = 0, rolls = 0, SPEED = 'fast', pt = { visits: 0, big: 0, max: 0 };
 const HOP_MS = 245; // the average walk step in render.js (170 to 320 ms), scaled by the AI speed's hop factor
-function runGame(seats, target, seed, ev) {
+function stepHuman(profile) {
+  const tr = G.state.trail;
+  const p = tr.players[tr.turn];
+  if (p.kind !== 'human') return false;
+  switch (tr.phase) {
+    case 'roll': {
+      if (p.lap > 0 && Game.canExpress(p) && (!Game.eligible(p) || Board.hops(p.node, Board.TRAILHEAD, true) >= 3)) { Game.express(); return true; }
+      if (!p.lap && Game.canExpress(p)) { Game.express(); return true; }
+      if (Game.canTrolley(p)) {
+        const opts = Game.trolleyOptions(p);
+        const best = opts.slice().sort((a, b) => Game.goalHops(p, a) - Game.goalHops(p, b) || a - b)[0];
+        const gain = Game.goalHops(p, p.node) - Game.goalHops(p, best);
+        if ((Game.eligible(p) && gain > 0) || (!Game.eligible(p) && gain >= 3) || (p.tickets >= 5 && G.rng.next() < 0.3 && gain > 0)) { Game.trolley(best); return true; }
+      }
+      Game.roll(); return true;
+    }
+    case 'choose': {
+      const sorted = tr.dests.slice().sort((a, b) => Game.scoreDest(p, b.node) - Game.scoreDest(p, a.node) || a.node - b.node);
+      const best = sorted[0]?.node;
+      if (!tr.rerolled && p.tickets >= Game.rerollCost(p) + Game.ECON.AI_REROLL_KEEP && best != null) {
+        const bn = Board.NODES[best], bt = bn?.type, el = Game.eligible(p);
+        const gb = Game.goalHops(p, best), g = Game.goalHops(p, p.node) - gb;
+        const tGain = (bt === 'trolley' || bt === 'start') ? (Game.goalHops(p, best) - Math.min(...Board.TROLLEYS.filter((id) => id !== best).map((id) => Game.goalHops(p, id)))) : 0;
+        const good = el && (best === Board.TOWER || bt === 'trailhead') || !el && bt === 'landmark' && !p.stamps.includes(bn.cat)
+          || bt === 'warp' && (!el || gb - Game.goalHops(p, Board.TRAILHEAD) > 2) || bt === 'vent' && gb > Game.goalHops(p, Board.ventPartner(best))
+          || (bt === 'trolley' || bt === 'start') && p.tickets >= Game.ECON.TROLLEY_COST && tGain >= 3;
+        if (!good && (g <= 0 || (!Board.NODES[p.node].spur && (g <= 2 || bt === 'jury')))) { Game.reroll(); return true; }
+      }
+      Game.choose(best); return true;
+    }
+    case 'question': {
+      const qu = G.state.question;
+      const lm = ['landmark', 'warpLandmark', 'expressLandmark'].includes(qu.purpose);
+      const wantHint = !qu.removed.length && Game.freeTickets(p, qu) >= Game.lifelineCost(qu) && (qu.purpose === 'summit' || (lm && !qu.hadStamp && qu.difficulty === 'hard'));
+      if (wantHint) Game.lifeline();
+      const acc = profile[qu.difficulty] * (qu.purpose === 'summit' ? 0.9 : 1);
+      const a = qu.removed.length ? acc + (1 - acc) / 2 : acc;
+      Game.answer(G.rng.next() < a ? 'correct' : 'wrong');
+      return true;
+    }
+    case 'feedback': case 'orderResult': case 'postcard': case 'jury': case 'summit': case 'stuck': case 'skipped':
+      return Game.proceed() !== false;
+    case 'vent':
+      Game.vent(Game.goalHops(p, tr.pending.to) < Game.goalHops(p, p.node)); return true;
+    case 'wager': {
+      pt.visits++; if (p.tickets > Game.ECON.WAGER_BASE_CAP) pt.big++; pt.max = Math.max(pt.max, p.tickets);
+      const behind = tr.players.some((o) => o !== p && Board.stampCount(o) > Board.stampCount(p));
+      const amt = process.env.ALL_IN && tr.turn === 0 ? Game.wagerCap(p) : Math.min(Game.wagerCap(p), 4 + (behind ? 1 : 0));
+      Game.setWager(amt); return true;
+    }
+    case 'order': {
+      const evs = tr.pending.events, right = [0, 1, 2].sort((a, b) => evs[a].y - evs[b].y);
+      const ok = G.rng.next() < profile.medium;
+      Game.order(ok ? right : [right[1], right[0], right[2]]); return true;
+    }
+    case 'warp': {
+      const opts = tr.pending.options;
+      const best = opts.slice().sort((a, b) => Game.goalHops(p, a) - Game.goalHops(p, b) || a - b)[0];
+      Game.warp(best); return true;
+    }
+    case 'pass': Game.pass(); return true;
+    default: return false;
+  }
+}
+function runGame(seats, target, seed, ev, qdiff = 'adaptive', humanProfile = null) {
   q = []; now = 0;
   G.rng = makeRng(seed);
   G.state = { settings: { aiSpeed: SPEED, timer: 0, passScreen: false }, asked: [], scene: 'game', mode: 'trail', question: null };
   G.hooks.announce = (m) => { if (/ rolled a /.test(m)) rolls++; if (/re-roll/.test(m)) ev.reroll++; else if (/Express/.test(m)) ev.express++; else if (/hint/.test(m)) ev.hint++; else if (/50\/50/.test(m)) ev.fifty++; else if (/trolley to/.test(m)) ev.trolley++; else if (/wagers/.test(m)) ev.wager++; };
   G.hooks.moveToken = (p, pth, cb, mode) => { hopMs += (mode === 'jump' ? 700 : (pth.length - 1) * HOP_MS) * Game.hopScale(); cb(); };
   G.hooks.scene = () => {}; G.hooks.effect = () => {}; G.hooks.save = () => {}; G.hooks.update = () => {};
-  Game.newTrail({ players: seats.map((l) => ({ kind: 'ai', level: l })), target });
+  const players = seats.map((l) => (l === 'human' ? { kind: 'human' } : { kind: 'ai', level: l }));
+  Game.newTrail({ players, target, qdiff });
   let guard = 0;
   while (G.state.trail.phase !== 'over' && guard++ < 2e6) {
+    const tr = G.state.trail;
+    if (humanProfile && tr.players[tr.turn].kind === 'human' && stepHuman(humanProfile)) {
+      if (G.state.trail.round > ROUND_LIMIT) break;
+      continue;
+    }
     q.sort((a, b) => a.t - b.t || a.id - b.id);
     const n = q.shift(); if (!n) break; now = n.t;
-    const tr = G.state.trail;
     if (tr.phase === 'wager') { const p = tr.players[tr.turn]; pt.visits++; if (p.tickets > Game.ECON.WAGER_BASE_CAP) pt.big++; pt.max = Math.max(pt.max, p.tickets); if (process.env.ALL_IN && tr.turn === 0) Game.setWager(Game.wagerCap(p)); }
     n.fn();
     if (G.state.trail.round > ROUND_LIMIT) break;
@@ -77,7 +146,7 @@ function evaluateGuardrails(out, seats, target, n) {
     const ok = out.per_game.reroll > 0 && out.per_game.express >= 4.0;
     add('mediumTravel', ok ? 'pass' : 'fail', `reroll=${out.per_game.reroll}, express=${out.per_game.express}`, 'reroll > 0 && express >= 4.0', ok ? 'Medium exercises paid Express & re-rolls' : 'Medium travel economy inactive');
   }
-  if (n >= 50 && (out.label === 'AI medium vs hard' || out.label === 'AI easy vs medium')) {
+  if (n >= 50 && (out.label.startsWith('AI medium vs hard') || out.label === 'AI easy vs medium')) {
     const w = out.win[1];
     add('tierOrdering', w > 50 && w <= 75 ? 'pass' : 'fail', w, '50 < win[1] <= 75', `${out.label} upper tier win ${w}%`);
   } else if (n >= 50 && out.label === 'AI easy vs hard') {
@@ -90,16 +159,17 @@ function evaluateGuardrails(out, seats, target, n) {
   return { status: fail ? 'fail' : warn ? 'warn' : 'pass', pass, warn, fail, checks };
 }
 let anyFail = false;
-function batch(label, seats, target, n = N, profile = null) {
+function batch(label, seats, target, n = N, profile = null, qdiff = 'adaptive') {
   for (const l of ['easy', 'medium', 'hard']) Object.assign(AI_ACC[l], ORIG[l]);
-  if (profile) Object.assign(AI_ACC.hard, profile);
+  const hasRealHuman = seats.includes('human');
+  if (profile && !hasRealHuman) Object.assign(AI_ACC.hard, profile);
   const ev = { reroll: 0, express: 0, hint: 0, fifty: 0, trolley: 0, wager: 0 }; pt = { visits: 0, big: 0, max: 0 };
   let totalNow = 0; hopMs = 0; rolls = 0;
-  const wins = seats.map(() => 0); const rounds = []; const tix = seats.map(() => []); let done = 0;
+  const wins = seats.map(() => 0); const rounds = []; const tix = seats.map(() => []); const ans = seats.map(() => 0); const cor = seats.map(() => 0); let done = 0;
   for (let i = 0; i < n; i++) {
-    const r = runGame(seats, target, 1000 + i, ev);
+    const r = runGame(seats, target, 1000 + i, ev, qdiff, hasRealHuman ? profile : null);
     totalNow += r.now; if (!r.over) continue; done++; wins[r.winner]++; rounds.push(r.rounds);
-    r.players.forEach((p, k) => tix[k].push(p.tickets));
+    r.players.forEach((p, k) => { tix[k].push(p.tickets); ans[k] += p.answered; cor[k] += p.correct; });
   }
   const stalled = n - done;
   rounds.sort((a, b) => a - b);
@@ -113,12 +183,14 @@ function batch(label, seats, target, n = N, profile = null) {
   const out = {
     label, games: done, stalled,
     win: wins.map((w) => (done ? +(100 * w / done).toFixed(1) : 0)),
+    acc: cor.map((c, k) => (ans[k] ? +(100 * c / ans[k]).toFixed(1) : null)),
     roundsMedian: rounds.length ? rounds[Math.floor(rounds.length / 2)] : null,
     endTicketsMedian: tix.map(med),
     endTicketsMean: tix.map((a) => (a.length ? +mean(a).toFixed(1) : null)),
     per_game: Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, done ? +(v / done).toFixed(1) : 0])),
     postTime: { visitsPerGame: done ? +(pt.visits / done).toFixed(1) : 0, shareHoardOverCap: pt.visits ? +(100 * pt.big / pt.visits).toFixed(1) : 0, maxHoard: pt.max },
   };
+  if (qdiff !== 'adaptive') out.qdiff = qdiff;
   out.guardrails = evaluateGuardrails(out, seats, target, n);
   console.log(JSON.stringify(out));
   if (stalled > 0) {
@@ -146,8 +218,39 @@ const ROWS = [
   ...Object.entries(HUMANS).map(([k, acc]) => () => batch('HUMAN ' + k + ' vs Medium AI', ['hard', 'medium'], 6, N, acc)),
   () => batch('HUMAN fan vs Medium AI target8', ['hard', 'medium'], 8, N, HUMANS.fan),
   () => batch('HUMAN strong vs Medium AI target8', ['hard', 'medium'], 8, N, HUMANS.strong),
+  () => batch('AI medium vs hard (relaxed)', ['medium', 'hard'], 6, N, null, 'relaxed'),
+  () => batch('AI medium vs hard (expert)', ['medium', 'hard'], 6, N, null, 'expert'),
+  () => batch('HUMAN casual vs Medium AI (adaptive)', ['human', 'medium'], 6, N, HUMANS.casual, 'adaptive'),
+  () => batch('HUMAN casual vs Medium AI (relaxed)', ['human', 'medium'], 6, N, HUMANS.casual, 'relaxed'),
+  () => batch('HUMAN casual vs Medium AI (expert)', ['human', 'medium'], 6, N, HUMANS.casual, 'expert'),
 ];
 if (process.env.PACE) { SPEED = process.env.PACE; }
 const pick = (posArgs[1] || ROWS.map((_, i) => i).join(',')).split(',').map(Number);
-for (const i of pick) ROWS[i]();
+const produced = [];
+for (const i of pick) produced.push(ROWS[i]());
+if (CHECK && !process.env.PACE && N >= 50) {
+  const byLabel = Object.fromEntries(produced.map((r) => [r.label, r]));
+  const aiSet = ['AI medium vs hard', 'AI medium vs hard (relaxed)', 'AI medium vs hard (expert)'].map((k) => byLabel[k]).filter(Boolean);
+  if (aiSet.length >= 2) {
+    const medAcc = aiSet.map((r) => r.acc[0]), hardAcc = aiSet.map((r) => r.acc[1]);
+    const medSpread = +(Math.max(...medAcc) - Math.min(...medAcc)).toFixed(1);
+    const hardSpread = +(Math.max(...hardAcc) - Math.min(...hardAcc)).toFixed(1);
+    const ok = medSpread <= 1.0 && hardSpread <= 1.0;
+    console.error(`[${ok ? 'PASS' : 'FAIL'}] QDIFF AI invariance: medAcc=${medAcc.join('/')} (spread ${medSpread}pp <= 1.0pp), hardAcc=${hardAcc.join('/')} (spread ${hardSpread}pp <= 1.0pp)`);
+    if (!ok) anyFail = true;
+  }
+  const cAd = byLabel['HUMAN casual vs Medium AI (adaptive)'];
+  const cRx = byLabel['HUMAN casual vs Medium AI (relaxed)'];
+  const cEx = byLabel['HUMAN casual vs Medium AI (expert)'];
+  if (cAd && cRx) {
+    const cSet = cEx ? [cRx, cAd, cEx] : [cRx, cAd];
+    const aiAcc = cSet.map((r) => r.acc[1]);
+    const aiSpread = +(Math.max(...aiAcc) - Math.min(...aiAcc)).toFixed(1);
+    const reliefOk = cRx.win[0] > cAd.win[0] + 5 && (!cEx || cAd.win[0] > cEx.win[0]);
+    const accOk = aiSpread <= 3.0;
+    const ok = reliefOk && accOk;
+    console.error(`[${ok ? 'PASS' : 'FAIL'}] QDIFF Casual-vs-Medium relief: win=${cSet.map((r) => r.win[0]).join('/')} (relaxed ${cRx.win[0]}% > adaptive ${cAd.win[0]}% + 5pp${cEx ? ` > expert ${cEx.win[0]}%` : ''}), medAI_acc=${aiAcc.join('/')} (spread ${aiSpread}pp <= 3.0pp)`);
+    if (!ok) anyFail = true;
+  }
+}
 if (anyFail) process.exitCode = 1;
