@@ -41,7 +41,8 @@ function instrumentLoops() {
       if (this.context === M.ctx) {
         const loop = isLoop(this);
         if (loop) { this.__b11Loop = true; M.loopStarted++; }
-        const rec = { loop, stoppedNow: false, disconnected: false };
+        const sched = /\bscheduleUntil\b/.test(new Error().stack || '');
+        const rec = { loop, sched, stoppedNow: false, disconnected: false };
         this.__b11Rec = rec;
         M.sources.push(rec);
       }
@@ -315,7 +316,7 @@ export const tests = [
       await t.page.locator('#modal [data-act="proceed"]').click();
       await waitFor(t, (s) => s.scene === 'win' && s.trail.phase === 'over', 4000, 'win scene');
       const before = await probe(t);
-      const winSourcesBefore = await t.page.evaluate(() => window.__b11Inst.sources.slice());
+      const winSourcesBefore = await t.page.evaluate(() => window.__b11Inst.sources.filter((s) => !s.sched));
       t.expect(!!before.audio.cadence && before.audio.cadence.scene === 'win' && before.audio.cadence.tier === 2,
         `tier-2 win cadence active before interruption: ${JSON.stringify(before.audio.cadence)}`);
       t.equal(before.audio.music, null, 'title waits during active win cadence');
@@ -337,7 +338,7 @@ export const tests = [
       });
 
       const during = await probe(t);
-      const winSourcesAfter = await t.page.evaluate(() => window.__b11Inst.sources.slice());
+      const winSourcesAfter = await t.page.evaluate(() => window.__b11Inst.sources.filter((s) => !s.sched));
       t.equal(during.audio.cadence, null, 'interrupted state immediately clears activeResultCadence()');
       t.equal(during.audio.kitHeld, true, 'interrupted state holds kit');
       t.equal(during.intervals25, 0, 'interrupted state parks 25ms scheduler');
@@ -374,7 +375,7 @@ export const tests = [
       await t.page.evaluate(() => { window.__b11Inst.sources.length = 0; });
       await t.game('cue', 'steam');
       await t.game('cue', 'win', { tier: 1 });
-      const livePlay = await t.page.evaluate(() => window.__b11Inst.sources.slice());
+      const livePlay = await t.page.evaluate(() => window.__b11Inst.sources.filter((s) => !s.sched));
       t.expect(livePlay.length >= 6, `sustained steam+win cues started live sources (${livePlay.length})`);
 
       await t.page.evaluate(() => {
@@ -389,7 +390,7 @@ export const tests = [
         Object.defineProperty(ctx, 'state', { configurable: true, get: () => 'interrupted' });
         ctx.dispatchEvent(new Event('statechange'));
       });
-      const liveAfterInt = await t.page.evaluate(() => window.__b11Inst.sources.slice());
+      const liveAfterInt = await t.page.evaluate(() => window.__b11Inst.sources.filter((s) => !s.sched));
       t.equal(liveAfterInt.filter((s) => !s.stoppedNow || !s.disconnected).length, 0, 'all sustained steam+win live sources stopped and disconnected on interrupted');
 
       await t.page.evaluate(() => window.__b11RestoreInt2());

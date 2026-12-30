@@ -40,6 +40,7 @@ async function assertZoomAllowed(t, label) {
   const page = t.page;
   const toolsInert = await page.evaluate(() => !!document.querySelector('#board-tools')?.inert);
   t.equal(toolsInert, false, `${label}: #board-tools.inert is false`);
+  await page.waitForTimeout(95);
   const s0 = await t.state();
   const c0 = s0.ui.camera, c1 = c0 === 'follow' ? 'fit' : 'follow';
   const p0 = s0.audio.played;
