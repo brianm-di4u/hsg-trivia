@@ -1150,7 +1150,7 @@ function recordHTML() {
   const dh = dailyHistory(dr, td, G.save.dailyUsed), er = ACHIEVEMENTS.filter(a => d.ach[a.id]);
   const tl = [['Games', st.games], ['Wins', st.wins], ['Win rate', pct(st.wins, st.games)], ['Longest streak', st.bestStreak], ['Stamps earned', st.stamps], ['Summits reached', st.summits]]
     .map(([k, v]) => `<li><strong>${v}</strong><span>${k}</span></li>`).join('');
-  const lv = LEVELS.map(l => `<tr><th scope="row">${LEVEL_NAMES[l]}</th><td>${st.byLevel[l][0]}</td><td>${st.byLevel[l][1] - st.byLevel[l][0]}</td><td>${pct(st.byLevel[l][0], st.byLevel[l][1])}</td></tr>`).join('');
+  const lv = LEVELS.map(l => { const [w, n] = st.byLevel[l]; return `<tr><th scope="row">${LEVEL_NAMES[l]}</th><td>${w}</td><td>${n - w}</td><td>${pct(w, n)}</td></tr>`; }).join('');
   const fs = TARGET_SIZES.map(n => { const r = st.fastest[n], fw = r ? fastestWords(st.fastestMeta?.[n]) : ''; return `<li><span>${TARGET_NAMES[n]} <small>${n} stamps</small></span><strong>${r ? `${plural(r, 'round')}${fw ? ` <small>${esc(fw)}</small>` : ''}` : '—'}</strong></li>`; }).join('');
   const sr = (n, l) => { const ok = st.stars[n + ':' + l]; return `<span class="star${ok ? ' on' : ''}" role="img" aria-label="${TARGET_NAMES[n]} against ${LEVEL_NAMES[l]}: ${ok ? 'earned' : 'not yet'}">${ok ? '★' : '☆'}</span>`; };
   const ss = TARGET_SIZES.map(n => `<tr><th scope="row">${TARGET_NAMES[n]}</th>${LEVELS.map(l => `<td>${sr(n, l)}</td>`).join('')}</tr>`).join('');
@@ -1174,7 +1174,7 @@ function recordHTML() {
       : `<li class="jpage lock"><span><strong>${esc(x.name)}</strong><small>Win the ${esc(x.stamp)} stamp to open this page.</small></span></li>`;
   }).join('');
   const eb = Object.values(d.best.era || {}).filter(v => v > 0).length;
-  const ac = ACHIEVEMENTS.map(a => `<li class="${d.ach[a.id] ? 'got' : 'lock'}"><span class="ach-mark" aria-hidden="true">${d.ach[a.id] ? '✔' : '·'}</span><span><strong>${esc(a.name)}</strong><small>${esc(a.text)}${d.ach[a.id] ? ' · earned ' + esc(d.ach[a.id]) : ' · not yet'}</small></span></li>`).join('');
+  const ac = ACHIEVEMENTS.map(a => { const ad = d.ach[a.id]; return `<li class="${ad ? 'got' : 'lock'}"><span class="ach-mark" aria-hidden="true">${ad ? '✔' : '·'}</span><span><strong>${esc(a.name)}</strong><small>${esc(a.text)}${ad ? ' · earned ' + esc(ad) : ' · not yet'}</small></span></li>`; }).join('');
   const wr = (k, id, l, ok, cd, on) => ok ? wearBtn(k, id, l, on) : `<span class="locked-item"><strong>${esc(l)}</strong><small>Locked: ${esc(cd)}</small></span>`;
   const tt = wr('title', '', 'No title', true, '', !d.profile.title) + TITLES.map(x => wr('title', x.id, x.name, !!d.ach[x.need], ACH[x.need].text, d.profile.title === x.id)).join('');
   const cv = COVERS.map(c => coverOpt(c, wr('cover', c.id, c.name, coverUnlocked(d, c), c.need ? ACH[c.need].text : '', coverOf(d).id === c.id))).join('');

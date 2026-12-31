@@ -43,11 +43,11 @@ img.tok.pawn { display: block; object-fit: contain; filter: drop-shadow(0 2px 1.
 .plinth[data-shape="diamond"] { --sh: .92; }
 .plinth[data-shape="star"] { --sh: .94; }
 .plinth[data-shape="hexagon"] { --sh: .78; }
-.plinth-top { position: absolute; bottom: 6px; left: 16px; right: 16px; height: 28px; border-radius: 50%; background: radial-gradient(ellipse at 65% 65%, #f5df96, #c4963f 56%, #6d5121); box-shadow: inset 0 1px 2px rgba(255,248,220,.45), 0 4px 8px rgba(0,0,0,.28); }
+.plinth-top { position: absolute; bottom: 6px; inset-inline: 16px; height: 28px; border-radius: 50%; background: radial-gradient(ellipse at 65% 65%, #f5df96, #c4963f 56%, #6d5121); box-shadow: inset 0 1px 2px rgba(255,248,220,.45), 0 4px 8px rgba(0,0,0,.28); }
 body[data-theme="dark"] .plinth-top { background: radial-gradient(ellipse at 65% 65%, #efe0a8, #b58a38 56%, #59411b); box-shadow: inset 0 1px 2px rgba(220,232,255,.35), 0 4px 10px rgba(0,0,0,.55); }
 .plinth-shadow { position: absolute; bottom: 13px; left: 50%; width: calc(64px * var(--sh)); height: 14px; margin-left: calc(-32px * var(--sh) - 4px); border-radius: 50%; background: radial-gradient(ellipse at center, rgba(20,15,28,.5) 0%, rgba(20,15,28,.28) 58%, rgba(20,15,28,0) 100%); z-index: 1; pointer-events: none; animation: rise-shadow .7s cubic-bezier(.3, 1.5, .5, 1) both; }
 .plinth-slot { position: absolute; inset: 0; z-index: 2; pointer-events: none; animation: rise-pawn .7s cubic-bezier(.3, 1.5, .5, 1) both; }
-.plinth-slot .tok { position: absolute; left: 0; right: 0; margin: 0 auto; }
+.plinth-slot .tok { position: absolute; inset-inline: 0; margin: 0 auto; }
 .plinth-slot img.tok.pawn { width: 84px; height: 96px; bottom: -2px; filter: none; }
 .plinth-slot canvas.tok { width: 96px !important; height: 96px !important; bottom: 13px; }
 @keyframes rise-pawn { from { transform: translateY(-40px) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -118,7 +118,7 @@ body.reduced .ans.burst::before { content: none; }
   .win-card p { margin-block: 6px; }
   .win-card .podium { margin: 6px 0 4px; }
   .win-card .standings { margin-top: 8px; }
-  .win-card .standings td, .win-card .standings th { padding: 3px 6px; }
+  .win-card .standings :is(td, th) { padding: 3px 6px; }
 }
 @media (min-width: 761px) and (max-height: 860px) {
   .win-card { padding: 14px 20px 0; }
@@ -187,7 +187,7 @@ body.scene-game #modal.dock { inset-inline: auto 0; width: var(--panel-w); backg
 #modal.dock .sheet { max-width: none; }
 #modal.dock .answers { grid-template-columns: 1fr; }
 #modal.dock .qtext { font-size: 1.12rem; }
-#modal.dock .mcard, #modal.dock .qcard { padding: 14px; }
+#modal.dock :is(.mcard, .qcard) { padding: 14px; }
 #modal.dock .ai-banner { color: var(--color-text); text-shadow: none; }
 #modal.dock .sheet > .mfoot { position: sticky; bottom: 0; z-index: 4; }
 @media (max-width: 760px) {
@@ -216,7 +216,7 @@ body.scene-game #modal.dock { padding-right: calc(12px + var(--sar)); padding-bo
 @media (max-width: 760px) {
   :root { --panel-h: calc(50dvh + var(--sab)); }
   body.scene-game #panel { padding-inline: calc(10px + var(--sal)) calc(10px + var(--sar)); padding-bottom: calc(10px + var(--sab)); }
-  body.scene-game #modal, body.scene-game #modal.dock { padding-inline: calc(8px + var(--sal)) calc(8px + var(--sar)); padding-bottom: calc(8px + var(--sab)); }
+  body.scene-game :is(#modal, #modal.dock) { padding-inline: calc(8px + var(--sal)) calc(8px + var(--sar)); padding-bottom: calc(8px + var(--sab)); }
 }
 
 /* Android reads a swipe in from either side edge (24 dp by default, ~32 dp at its highest sensitivity; a CSS px is a dp there) as Back,
@@ -281,7 +281,7 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
   html.android #board-tools { right: max(6px, calc(var(--edge-guard) - var(--sar) + 4px)); }
   html.android body.scene-game #panel { padding-inline: max(calc(10px + var(--sal)), 36px) max(calc(10px + var(--sar)), 36px); }
   html.android .page { padding-inline: max(10px, calc(22px - var(--sal))) max(10px, calc(22px - var(--sar))); } /* + a card's 2 px edge and 12-16 px padding */
-  html.android #modal, html.android body.scene-game #modal, html.android body.scene-game #modal.dock { padding-inline: max(calc(8px + var(--sal)), 20px) max(calc(8px + var(--sar)), 20px); }
+  html.android :is(#modal, body.scene-game #modal, body.scene-game #modal.dock) { padding-inline: max(calc(8px + var(--sal)), 20px) max(calc(8px + var(--sar)), 20px); }
 }
 @media (max-width: 430px) {
   .toast-i { padding: 5px 8px; gap: 1px; font-size: .86rem; line-height: 1.1; }
@@ -299,6 +299,9 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
   .daily-cal { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
   .rec-table, .standings { table-layout: fixed; font-size: .9rem; }
   .rec-table :is(td, th), .win-card .standings :is(td, th) { padding: 5px 2px; }
+  .rec-table.stars th:first-child { width: 39%; }
+  .rec-table.stars th:nth-child(3) { width: 26%; }
+  .rec-table.stars thead th { font-size: clamp(12px, .7rem, 14.5px); padding-inline: 1px; }
   .rc-head { display: grid; grid-template-columns: minmax(0,1fr) 76px; gap: 4px 6px; min-height: 0; margin: 2px 0 4px; }
   .rc-head .pc-greet { margin: 0; align-self: center; font-size: 1.3rem; line-height: 1.08; }
   .rc-head .pc-stamp { position: static; grid-column: 2; grid-row: 1; font-size: 1rem; }
@@ -330,11 +333,11 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
 #modal.dock .sheet:has(> .qcard), .quiz-wrap {
   position: relative; display: flex; flex-direction: column; max-height: 100%; min-height: 0; overflow: visible;
 }
-#modal.dock .sheet:has(> .qcard) > .mfoot, .quiz-wrap > .mfoot {
+:is(#modal.dock .sheet:has(> .qcard), .quiz-wrap) > .mfoot {
   flex: none; position: static; padding-block: 6px; margin: 0;
 }
-#modal.dock .sheet > .mfoot .btn, .quiz-wrap > .mfoot .btn { padding-block: 5px; }
-#modal.dock .qcard, .quiz-wrap .qcard {
+:is(#modal.dock .sheet, .quiz-wrap) > .mfoot .btn { padding-block: 5px; }
+:is(#modal.dock, .quiz-wrap) .qcard {
   --qsh: rgba(31, 42, 36, .24); --qshh: 18px;
   overflow-y: auto; min-height: 0; padding: 0 14px 12px; overscroll-behavior: contain;
   scroll-padding-block: 6px; overflow-anchor: none;
@@ -428,9 +431,9 @@ body[data-theme="dark"] :is(.mcard:not(.passport, .trolley-list), .page-card:not
   background: var(--card-bg); padding-inline: 8px; line-height: 1.2;
 }
 .qcard .timer .tnum { min-width: 2.5em; }
-#modal.dock .qcard .qhead, .quiz-wrap .qcard .qhead { margin: 0; padding-top: 6px; gap: 4px 8px; }
+:is(#modal.dock, .quiz-wrap) .qcard .qhead { margin: 0; padding-top: 6px; gap: 4px 8px; }
 .qcard .timer + .qhead { padding-top: 0; }
-#modal.dock .qcard .qhead .ico, .quiz-wrap .qcard .qhead .ico {
+:is(#modal.dock, .quiz-wrap) .qcard .qhead .ico {
   width: 26px !important; height: 26px !important; margin: 0; box-shadow: none; align-self: center;
 }
 .qcard .qh { flex: 1 1 auto; padding: 0; }
@@ -438,7 +441,7 @@ body[data-theme="dark"] :is(.mcard:not(.passport, .trolley-list), .page-card:not
 .qbal { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex: none; white-space: nowrap; font: 700 .82rem/1 var(--font-mono); padding: 3px 7px; border-radius: var(--radius-pill); border: 1px solid var(--card-edge); background: var(--color-bg); }
 .qbal .ticket { width: 14px; height: 10px; }
 .qcard .purpose { margin-top: 5px; padding: 3px 6px; line-height: 1.2; font-size: .88rem; }
-#modal.dock .qtext, .quiz-wrap .qtext { margin: 8px 0; line-height: 1.2; }
+:is(#modal.dock, .quiz-wrap) .qtext { margin: 8px 0; line-height: 1.2; }
 .qcard .qmeta, .qcard .coach { margin: 10px 0 0; }
 .qcard .answers { grid-template-columns: minmax(0,1fr); gap: 7px; }
 .qcard .ans { line-height: 1.2; padding: 6px; gap: 6px; grid-template-columns: 28px minmax(0,1fr); }
@@ -447,7 +450,7 @@ body[data-theme="dark"] :is(.mcard:not(.passport, .trolley-list), .page-card:not
 .pairs .atext { overflow-wrap: normal; }
 .qcard .qtools { margin-top: 8px; }
 .qcard .qtools .btn { line-height: 1.15; padding-inline: 6px; }
-#modal.dock .qcard .qbanner, .quiz-wrap .qcard .qbanner {
+:is(#modal.dock, .quiz-wrap) .qcard .qbanner {
   display: block; height: max(112px, 7rem); margin: 6px 0 0; border-radius: 8px;
 }
 .qcard .qcap { max-width: calc(100% - 20px); }
@@ -510,13 +513,13 @@ body[data-theme="dark"] :is(.mcard:not(.passport, .trolley-list), .page-card:not
   .summit .mfoot { margin-top: 6px; gap: 6px; }
 }
 @media (max-width: 760px) and (max-height: 680px) {
-  body.scene-game #modal.dock { padding-top: 3px; padding-bottom: calc(3px + var(--sab)); }
+  body.scene-game #modal.dock { padding-block: 3px calc(3px + var(--sab)); }
   #modal.dock .sheet:has(> .qcard.has-more:last-child)::after { height: 18px; }
   #modal.dock .qcard { border-top-width: 4px; padding: 0 10px 4px; }
   #modal.dock .qcard:has(.timer) { --clock-height: calc(1rem + 4px); }
   #modal.dock .qcard .timer { font-size: .86rem; }
   #modal.dock .qcard .qhead { padding-top: 1px; gap: 2px 6px; }
-  #modal.dock .qcard .timer + .qhead, #modal.dock .qcard.has-art .qhead { padding-top: 0; }
+  #modal.dock :is(.qcard .timer + .qhead, .qcard.has-art .qhead) { padding-top: 0; }
   #modal.dock .qcard:is(.has-art, .qcard) .qhead .ico { width: 20px !important; height: 20px !important; }
   #modal.dock .qcard .qcat { font-size: .9rem; line-height: 1.08; }
   #modal.dock .qbal { font-size: .74rem; padding: 2px 6px; }
@@ -545,7 +548,7 @@ body[data-theme="dark"] :is(.mcard:not(.passport, .trolley-list), .page-card:not
 :root { --toast-h: 0px; --toast-lane: 34px; }
 .page, #modal:not(.dock):not(.blocking) { top: calc(var(--top) + var(--toast-h, 0px)); }
 body.scene-game::before {
-  content: ""; position: fixed; top: var(--top); left: var(--sal); right: var(--panel-w); height: var(--toast-lane);
+  content: ""; position: fixed; inset: var(--top) var(--panel-w) auto var(--sal); height: var(--toast-lane);
   z-index: 5; background: color-mix(in srgb, var(--color-surface) 88%, var(--color-bg));
   border-bottom: 1px solid var(--color-border); pointer-events: none;
 }
@@ -607,8 +610,7 @@ body.scene-game #toast .toast-i > :is(strong, span:not(.toast-k)) { flex: 0 1 au
   body.scene-game #toast .toast-i > .toast-body {
     font-size: clamp(10.25px, .7rem, 11.25px); line-height: 1.15;
   }
-  body.scene-game #toast .toast-i:has(> .toast-body) > .toast-k,
-  body.scene-game #toast .toast-i .toast-desc {
+  body.scene-game #toast :is(.toast-i:has(> .toast-body) > .toast-k, .toast-i .toast-desc) {
     position: absolute; left: 0; top: 0; width: auto; max-width: none; height: 1px;
     white-space: nowrap; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none;
   }
