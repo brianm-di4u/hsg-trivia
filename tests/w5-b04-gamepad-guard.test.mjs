@@ -151,4 +151,55 @@ export const tests = [
       await phase(t, 'choose');
     },
   },
+  {
+    name: 'W6-P-N03 gamepad_lifeline_clears_reveal_guard_parity: L1/R1 50/50 lifeline clears ui.revealGuardAt so immediate follow-up gamepad face button submits inside widened 8000 ms guard',
+    viewports: ['desktop'],
+    initScript: fakePad,
+    async run(t) {
+      await soloGame(t, { seed: 93, target: 6, players: [H1], settings: { motion: 'reduced', seenCoach: true, timer: 0 } });
+      await t.game('setState', { trail: { players: [{ tickets: 6 }] } });
+      const catNode = (await t.state()).board.types.indexOf('cat');
+
+      // Widen guard to 8000 ms so ui.revealAt stays active well past the L1 -> face-button sequence.
+      await t.page.evaluate(() => { window.__TEST_KEY_GUARD_MS = 8000; });
+      await landOn(t, catNode);
+      await phase(t, 'question');
+
+      // Control: immediate face button without lifeline is blocked inside the 8000 ms reveal guard.
+      const beforeBlock = await t.state();
+      t.expect(beforeBlock.ui.revealGuard > 1000, `revealGuard active on fresh question (${beforeBlock.ui.revealGuard} ms)`);
+      await padTap(t, 1);
+      t.equal((await t.state()).question.chosen, null, 'unassisted gamepad B is blocked inside revealGuard');
+
+      // Press L1 (button 4 -> lifeline): eliminates 2 wrong choices and clears ui.revealGuardAt.
+      const ticketsBefore = (await t.state()).trail.players[0].tickets;
+      await padTap(t, 4);
+      const afterHint = await waitFor(t, (s) => s.question && s.question.removed.length === 2, 3000, 'L1 activates 50/50 lifeline');
+      t.equal(afterHint.trail.players[0].tickets, ticketsBefore - 2, 'L1 lifeline spends 2 tickets');
+      t.equal(afterHint.ui.revealGuard, 0, 'L1 lifeline clears ui.revealGuardAt immediately');
+      const revealElapsed = await t.page.evaluate(() => Math.round(performance.now() - window.__game.getState().ui.revealAt));
+      t.expect(revealElapsed < 8000, `still well inside ui.revealAt 8000 ms window (${revealElapsed} ms elapsed)`);
+
+      // Immediately press gamepad face button for a remaining non-removed answer choice.
+      const liveIdx = [0, 1, 2, 3].find((idx) => !afterHint.question.removed.includes(idx));
+      await padTap(t, liveIdx);
+      const afterAns = await waitFor(t, (s) => s.question && s.question.chosen !== null, 3000, 'immediate gamepad face button submits after L1 lifeline');
+      t.equal(afterAns.question.chosen, liveIdx, `gamepad face button ${liveIdx} submitted immediately after L1 lifeline cleared revealGuardAt`);
+      t.equal(afterAns.trail.phase, 'feedback', 'advanced cleanly to feedback');
+
+      // Also verify R1 (button 5) parity on a second question.
+      await t.game('act', 'continue');
+      await phase(t, 'roll');
+      await landOn(t, catNode);
+      await phase(t, 'question');
+      await padTap(t, 5);
+      const afterR1 = await waitFor(t, (s) => s.question && s.question.removed.length === 2, 3000, 'R1 activates 50/50 lifeline');
+      t.equal(afterR1.ui.revealGuard, 0, 'R1 lifeline clears ui.revealGuardAt immediately');
+      const liveIdx2 = [0, 1, 2, 3].find((idx) => !afterR1.question.removed.includes(idx));
+      await padTap(t, liveIdx2);
+      const afterAns2 = await waitFor(t, (s) => s.question && s.question.chosen !== null, 3000, 'immediate gamepad face button submits after R1 lifeline');
+      t.equal(afterAns2.question.chosen, liveIdx2, `gamepad face button ${liveIdx2} submitted immediately after R1 lifeline`);
+    },
+  },
 ];
+

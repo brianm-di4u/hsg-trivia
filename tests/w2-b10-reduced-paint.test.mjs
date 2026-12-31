@@ -54,7 +54,7 @@ export const tests = [
         const box = await destBtn.boundingBox();
         t.expect(box.height >= 44 && box.width >= 44, `${cfg.theme} destination control >= 44px (${box.width}x${box.height})`);
         if (t.viewport === 'mobile') await destBtn.tap();
-        else await t.page.keyboard.press('1');
+        else { await t.page.waitForFunction(() => performance.now() - window.__game.getState().ui.listAt >= window.__game.getState().ui.keyGuardMs, null, { timeout: 3000 }); await t.page.keyboard.press('1'); }
 
         // Immediately after commit: board has pending revision and is NOT idle until the next drawable frame paints.
         const prePaint = await t.state();

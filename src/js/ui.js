@@ -15,7 +15,7 @@ import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES,
 
 const $ = (s) => document.querySelector(s);
 const last = {};
-export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachBits: 0, coachCur: -1, coachAt: 0, coachElapsed: 0, coachSeen: false, coachSaid: '', pageHidden: false, blocked: false, finishCoach() {}, modal: null, ppWho: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
+export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachBits: 0, coachCur: -1, coachAt: 0, coachElapsed: 0, coachSeen: false, coachSaid: '', pageHidden: false, blocked: false, finishCoach() {}, modal: null, ppWho: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', promptAt: -1e9, promptSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
 
 // ---------- small render helpers ----------
 // Painted art (assets/), tracked through Assets.observe() for single-settlement decode/failure fallback.
@@ -425,6 +425,11 @@ export function update() {
   if (sc === 'game') syncScrollCue($('#panel'));
   syncTravelOffer(st.trail);
   if (ui.modal !== 'passport') ui.journalFacts.style = false;
+  const pSig = sc !== 'game' || ui.menuOpen || ui.confirm || ui.saveConflict || ui.crash ? ''
+    : ui.modal === 'routes' ? 'r:' + ui.routes
+    : ui.modal === 'trolley' ? 't'
+    : !ui.modal && (tr?.phase === 'order' || tr?.phase === 'warp') ? sig + (tr.pending?.events?.[0]?.y || '') : '';
+  if (pSig !== ui.promptSig) { ui.promptSig = pSig; if (pSig) ui.promptAt = performance.now(); }
   const m = ui.crash ? crashHTML() : ui.saveConflict ? saveConflictHTML() : ui.confirm ? confirmHTML() : sc === 'game' ? modalHTML() : '';
   const modal = $('#modal');
   const was = !modal.hidden;

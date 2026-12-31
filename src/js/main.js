@@ -13,6 +13,7 @@ import { ART } from './assets.js';
 import { createSaveStore, validTrail, restoreDecision, repairTrailCosmetics, SEEN_MAX } from './save.js';
 import { scores, randomId } from './scores.js';
 
+const $ = (s) => document.querySelector(s);
 const SAVE_KEY = 'hs-trivia-v1';
 // Android browsers turn a swipe in from either side edge into Back (see --edge-guard in feel.css and the Back guard below).
 const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
@@ -290,7 +291,7 @@ function scene(name, opts = {}) {
 }
 let prevScene = 'title', detourReturn = null;
 const underlyingScene = () => ['help', 'settings'].includes(G.state.scene) ? prevScene : G.state.scene;
-const sceneEl = (name) => document.querySelector('#scene-' + name);
+const sceneEl = (name) => $('#scene-' + name);
 const recordCaller = () => (ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : ui.recordBack === 'results' && G.state.quiz?.done ? 'results' : 'title');
 const setupCaller = () => (ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title');
 function captureControl(sc) {
@@ -309,7 +310,7 @@ function restoreReturn(ret) {
   let target = null;
   if (ret.key) {
     target = page?.querySelector(`[data-key="${CSS.escape(ret.key)}"]:enabled`)
-      || document.querySelector(`#topbar [data-key="${CSS.escape(ret.key)}"]:enabled`);
+      || $(`#topbar [data-key="${CSS.escape(ret.key)}"]:enabled`);
   } else if (ret.id) {
     const byId = document.getElementById(ret.id);
     if (byId && !byId.disabled && !byId.closest('[inert]')) target = byId;
@@ -512,7 +513,7 @@ function requestTrail(opts, kind, changed = false) {
     const player = trip?.players[trip.turn];
     askConfirm({ kind, round: trip?.round ?? current?.round, traveler: player?.name, opts, offer, changed });
     sfx('click');
-    UI.revealControl(document.querySelector('#modal [data-act=confirm-no]'));
+    UI.revealControl($('#modal [data-act=confirm-no]'));
   } else startTrail(opts, offer, kind, { click: true });
 }
 function startTrail(opts = {}, offer, kind, { click = false } = {}) {
@@ -634,7 +635,7 @@ const ACTIONS = {
     if (!ui.confirm) return;
     ui.confirm = null; UI.update();
     sfx('click');
-    const opener = key && document.querySelector(`[data-key="${CSS.escape(key)}"]:enabled`);
+    const opener = key && $(`[data-key="${CSS.escape(key)}"]:enabled`);
     if (opener && opener.getClientRects().length) UI.revealControl(opener);
   },
   'crash-reload': () => window.location.reload(),
@@ -750,7 +751,7 @@ const ACTIONS = {
   daily: () => {
     const date = G.today();
     const offered = ui.dailyOffer;
-    const btn = document.querySelector('#scene-title [data-act="daily"]');
+    const btn = $('#scene-title [data-act="daily"]');
     const btnDate = btn?.dataset.dailyDate || null;
     const btnPractice = btn ? btn.dataset.dailyPractice === '1' : null;
     const practiceNow = G.save.dailyUsed(date);
@@ -758,7 +759,7 @@ const ACTIONS = {
     const wouldUpgradeToCounted = (offered?.practice || btnPractice === true) && !practiceNow;
     if (dateMismatch || wouldUpgradeToCounted) {
       UI.update();
-      const refreshed = document.querySelector('#scene-title [data-act="daily"]:enabled');
+      const refreshed = $('#scene-title [data-act="daily"]:enabled');
       if (refreshed && refreshed.getClientRects().length) UI.revealControl(refreshed);
       UI.announce('The date changed. Check today’s Daily Challenge before starting.');
       sfx('click');
@@ -779,14 +780,14 @@ const ACTIONS = {
   'save-conflict-title': () => { ui.saveConflict = false; turnSnap = null; G.state.trail = null; G.state.question = null; G.state.mode = null; scene('title'); sfx('click'); },
   // The text is selected either way. It is only said to be copied once the clipboard has taken it; without a clipboard (plain http) or if it refuses, the player is told to copy it themselves (P-N07).
   'copy-share': () => {
-    const ta = document.querySelector('#share'); if (!ta) return; ta.select();
+    const ta = $('#share'); if (!ta) return; ta.select();
     sfx('click');
-    const say = (msg) => { UI.announce(msg); const note = document.querySelector('#share-note'); if (note) note.textContent = msg; };
+    const say = (msg) => { UI.announce(msg); const note = $('#share-note'); if (note) note.textContent = msg; };
     const refused = () => say('Press Ctrl+C to copy.');
     try { navigator.clipboard.writeText(ta.value).then(() => say('Result copied.'), refused); } catch (e) { refused(); }
   },
 };
-const canZoom = () => !G.view.stageCovered && !document.querySelector('#board-tools')?.inert;
+const canZoom = () => !G.view.stageCovered && !$('#board-tools')?.inert;
 function act(name, arg) { const f = ACTIONS[name]; if (f) f(arg); }
 
 // ---------- input ----------
@@ -798,7 +799,7 @@ function launchScores(button) {
   const sent = scores.launch(run, () => {
     G.hooks.hostHold(false);
     if (G.state.scene !== sc || ui.crash || ui.saveConflict || ui.confirm) return;
-    const el = document.querySelector('#scene-' + sc + ' [data-act="' + action + '"]');
+    const el = $('#scene-' + sc + ' [data-act="' + action + '"]');
     if (el && el.getClientRects().length) UI.revealControl(el);
   });
   if (sent) G.hooks.hostHold(true);
@@ -874,19 +875,19 @@ function wireInput() {
     if (el.dataset.seatkind !== undefined) { const [k, l] = el.value.split(':'); const s = ui.setup.seats[+el.dataset.seatkind]; s.kind = k; s.level = l || 'medium'; sfx('click'); UI.update(); }
     if (el.dataset.setting === 'volume') { changeSettings({ volume: el.value / 100 }); sfx('click'); }
   });
-  document.querySelector('#btn-home').addEventListener('click', e => {
+  $('#btn-home').addEventListener('click', e => {
     e.currentTarget.focus({ preventScroll: true });
     if (G.state.scene === 'game') act('menu');
     else act('goto', 'title');
   });
-  document.querySelector('#btn-help').addEventListener('click', (e) => { e.currentTarget.focus({ preventScroll: true }); act('goto', 'help'); });
-  document.querySelector('#btn-settings').addEventListener('click', (e) => { e.currentTarget.focus({ preventScroll: true }); act('goto', 'settings'); });
-  document.querySelector('#btn-sound').addEventListener('click', () => { changeSettings({ sound: !G.state.settings.sound }); UI.update(); sfx('click'); });
-  document.querySelector('#btn-zoom').addEventListener('click', () => act('zoom'));
+  $('#btn-help').addEventListener('click', (e) => { e.currentTarget.focus({ preventScroll: true }); act('goto', 'help'); });
+  $('#btn-settings').addEventListener('click', (e) => { e.currentTarget.focus({ preventScroll: true }); act('goto', 'settings'); });
+  $('#btn-sound').addEventListener('click', () => { changeSettings({ sound: !G.state.settings.sound }); UI.update(); sfx('click'); });
+  $('#btn-zoom').addEventListener('click', () => act('zoom'));
 
   // Board pointer: tap a highlighted space; drag to pan when zoomed. Any space is named on hover (a mouse) or a long press (a finger).
   // A tap that moves less than TAP_SLOP px is still a tap; one that hits no destination pulses the nearest one (S1-07).
-  const cv = document.querySelector('#board');
+  const cv = $('#board');
   const TAP_SLOP = 10, LONG_PRESS_MS = 450, TIP_HOLD_MS = 2200;
   let down = null, tipTimer = 0;
   const here = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -1034,7 +1035,7 @@ function onKey(e) {
   const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT' || ae.tagName === 'TEXTAREA');
   if (typing && k !== 'Escape') return;
   if (e.repeat && !/^(Arrow|Tab$)/.test(k)) return e.preventDefault();
-  const now = performance.now();
+  const now = performance.now(), gm = keyGuardMs(), pOk = now - ui.promptAt >= gm;
   const inPlay = (G.state.scene === 'game' || G.state.scene === 'quiz') && !ui.crash && !ui.saveConflict;
   const isConfirm = k === 'Enter' || k === ' ';
   // S1-04 / W5-P-N01: the first answer of a question that has just appeared is focused, and so is the first place of a list: an Enter or Space meant
@@ -1045,14 +1046,14 @@ function onKey(e) {
     const solo = G.state.scene === 'quiz' && G.state.question?.chosen === null && autoAns;
     const trailQ = ph === 'question' && G.state.question?.chosen === null && autoAns;
     const shown = solo || trailQ ? ui.revealGuardAt : ph === 'choose' ? ui.listAt : -1e9;
-    if (now - shown < keyGuardMs()) return e.preventDefault();
+    if (now - shown < gm) return e.preventDefault();
   }
   if ((isConfirm || k.toLowerCase() === 'r') && inPlay) {
     if (keyGuardLeft() > 0) return e.preventDefault();
     lastActKey = now;
   }
   if (k === 'Tab' && inPlay) ui.revealGuardAt = -1e9; // an intentional focus move lifts the fresh-answer guard
-  if (k.startsWith('Arrow') && G.state.scene === 'game') ui.listAt = -1e9; // a player who moves the choice knows what is under it
+  if (k.startsWith('Arrow') && G.state.scene === 'game') ui.listAt = ui.promptAt = -1e9; // a player who moves the choice knows what is under it
   // Let a focused button handle its own Enter/Space activation.
   if (isConfirm && ae && ae.tagName === 'BUTTON') return;
   const st = G.state; const sc = st.scene; const lower = k.toLowerCase();
@@ -1061,7 +1062,7 @@ function onKey(e) {
   if (ae && ae.getAttribute('role') === 'radio' && /^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(k) && !ui.saveConflict && !ui.crash && !ui.confirm) {
     const opts = [...ae.parentElement.querySelectorAll('[role="radio"]')]; const i = opts.indexOf(ae);
     const to = k === 'Home' ? 0 : k === 'End' ? opts.length - 1 : (i + (k === 'ArrowLeft' || k === 'ArrowUp' ? -1 : 1) + opts.length) % opts.length;
-    opts[to].click(); (document.querySelector(`[data-key="${CSS.escape(opts[to].dataset.key)}"]`) || opts[to]).focus({ preventScroll: true });
+    opts[to].click(); ($(`[data-key="${CSS.escape(opts[to].dataset.key)}"]`) || opts[to]).focus({ preventScroll: true });
     return done();
   }
   if (ui.crash) { if (k === 'Tab') return trapFocus(e); return done(); }
@@ -1076,7 +1077,7 @@ function onKey(e) {
     return done();
   }
   if (UI.blockingSheet() && !['Enter', ' ', 'Tab'].includes(k)) return done();
-  if (lower === 'm') { document.querySelector('#btn-sound').click(); return done(); }
+  if (lower === 'm') { $('#btn-sound').click(); return done(); }
   if (k === '?') { act('goto', 'help'); return done(); }
   if (k === 'Tab') return trapFocus(e);
   if (sc === 'quiz') {
@@ -1108,13 +1109,13 @@ function onKey(e) {
     const t = st.trail;
     if (lower === 'z') { act('zoom'); return done(); }
     if (k.startsWith('Arrow')) stepControl($modalEl(), /Left|Up/.test(k) ? -1 : 1);
-    if (/^[1-9]$/.test(k)) act('route', t.phase === 'warp' ? t.pending.options[+k - 1] : t.dests[+k - 1]?.node);
+    if (/^[1-9]$/.test(k) && pOk) act('route', t.phase === 'warp' ? t.pending.options[+k - 1] : t.dests[+k - 1]?.node);
     return done();
   }
   if (ui.modal === 'trolley') {
     if (lower === 'z') { act('zoom'); return done(); }
     if (k.startsWith('Arrow')) { stepControl($modalEl(), /Left|Up/.test(k) ? -1 : 1); return done(); }
-    const n = +k; const opts = Game.trolleyOptions(); if (n >= 1 && n <= opts.length) { act('trolley', opts[n - 1]); return done(); }
+    const n = +k; const opts = Game.trolleyOptions(); if (n >= 1 && n <= opts.length) { if (pOk) act('trolley', opts[n - 1]); return done(); }
     return;
   }
   if (ui.modal) return;
@@ -1135,13 +1136,13 @@ function onKey(e) {
     case 'choose':
       if (k.startsWith('Arrow')) {
         Game.selectDest(k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1);
-        const row = document.querySelector('#panel .dest.sel:enabled');
+        const row = $('#panel .dest.sel:enabled');
         if (row) UI.revealControl(row);
         return done();
       }
       if (k === 'Enter' || k === ' ') { Game.choose(); return done(); }
       if (lower === 'r') { act('reroll'); return done(); }
-      if (/^[1-9]$/.test(k) && +k <= t.dests.length) { Game.choose(t.dests[+k - 1].node); return done(); }
+      if (/^[1-9]$/.test(k) && +k <= t.dests.length) { if (now - ui.listAt >= gm) Game.choose(t.dests[+k - 1].node); return done(); }
       break;
     case 'question': {
       const q = st.question; const i = answerKey(lower);
@@ -1159,8 +1160,8 @@ function onKey(e) {
       if (/^[0-9]$/.test(k) && +k <= Game.usualWagerCap(p)) { act('wager', k); return done(); }
       if (lower === 'a' && Game.wagerCap(p) > Game.usualWagerCap(p)) { act('wager', String(Game.wagerCap(p))); return done(); } // all in on a Grand Tour (S3-14)
       break;
-    case 'order': if (/^[1-3]$/.test(k)) { act('order-pick', +k - 1); return done(); } break;
-    case 'warp': if (/^[1-9]$/.test(k) && +k <= t.pending.options.length) { act('warp', t.pending.options[+k - 1]); return done(); } break;
+    case 'order': if (/^[1-3]$/.test(k)) { if (pOk) act('order-pick', +k - 1); return done(); } break;
+    case 'warp': if (/^[1-9]$/.test(k) && +k <= t.pending.options.length) { if (pOk) act('warp', t.pending.options[+k - 1]); return done(); } break;
     default:
   }
 }
@@ -1195,7 +1196,7 @@ function padPress(i) {
   const over = ui.modal || ui.menuOpen || ui.confirm || ui.saveConflict || ui.crash;
   const asking = !over && q && q.chosen === null && (st.scene === 'quiz' || (st.scene === 'game' && st.trail && st.trail.phase === 'question'));
   if (!asking || padSteppedQ !== q) padSteppedQ = null;
-  const qRoot = asking ? (!$modalEl().hidden ? $modalEl() : document.querySelector('#scene-quiz')) : null;
+  const qRoot = asking ? (!$modalEl().hidden ? $modalEl() : $('#scene-quiz')) : null;
   const ae = document.activeElement;
   const focusedQBtn = !!(asking && ae && (ae.tagName === 'BUTTON' || ae.tagName === 'A') && !ae.disabled && qRoot?.contains(ae) && !ae.closest('#topbar') && !ae.closest('[inert]'));
   const nonAnsQ = focusedQBtn && !ae.matches('[data-act="answer"]');
@@ -1203,13 +1204,13 @@ function padPress(i) {
   // and a second A must not pick the first place of a list that has just appeared.
   const now = performance.now();
   const inPlay = (st.scene === 'game' || st.scene === 'quiz') && !ui.crash && !ui.saveConflict;
-  if (asking && i <= 3 && !(i === 0 && (padSteppedQ === q || nonAnsQ)) && now - ui.revealAt < keyGuardMs()) return;
+  if (asking && i <= 3 && !(i === 0 && (padSteppedQ === q || nonAnsQ)) && now - ui.revealGuardAt < keyGuardMs()) return;
   if (!over && i === 0 && st.scene === 'game' && st.trail && st.trail.phase === 'choose' && now - ui.listAt < keyGuardMs()) return;
   if (asking && i === 0 && focusedQBtn && (padSteppedQ === q || nonAnsQ)) return ae.click();
   if (asking && i <= 3) return onKey({ key: 'abcd'[i], preventDefault() {} });
   const menuLike = over || (st.scene !== 'game' && st.scene !== 'quiz');
   if (i >= 12 && i <= 15 && (menuLike || st.scene === 'quiz' || !$modalEl().hidden || (st.scene === 'game' && st.trail?.phase !== 'choose'))) {
-    const root = !$modalEl().hidden ? $modalEl() : document.querySelector(st.scene === 'game' ? '#panel' : '#scene-' + st.scene);
+    const root = !$modalEl().hidden ? $modalEl() : $(st.scene === 'game' ? '#panel' : '#scene-' + st.scene);
     const field = document.activeElement;
     if (i >= 14 && root?.contains(field) && field.matches('select:enabled, input[type=range]:enabled')) {
       adjustControl(field, i === 14 ? -1 : 1);
@@ -1228,7 +1229,7 @@ function padPress(i) {
   }
   if (PAD_KEYS[i]) onKey({ key: PAD_KEYS[i], preventDefault() {} });
 }
-const $modalEl = () => document.querySelector('#modal');
+const $modalEl = () => $('#modal');
 function pollPad() {
   let pads; try { pads = typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : null; } catch (e) { return; }
   if (!pads) return;
@@ -1241,10 +1242,10 @@ function pollPad() {
 const answerKey = (l) => ({ a: 0, b: 1, c: 2, d: 3, 1: 0, 2: 1, 3: 2, 4: 3 }[l] ?? -1);
 
 function trapFocus(e) {
-  const modal = document.querySelector('#modal');
+  const modal = $('#modal');
   if (modal.hidden) return;
   const f = [...modal.querySelectorAll('.qcard, .vane-copy, button:not([disabled]), input, select, textarea')];
-  if (modal.querySelector('.map-list')) f.push(document.querySelector('#btn-zoom'));
+  if (modal.querySelector('.map-list')) f.push($('#btn-zoom'));
   if (!f.length) { e.preventDefault(); modal.tabIndex = -1; modal.focus(); return; }
   const i = f.indexOf(document.activeElement);
   if (modal.querySelector('.map-list')) {
@@ -1479,7 +1480,7 @@ function publicState() {
       held: G.paused, framePending: frameId !== null, waits: Game.waits(), aiPlan: Game.pendingPlan(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
-      ceremony: !!ui.journalCeremony, dailyOffer: ui.dailyOffer ? { ...ui.dailyOffer } : null, gaugeKey: ui.gaugeKey || null, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, choiceScrim: R.view.choiceScrim || 0, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (performance.now() - ui.revealGuardAt))), listAt: ui.listAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, crash: !!ui.crash, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, duskGliding: R.view.duskGliding, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
+      ceremony: !!ui.journalCeremony, dailyOffer: ui.dailyOffer ? { ...ui.dailyOffer } : null, gaugeKey: ui.gaugeKey || null, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, choiceScrim: R.view.choiceScrim || 0, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (performance.now() - ui.revealGuardAt))), listAt: ui.listAt, promptAt: ui.promptAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, crash: !!ui.crash, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, duskGliding: R.view.duskGliding, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
     art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok), states: Object.fromEntries(Object.entries(ART.imgs).map(([k, r]) => [k, r.state])) },
   }));
@@ -1564,10 +1565,10 @@ window.__game = {
       case 'ambient': return R.ambientInfo();
       case 'ambientTime': R.view.time = Number(args[0]) || 0; R.markDirty(); R.frame(0, G.state); return R.view.time;
       case 'mapHit': {
-        const r = document.querySelector('#board').getBoundingClientRect();
+        const r = $('#board').getBoundingClientRect();
         return R.hitDest(args[0] - r.left, args[1] - r.top, t);
       }
-      case 'screenOf': { const n = NODES[args[0]]; const [x, y] = R.worldToScreen(n.x, n.y); const r = document.querySelector('#board').getBoundingClientRect(); return [r.left + x, r.top + y]; }
+      case 'screenOf': { const n = NODES[args[0]]; const [x, y] = R.worldToScreen(n.x, n.y); const r = $('#board').getBoundingClientRect(); return [r.left + x, r.top + y]; }
       default: return false;
     }
   },
@@ -1589,7 +1590,7 @@ function boot() {
   G.state = newState();
   G.rng = makeRng((Date.now() ^ 0x5eed) >>> 0);
   ui.finishCoach = () => changeSettings({ seenCoach: true });
-  R.initView(document.querySelector('#board'));
+  R.initView($('#board'));
   R.watchContext(); R.view.onRestore = () => UI.repaintIcons();
   setAndroid(IS_ANDROID);
   G.view = R.view;
