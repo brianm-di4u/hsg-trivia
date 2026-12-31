@@ -120,4 +120,70 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W6-S1-03 qualified_downtown_hint_avoids_outward_transit: qualified leader within 6 spaces of Grand Promenade (nodes 0 and 3) gets roll-toward-trailhead note without outward Trolley/Steam Vent/Time Warp advice',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      const { page } = t;
+      const mobile = t.viewport === 'mobile';
+      const sizes = mobile ? [[320, 568, '320'], [390, 844, '390']] : [[1280, 800, 'desktop']];
+      const w12Dir = process.env.W12_PROOF_DIR || '';
+
+      for (const [w, h, tag] of sizes) {
+        await page.setViewportSize({ width: w, height: h });
+        await soloGame(t, {
+          seed: 305,
+          target: 4,
+          players: [H1, H2],
+          settings: { motion: 'reduced', seenCoach: true, sound: false, timer: 0, passScreen: false, theme: 'light' },
+        });
+
+        for (const [nodeId, label] of [[0, 'Arlington Lawn (6 spaces)'], [3, 'Display Spring vent (3 spaces)']]) {
+          await t.game('setState', {
+            trail: {
+              turn: 0,
+              phase: 'roll',
+              lapBell: true,
+              players: [
+                { node: nodeId, stamps: STAMPS_4.slice(), tickets: 6, lap: 0 },
+                { node: 25, stamps: ['History'], tickets: 3, lap: 3 },
+              ],
+            },
+          });
+          await phase(t, 'roll');
+          await settle(page);
+
+          const info = await page.evaluate(() => {
+            const panel = document.querySelector('#panel');
+            const note = panel?.querySelector('.express-note');
+            return {
+              expressBtns: panel?.querySelectorAll('[data-act="express"]').length || 0,
+              noteCount: panel?.querySelectorAll('.express-note').length || 0,
+              tagName: note?.tagName || '',
+              text: note?.innerText.replace(/\s+/g, ' ').trim() || '',
+              overflowDoc: document.documentElement.scrollWidth > innerWidth + 1,
+              overflowPanel: panel ? panel.scrollWidth > panel.clientWidth + 1 : false,
+            };
+          });
+
+          t.equal(info.expressBtns, 0, `${tag} ${label}: 0 paid Express CTA`);
+          t.equal(info.noteCount, 1, `${tag} ${label}: renders 1 .express-note`);
+          t.equal(info.tagName, 'P', `${tag} ${label}: .express-note is non-interactive <p>`);
+          t.expect(/Express/i.test(info.text) && /unstamped landmark/i.test(info.text) && /Final Lap/i.test(info.text),
+            `${tag} ${label}: explains Express inactivity: "${info.text}"`);
+          t.expect(/\broll\b/i.test(info.text) && /Grand Promenade/i.test(info.text),
+            `${tag} ${label}: directs player to roll toward Grand Promenade: "${info.text}"`);
+          t.expect(!/Trolley|Steam Vent|Time Warp/i.test(info.text),
+            `${tag} ${label}: does not recommend outward Trolley/Steam Vent/Time Warp: "${info.text}"`);
+          t.equal(info.overflowDoc, false, `${tag} ${label}: zero document horizontal overflow`);
+          t.equal(info.overflowPanel, false, `${tag} ${label}: zero #panel horizontal overflow`);
+
+          if (w12Dir && nodeId === 0 && (tag === 'desktop' || tag === '390')) {
+            fs.mkdirSync(w12Dir, { recursive: true });
+            await page.screenshot({ path: path.join(w12Dir, `w12b04-s103-node0-${tag}.png`) });
+          }
+        }
+      }
+    },
+  },
 ];

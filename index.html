@@ -6286,28 +6286,16 @@ const again=fk?(fk.startsWith('dest')?el.querySelector('.dest.sel:enabled'):el.q
 if(again)again.focus({preventScroll:true});
 return true;
 }
-function announceStorageFailure(on){
-const live=$('#live');
-if(!live)return;
-const warning=live.querySelector('[data-save]');
-if(!on){warning?.remove();return;}
-if(warning)return;
-const span=document.createElement('span');
-span.dataset.save='';
-span.textContent='Progress is not being saved in this browser. ';
-live.prepend(span);
+function setLiveFlag(key,on,text){
+const live=$('#live');if(!live)return;
+const w=live.querySelector(`[data-${key}]`);
+if(!on)return void w?.remove();
+if(w)return;
+const s=document.createElement('span');
+s.dataset[key]='';s.textContent=text;live.prepend(s);
 }
-function announceNewerSave(on){
-const live=$('#live');
-if(!live)return;
-const warning=live.querySelector('[data-newer]');
-if(!on){warning?.remove();return;}
-if(warning)return;
-const span=document.createElement('span');
-span.dataset.newer='';
-span.textContent=NEWER_SAVE_NOTE+' ';
-live.prepend(span);
-}
+const announceStorageFailure=(on)=>setLiveFlag('save',on,'Progress is not being saved in this browser. ');
+const announceNewerSave=(on)=>setLiveFlag('newer',on,NEWER_SAVE_NOTE+' ');
 let announceTimer=0;
 const announceQueue=[];
 function announce(msg){
@@ -6703,7 +6691,8 @@ return labeled;
 };
 function nearestLine(p){
 if(p.kind==='ai')return'';
-if(Game.eligible(p))return!(p.lap>0)&&!NODES[p.node].spur&&p.node!==TRAILHEAD?'<p class="hint express-note">Express targets unstamped landmarks (or Final Lap catch-up rides). Return to Grand Promenade via Trolley, Steam Vent, or Time Warp.</p>':'';
+if(Game.eligible(p))return!(p.lap>0)&&!NODES[p.node].spur&&p.node!==TRAILHEAD
+?`<p class="hint express-note">Express targets unstamped landmarks (or Final Lap catch-up rides). ${hops(p.node, TRAILHEAD) <= 6 ? 'Roll toward the nearby Grand Promenade trailhead instead of riding outward.' : 'Return to Grand Promenade via Trolley, Steam Vent, or Time Warp.'}</p>`:'';
 const n=Game.nearestStamp(p);if(!n)return'';
 return`<p class="hint nearest">Nearest missing stamp: <strong>${esc(NODES[n.id].name)}</strong>, ${plural(n.spaces, 'space')} away.</p>`;
 }
@@ -7663,7 +7652,7 @@ if(num){const words=left+' s';if(num.textContent!==words)num.textContent=words;n
 bar.style.width=(100*Math.max(0,q.timeLeft)/q.timeMax).toFixed(1)+'%';bar.classList.toggle('low',q.timeLeft<5);}
 }
 
-return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, isUndatedPresidentPrompt, repaintIcons, spaceLabel, quizTier, DEPARTURE_MS, coachTexts, objective, hasDateChoice, bannerSpoilsAnswer, preAnswerMetadataGuard, markDestination, previewTravelStop, resetGauge, settleGauge, announceStorageFailure, announceNewerSave, announce, showScene, blockingSheet, passportLocked, update, revealControl, syncScrollCue, fitChoices, leaderOf, confidenceBadgeHTML, confidenceNoteHTML, reviewRowHTML, questionCardHTML, showCrash, winOrder, winLine, syncToastHeight, toastAchievements, clearFinishToasts, notice, syncToast, departure, coachTick, coachAction, syncLifecycle, updateTimerBar };
+return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, isUndatedPresidentPrompt, repaintIcons, announceStorageFailure, announceNewerSave, spaceLabel, quizTier, DEPARTURE_MS, coachTexts, objective, hasDateChoice, bannerSpoilsAnswer, preAnswerMetadataGuard, markDestination, previewTravelStop, resetGauge, settleGauge, announce, showScene, blockingSheet, passportLocked, update, revealControl, syncScrollCue, fitChoices, leaderOf, confidenceBadgeHTML, confidenceNoteHTML, reviewRowHTML, questionCardHTML, showCrash, winOrder, winLine, syncToastHeight, toastAchievements, clearFinishToasts, notice, syncToast, departure, coachTick, coachAction, syncLifecycle, updateTimerBar };
 })();
 
 // ── js/main.js

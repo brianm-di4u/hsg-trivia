@@ -312,28 +312,16 @@ function write(el, html, key) {
 
 // A failed autosave can coincide with a roll or a landing. Keep its warning
 // in the live region until recovery, independent of short gameplay messages.
-export function announceStorageFailure(on) {
-  const live = $('#live');
-  if (!live) return;
-  const warning = live.querySelector('[data-save]');
-  if (!on) { warning?.remove(); return; }
-  if (warning) return;
-  const span = document.createElement('span');
-  span.dataset.save = '';
-  span.textContent = 'Progress is not being saved in this browser. ';
-  live.prepend(span);
+function setLiveFlag(key, on, text) {
+  const live = $('#live'); if (!live) return;
+  const w = live.querySelector(`[data-${key}]`);
+  if (!on) return void w?.remove();
+  if (w) return;
+  const s = document.createElement('span');
+  s.dataset[key] = ''; s.textContent = text; live.prepend(s);
 }
-export function announceNewerSave(on) {
-  const live = $('#live');
-  if (!live) return;
-  const warning = live.querySelector('[data-newer]');
-  if (!on) { warning?.remove(); return; }
-  if (warning) return;
-  const span = document.createElement('span');
-  span.dataset.newer = '';
-  span.textContent = NEWER_SAVE_NOTE + ' ';
-  live.prepend(span);
-}
+export const announceStorageFailure = (on) => setLiveFlag('save', on, 'Progress is not being saved in this browser. ');
+export const announceNewerSave = (on) => setLiveFlag('newer', on, NEWER_SAVE_NOTE + ' ');
 let announceTimer = 0;
 const announceQueue = [];
 export function announce(msg) {
@@ -766,7 +754,8 @@ export const spaceLabel = (id) => {
 // Where a person stands in the hunt: the nearest landmark with no stamp yet and how far it is (S3-19). Nothing once the stamps needed are held.
 function nearestLine(p) {
   if (p.kind === 'ai') return '';
-  if (Game.eligible(p)) return !(p.lap > 0) && !NODES[p.node].spur && p.node !== TRAILHEAD ? '<p class="hint express-note">Express targets unstamped landmarks (or Final Lap catch-up rides). Return to Grand Promenade via Trolley, Steam Vent, or Time Warp.</p>' : '';
+  if (Game.eligible(p)) return !(p.lap > 0) && !NODES[p.node].spur && p.node !== TRAILHEAD
+    ? `<p class="hint express-note">Express targets unstamped landmarks (or Final Lap catch-up rides). ${hops(p.node, TRAILHEAD) <= 6 ? 'Roll toward the nearby Grand Promenade trailhead instead of riding outward.' : 'Return to Grand Promenade via Trolley, Steam Vent, or Time Warp.'}</p>` : '';
   const n = Game.nearestStamp(p); if (!n) return '';
   return `<p class="hint nearest">Nearest missing stamp: <strong>${esc(NODES[n.id].name)}</strong>, ${plural(n.spaces, 'space')} away.</p>`;
 }
