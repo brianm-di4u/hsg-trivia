@@ -715,14 +715,16 @@ function climbNote(p, t, id) {
   return `${dirWord ? dirWord + ' · ' : ''}${remWord}`;
 }
 
+const TROLLEY_CUE = 'Next turn: 2-ticket ride';
 function specialCue(n) {
   return {
     jury: 'Risk: miss = skip turn',
     warp: 'Order 3 events → warp',
     postcard: 'History card · +1 ticket',
     wager: 'Wager tickets on a question',
-    trolley: 'Next turn: 2-ticket ride',
-    start: 'Next turn: 2-ticket ride',
+    vent: 'Free optional ride',
+    trolley: TROLLEY_CUE,
+    start: TROLLEY_CUE,
   }[n.type] || '';
 }
 

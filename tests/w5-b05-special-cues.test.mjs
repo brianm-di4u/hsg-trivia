@@ -97,4 +97,59 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W6-S2-04 vent_special_cue_communicates_free_optional_ride: both Steam Vents and both Cold Springs state free optional ride in destination rows and map tooltips on desktop & 320x568 mobile',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      if (t.viewport === 'mobile') await t.page.setViewportSize({ width: 320, height: 568 });
+      else await t.page.setViewportSize({ width: 1280, height: 800 });
+      const w12Dir = process.env.W12_PROOF_DIR || '';
+
+      await soloGame(t, { seed: 524, target: 6, players: [H1], settings: { motion: 'reduced', seenCoach: true, sound: false, timer: 0 } });
+      const vents = [
+        { id: 3, cold: false, partner: 'Creek mouth vent', label: 'Display Spring vent' },
+        { id: 30, cold: false, partner: 'Display Spring vent', label: 'Creek mouth vent' },
+        { id: 13, cold: true, partner: 'Happy Hollow Cold Spring', label: 'Bridge Street spring' },
+        { id: 47, cold: true, partner: 'Bridge Street spring', label: 'Happy Hollow Cold Spring' },
+      ];
+
+      for (const v of vents) {
+        const from = await neighborOf(t, v.id);
+        await t.game('setState', { trail: { phase: 'roll', roll: null, dests: [], rerolled: false, players: [{ node: from, tickets: 5 }] } });
+        await t.game('act', 'roll', 1);
+        await phase(t, 'choose');
+
+        const row = await t.page.evaluate((id) => {
+          const b = document.querySelector(`#panel .dest[data-arg="${id}"]`);
+          if (!b) return null;
+          const r = b.getBoundingClientRect();
+          const panel = document.querySelector('#panel');
+          return {
+            cue: b.querySelector('.special-cue')?.textContent?.trim() || '',
+            full: b.innerText.replace(/\s+/g, ' ').trim(),
+            height: r.height,
+            overflowX: document.documentElement.scrollWidth > innerWidth + 1 || panel.scrollWidth > panel.clientWidth + 1,
+          };
+        }, v.id);
+
+        t.expect(!!row, `${v.label} (node ${v.id}) present in #panel .dest`);
+        t.equal(row.cue, 'Free optional ride', `${v.label} .special-cue states Free optional ride`);
+        t.expect(/free\s+optional/i.test(row.full) && /\bride\b/i.test(row.full) && row.full.includes(v.partner),
+          `${v.label} destination row states free optional ride and partner ${v.partner}: ${row.full}`);
+        t.expect(row.height >= 44 && row.height <= 104, `${v.label} destination row stays compact (${row.height.toFixed(1)}px)`);
+        t.equal(row.overflowX, false, `${v.label} introduces zero horizontal overflow`);
+        if (v.cold) t.expect(!/\bsteam\b|\bvent\b/i.test(row.full), `${v.label} cold spring row keeps zero Steam/vent wording: ${row.full}`);
+
+        const tipText = await triggerTip(t, v.id);
+        t.expect(/free\s+optional/i.test(tipText) && /\bride\b/i.test(tipText) && tipText.includes(v.partner),
+          `${v.label} map tooltip states free optional ride and partner ${v.partner}: ${tipText}`);
+        if (v.cold) t.expect(!/\bsteam\b|\bvent\b/i.test(tipText), `${v.label} cold spring tooltip keeps zero Steam/vent wording: ${tipText}`);
+
+        if (w12Dir && ((t.viewport === 'desktop' && v.id === 3) || (t.viewport === 'mobile' && v.id === 13))) {
+          fs.mkdirSync(w12Dir, { recursive: true });
+          await t.page.screenshot({ path: path.join(w12Dir, `w12b04-s204-vent-${v.id}-${t.viewport}.png`) });
+        }
+      }
+    },
+  },
 ];
