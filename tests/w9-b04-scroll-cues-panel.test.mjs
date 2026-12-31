@@ -107,13 +107,15 @@ export const tests = [
       if (!mobile) return;
 
       // --- Part 2: 320x568 unanswered Trail .qcard.has-more (Day & Night) ---
+      // Under CD-WF6-49 mobile Trail hides .qbanner, so seenCoach: false exercises genuine .qcard.has-more overflow (matching w7-b03).
       await page.setViewportSize({ width: 320, height: 568 });
       for (const theme of ['light', 'dark']) {
+        await t.game('act', 'ui', 'coach-replay');
         await soloGame(t, {
           seed: 297,
           target: 4,
           players: [H1],
-          settings: { motion: 'reduced', seenCoach: true, sound: false, timer: 30, textScale: 1, theme },
+          settings: { motion: 'reduced', seenCoach: false, sound: false, timer: 30, textScale: 1, theme },
         });
         await t.game('setState', { asked: [], trail: { players: [{ tickets: 5 }] } });
         await moveTo(t, 4, 1, 5);

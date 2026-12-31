@@ -418,6 +418,7 @@ export function update() {
   $('#board-tools').inert = !!m && !modal.classList.contains('dock');
   document.body.classList.toggle('modal-open', !!m);
   if (ui.focusNext === 'scene') { ui.focusNext = null; const root = m ? modal : sc === 'game' ? $('#panel') : $('#scene-' + sc); focusFirst(root); }
+  if (fCard && !fCard.isConnected) fDrop();
   updateTopbar();
 }
 
@@ -489,10 +490,23 @@ if (typeof document !== 'undefined') document.addEventListener('scroll', (e) => 
   if (e.target instanceof Element && e.target.matches(`#panel,.qcard,.sheet,.vane-copy,.dests,${PAGE_SCROLL_SEL}`)) syncScrollCue(e.target);
 }, { capture: true, passive: true });
 
+let fRo, fCard, fRaf = 0, fKey = '';
+const fSig = (g, c) => `${g?.clientWidth | 0}x${c?.clientHeight | 0}:${document.documentElement.style.fontSize}`;
+const fDrop = () => { fRo?.disconnect(); fCard = null; fKey = ''; };
+
 // Measure the labels in the actual typeface and available columns. A word
 // that cannot fit intact, or a third line, puts the whole set in one column.
-export function fitChoices() {
-  const g = $('.qcard .answers'), cs = getComputedStyle;
+export function fitChoices(defer) {
+  if (defer) {
+    if (!fRaf && globalThis.requestAnimationFrame) fRaf = requestAnimationFrame(() => { fRaf = 0; const g = $('.qcard .answers'), c = g?.closest('.qcard'); if (c && fSig(g, c) !== fKey) fitChoices(); });
+    return;
+  }
+  if (fRaf) { cancelAnimationFrame(fRaf); fRaf = 0; }
+  const g = $('.qcard .answers'), c0 = g?.closest('.qcard'), cs = getComputedStyle;
+  if (globalThis.ResizeObserver) {
+    if (!c0) fDrop();
+    else if (c0 !== fCard) { (fRo ||= new ResizeObserver(() => fitChoices(1))).disconnect(); fRo.observe(c0); fRo.observe(g); fCard = c0; }
+  }
   if (g?.clientWidth) {
     g.classList.add('pairs');
     g.classList.toggle('pairs', [...g.querySelectorAll('.atext')].every(e => e.scrollWidth <= e.clientWidth && e.clientHeight <= 2 * px(cs(e).lineHeight) + 1));
@@ -505,6 +519,7 @@ export function fitChoices() {
     if (r.top < b - 1 && r.bottom > b + 1) c.style.marginTop = `${px(cs(c).marginTop) + Math.ceil(b - r.top) + 2}px`;
     if (ui.coachCur === 2 && !coachPaused() && coachInView('answer')) ui.coachSeen = true;
   }
+  fKey = c0 ? fSig(g, c0) : '';
 }
 
 function focusFirst(root) {

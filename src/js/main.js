@@ -231,7 +231,8 @@ function applySettings() {
   if (reduced) UI.settleGauge();
   document.body.classList.toggle('motion-full', s.motion === 'full');
   document.body.classList.toggle('reduced', reduced);
-  document.documentElement.style.fontSize = (16 * s.textScale) + 'px';
+  const fs = (16 * s.textScale) + 'px', rs = document.documentElement.style;
+  if (rs.fontSize !== fs) { rs.fontSize = fs; if ($('.qcard .answers')) UI.fitChoices(); }
   if (G.state && !ui.crash) syncSoundscape();
 }
 
@@ -928,7 +929,7 @@ function wireInput() {
   const inside = (x, y) => x >= R.view.gl && x < R.view.w - R.view.gr && y >= 0 && y < R.view.h;
   on(window, 'resize', () => {
     cancelBoardPress();
-    UI.fitChoices();
+    UI.fitChoices(); UI.fitChoices(1);
     const el = document.activeElement;
     if (!el?.closest('#panel, .sheet, .page')) return;
     const card = el.closest('.qcard');
@@ -946,6 +947,7 @@ function wireInput() {
       el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   });
+  if (window.visualViewport) on(window.visualViewport, 'resize', () => UI.fitChoices(1));
   on(window, 'blur', cancelBoardPress);
   on(window, 'focus', () => { refreshDailyOffer(); });
   let interruptedBy;

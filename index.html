@@ -6317,6 +6317,7 @@ if(next)revealControl(next);
 $('#board-tools').inert=!!m&&!modal.classList.contains('dock');
 document.body.classList.toggle('modal-open',!!m);
 if(ui.focusNext==='scene'){ui.focusNext=null;const root=m?modal:sc==='game'?$('#panel'):$('#scene-'+sc);focusFirst(root);}
+if(fCard&&!fCard.isConnected)fDrop();
 updateTopbar();
 }
 function revealControl(el){
@@ -6384,8 +6385,20 @@ const m=hasMore(pg);pg.classList.toggle('has-more',m);pg.querySelector(sel)?.cla
 if(typeof document!=='undefined')document.addEventListener('scroll',(e)=>{
 if(e.target instanceof Element&&e.target.matches(`#panel,.qcard,.sheet,.vane-copy,.dests,${PAGE_SCROLL_SEL}`))syncScrollCue(e.target);
 },{capture:true,passive:true});
-function fitChoices(){
-const g=$('.qcard .answers'),cs=getComputedStyle;
+let fRo,fCard,fRaf=0,fKey='';
+const fSig=(g,c)=>`${g?.clientWidth | 0}x${c?.clientHeight | 0}:${document.documentElement.style.fontSize}`;
+const fDrop=()=>{fRo?.disconnect();fCard=null;fKey='';};
+function fitChoices(defer){
+if(defer){
+if(!fRaf&&globalThis.requestAnimationFrame)fRaf=requestAnimationFrame(()=>{fRaf=0;const g=$('.qcard .answers'),c=g?.closest('.qcard');if(c&&fSig(g,c)!==fKey)fitChoices();});
+return;
+}
+if(fRaf){cancelAnimationFrame(fRaf);fRaf=0;}
+const g=$('.qcard .answers'),c0=g?.closest('.qcard'),cs=getComputedStyle;
+if(globalThis.ResizeObserver){
+if(!c0)fDrop();
+else if(c0!==fCard){(fRo||=new ResizeObserver(()=>fitChoices(1))).disconnect();fRo.observe(c0);fRo.observe(g);fCard=c0;}
+}
 if(g?.clientWidth){
 g.classList.add('pairs');
 g.classList.toggle('pairs',[...g.querySelectorAll('.atext')].every(e=>e.scrollWidth<=e.clientWidth&&e.clientHeight<=2*px(cs(e).lineHeight)+1));
@@ -6398,6 +6411,7 @@ const b=Math.min(innerHeight,box(d).bottom),r=box(c);
 if(r.top<b-1&&r.bottom>b+1)c.style.marginTop=`${px(cs(c).marginTop) + Math.ceil(b - r.top) + 2}px`;
 if(ui.coachCur===2&&!coachPaused()&&coachInView('answer'))ui.coachSeen=true;
 }
+fKey=c0?fSig(g,c0):'';
 }
 function focusFirst(root){
 if(!root)return;
@@ -7517,7 +7531,8 @@ R.setReduced(reduced);
 if(reduced)UI.settleGauge();
 document.body.classList.toggle('motion-full',s.motion==='full');
 document.body.classList.toggle('reduced',reduced);
-document.documentElement.style.fontSize=(16*s.textScale)+'px';
+const fs=(16*s.textScale)+'px',rs=document.documentElement.style;
+if(rs.fontSize!==fs){rs.fontSize=fs;if($('.qcard .answers'))UI.fitChoices();}
 if(G.state&&!ui.crash)syncSoundscape();
 }
 function syncSavedSettings(){
@@ -8183,7 +8198,7 @@ const offer=t=>R.view.travelOffer?R.view.travelOffer.options:t.phase==='warp'?t.
 const inside=(x,y)=>x>=R.view.gl&&x<R.view.w-R.view.gr&&y>=0&&y<R.view.h;
 on(window,'resize',()=>{
 cancelBoardPress();
-UI.fitChoices();
+UI.fitChoices();UI.fitChoices(1);
 const el=document.activeElement;
 if(!el?.closest('#panel, .sheet, .page'))return;
 const card=el.closest('.qcard');
@@ -8201,6 +8216,7 @@ if(el.matches(':focus-visible, input, select, .dest, .ans')||ui.input==='keys'){
 el.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 });
+if(window.visualViewport)on(window.visualViewport,'resize',()=>UI.fitChoices(1));
 on(window,'blur',cancelBoardPress);
 on(window,'focus',()=>{refreshDailyOffer();});
 let interruptedBy;
