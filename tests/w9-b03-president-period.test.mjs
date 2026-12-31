@@ -46,12 +46,13 @@ export const tests = [
     const r = inNode(`
       const { BANK, makeQuestion } = await imp('data.js');
       const { dailyIds } = await imp('quiz.js');
-      const { questionCardHTML, preAnswerMetadataGuard, hasDateChoice } = await imp('ui.js');
+      const { questionCardHTML, preAnswerMetadataGuard, hasDateChoice, isUndatedPresidentPrompt, hasEraAnachronism } = await imp('ui.js');
       const { makeRng } = await imp('util.js');
 
       const TARGETS = new Set(['hs-0003', 'hs-0362', 'hs-0574']);
       const CONTROLS = new Set(['hs-0002', 'hs-0456', 'hs-0297', 'hs-0326', 'hs-0573']);
       const suppressedNonDate = [];
+      const presSuppressed = [];
       const targetDetails = {};
       const controlDetails = {};
       const missingPost = [];
@@ -62,6 +63,7 @@ export const tests = [
         const preMeta = (questionCardHTML(q).match(/<div class="qmeta">([\\s\\S]*?)<\\/div>/) || [])[1] || '';
         const dateChoice = hasDateChoice(q);
         if (!dateChoice && !guardPre.showPeriod) suppressedNonDate.push(b.id);
+        if (!dateChoice && isUndatedPresidentPrompt(q) && !hasEraAnachronism(q) && !guardPre.showPeriod) presSuppressed.push(b.id);
         q.chosen = q.correctIndex;
         q.correct = true;
         const postMeta = (questionCardHTML(q).match(/<div class="qmeta">([\\s\\S]*?)<\\/div>/) || [])[1] || '';
@@ -85,11 +87,13 @@ export const tests = [
         }
       }
 
-      console.log(JSON.stringify({ suppressedNonDate, targetDetails, controlDetails, missingPost, dailyTargetAppearances, dailyTargetLeaks }));
+      console.log(JSON.stringify({ suppressedNonDate, presSuppressed, targetDetails, controlDetails, missingPost, dailyTargetAppearances, dailyTargetLeaks }));
     `);
 
-    assert.deepEqual(r.suppressedNonDate.sort(), ['hs-0003', 'hs-0362', 'hs-0574'],
-      'exactly hs-0003, hs-0362, hs-0574 suppressed among non-date questions: ' + JSON.stringify(r.suppressedNonDate));
+    assert.deepEqual(r.presSuppressed.sort(), ['hs-0003', 'hs-0362', 'hs-0574'],
+      'exactly hs-0003, hs-0362, hs-0574 suppressed by undated president guard: ' + JSON.stringify(r.presSuppressed));
+    assert.deepEqual(r.suppressedNonDate.sort(), ['hs-0003', 'hs-0354', 'hs-0362', 'hs-0475', 'hs-0574'],
+      'exactly hs-0003, hs-0354, hs-0362, hs-0475, hs-0574 suppressed among non-date questions: ' + JSON.stringify(r.suppressedNonDate));
     assert.deepEqual(r.missingPost, [], 'all 608 questions reveal .qperiod post-answer');
     assert.ok(r.dailyTargetAppearances > 0, `target questions appear in 2026 Dailies (${r.dailyTargetAppearances})`);
     assert.equal(r.dailyTargetLeaks, 0, '0 of 365 2026 Dailies leak pre-answer .qperiod on target presidential questions');
