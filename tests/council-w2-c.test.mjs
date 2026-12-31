@@ -48,7 +48,7 @@ export const tests = [
       assert.equal(d.ach['first-stamp'], '2026-11-13');
       applyIntent(d, { kind: 'event', ev: 'stamp', count: 8, today: '2026-11-13' }); assert.ok(d.ach['full-passport']);
       applyIntent(d, { kind: 'event', ev: 'streak', n: 5 }); assert.ok(d.ach.streak5 && !d.ach.streak10); applyIntent(d, { kind: 'event', ev: 'streak', n: 10 }); assert.ok(d.ach.streak10); assert.equal(d.stats.bestStreak, 10);
-      applyIntent(d, { kind: 'event', ev: 'wager', won: 2 }); assert.ok(!d.ach['post-time'], 'a wager of 2 is not enough'); applyIntent(d, { kind: 'event', ev: 'wager', won: 3 }); assert.ok(d.ach['post-time']);
+      applyIntent(d, { kind: 'event', ev: 'wager', won: 2 }); assert.ok(!d.ach['post-time'], 'a wager of 2 is not enough'); applyIntent(d, { kind: 'event', ev: 'wager', wager: 2, won: 4 }); assert.ok(!d.ach['post-time'], 'a doubled 2-ticket hard payout is not a 3-ticket wager'); applyIntent(d, { kind: 'event', ev: 'wager', wager: 3, won: 3 }); assert.ok(d.ach['post-time']);
       applyIntent(d, { kind: 'event', ev: 'express' }); applyIntent(d, { kind: 'event', ev: 'warp' }); applyIntent(d, { kind: 'event', ev: 'summit' });
       assert.ok(d.ach.express && d.ach['time-warp'] && d.stats.summits === 1);
       r = applyIntent(d, { kind: 'trail', won: true, target: 6, rounds: 30, levels: ['medium', 'hard'], cats: { Sports: [3, 5] }, streak: 4 });

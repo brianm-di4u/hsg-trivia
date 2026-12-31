@@ -102,8 +102,8 @@ export function settleJournal(data, today) {
 //   { kind: 'quiz', mode, right, total, dailyStreak }               a solo mode ended
 //   { kind: 'profile', title, cover }       wear a title and a cover (only ones that are earned)
 export function applyIntent(data, intent) {
-  const st = data.stats, earned = [], best = [], journal = [];
-  const earn = (id) => { if (!data.ach[id]) { data.ach[id] = DAY.test(intent.today || '') ? intent.today : '2026-01-01'; earned.push(id); } };
+  const st = data.stats, earned = [], best = [], journal = [], day = DAY.test(intent.today || '') ? intent.today : '2026-01-01';
+  const earn = (id) => { if (!data.ach[id]) { data.ach[id] = day; earned.push(id); } };
   const bump = (k, by = 1) => { st[k] = Math.min(CAP, st[k] + by); };
   const wellRounded = () => {
     const q = data.quizCat || {};
@@ -115,7 +115,7 @@ export function applyIntent(data, intent) {
     if (intent.ev === 'stamp') {
       bump('stamps');
       if (JOURNAL_KEYS.includes(intent.d) && !data.journal[intent.d]) {
-        data.journal[intent.d] = DAY.test(intent.today || '') ? intent.today : '2026-01-01';
+        data.journal[intent.d] = day;
         journal.push(intent.d);
       }
       earn('first-stamp');
@@ -126,7 +126,7 @@ export function applyIntent(data, intent) {
     else if (intent.ev === 'summit') bump('summits');
     else if (intent.ev === 'express') earn('express');
     else if (intent.ev === 'warp') earn('time-warp');
-    else if (intent.ev === 'wager' && intent.won >= 3) earn('post-time');
+    else if (intent.ev === 'wager' && (intent.wager ?? intent.won) >= 3) earn('post-time');
   } else if (intent.kind === 'trail') {
     bump('games');
     const levels = (intent.levels || []).filter((l) => LEVELS.includes(l));

@@ -529,7 +529,7 @@ export function answer(choice) {
         const wn = q.housePurse ? 1 : q.difficulty === 'hard' ? w * 2 : w;
         p.tickets += wn;
         out.push(q.housePurse ? 'House purse: +1 ticket' : w ? `Won ${wn} ticket${wn === 1 ? '' : 's'}` : 'No wager, no loss');
-        if (w) pr.push({ ev: 'wager', won: wn });
+        if (w) pr.push({ ev: 'wager', wager: w, won: wn });
       } else {
         const ls = Math.min(w, p.tickets); // a legacy card may already have spent part of the stake
         p.tickets -= ls;
