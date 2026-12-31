@@ -1467,20 +1467,31 @@ function drawTravelOffer(ctx, offer, active) {
 // Screen-space tickets and earned ticks share one set of occupied rectangles.
 // Use the near edge of the rim first, then try the other quadrants around a pawn.
 const SLOT_DIRS = [[1,-1],[-1,-1],[1,1],[-1,1],[1,0],[-1,0],[0,-1],[0,1]];
-function fitTicket(c, s, e) { return c <= -s || c >= e + s ? c : cl(c, s, e - s); }
-function markSlot(x, y, rx, sz, bx, own = -1, star = false) {
+function boardBounds(ins = 0) {
+  const v = view, [x0, y0] = worldToScreen(ins, ins), [x1, y1] = worldToScreen(BW - ins, BH - ins);
+  return [Math.max(v.gl, x0), Math.min(v.w - v.gr, x1), Math.max(0, y0), Math.min(v.h, y1)];
+}
+function plateRect(p) {
+  const mx = p.key === 'credits' ? 2 : 5, my = p.key === 'credits' ? 2 : 3;
+  const [l, t] = worldToScreen(p.x - p.w / 2 - mx, p.y - p.h / 2 - my), [r, b] = worldToScreen(p.x + p.w / 2 + mx, p.y + p.h / 2 + my);
+  return [l - 2, r + 2, t - 2, b + 2];
+}
+function fitTicket(c, s, lo, hi) { return c <= lo - s || c >= hi + s ? c : cl(c, lo + s, hi - s); }
+function markSlot(x, y, rx, sz, bx, own = -1, star = false, bd = boardBounds(PRINT_INSET)) {
   let bs, lo = Infinity;
-  const v = view, M = Math, ov = (a, b, s, q) => M.max(0, M.min(a + s, q.r) - M.max(a - s, q.l)) * M.max(0, M.min(b + s, q.b) - M.max(b - s, q.t));
+  const v = view, M = Math, [bl, br, bt, bb] = bd;
+  const ov = (a, b, s, q) => M.max(0, M.min(a + s, q.r) - M.max(a - s, q.l)) * M.max(0, M.min(b + s, q.b) - M.max(b - s, q.t));
   const so = (a, b) => [a + (a >= x - 2 ? 7.2 : -7.2), b + (b <= y + 2 ? -7.2 : 7.2)];
   const fr = own >= 0 && NODES[own] ? M.max(4, spaceR(NODES[own]) * baseScale() * v.cam.z * 0.85) : 0;
   const tr = (a, b, ex = 0) => {
-    let k = a < sz || b < sz || a > v.w - sz || b > v.h - sz ? 1e5 : 0;
+    let k = a < bl + sz || b < bt + sz || a > br - sz || b > bb - sz ? 1e5 : 0;
     if (fr) {
       const ux = a - x, uy = b - y, d = M.hypot(ux, uy), dn = M.hypot(ux / fr, uy / (fr * SQ));
-      if (dn <= 1.05 || d < sz + 1.5) k += (M.max(1.05 - dn, (sz + 1.5 - d) / sz) + 1) * 1e4;
+      const clr = dn > 1e-4 ? d * (1 - 1 / dn) : -fr;
+      if (dn <= 1.05 || d < sz + 1.5 || (sz <= 8 && clr < sz - 1.5)) k += (M.max(1.05 - dn, (sz + 1.5 - d) / sz, sz <= 8 ? (sz - 1.5 - clr) / sz : 0) + 1) * 1e4;
     }
     const sp = star ? so(a, b) : 0;
-    if (sp && (sp[0] < 5 || sp[1] < 5 || sp[0] > v.w - 5 || sp[1] > v.h - 5)) k += 1e5;
+    if (sp && (sp[0] < bl + 5 || sp[1] < bt + 5 || sp[0] > br - 5 || sp[1] > bb - 5)) k += 1e5;
     for (const q of bx) {
       if (q.node === own) continue;
       k += ov(a, b, sz, q) * q.weight;
@@ -1493,7 +1504,7 @@ function markSlot(x, y, rx, sz, bx, own = -1, star = false) {
     const u = dx && dy ? 0.77 : 1;
     // Keep a partly visible rim's ticket whole. Do not pin faraway stops
     // to the edge while the player pans past them.
-    tr(fitTicket(M.round(x + dx * u * (rx + sz + 2)), sz, v.w), fitTicket(M.round(y + dy * u * (rx * SQ + sz + 2)), sz, v.h));
+    tr(fitTicket(M.round(x + dx * u * (rx + sz + 2)), sz, bl, br), fitTicket(M.round(y + dy * u * (rx * SQ + sz + 2)), sz, bt, bb));
     if (!lo) break;
   }
   // On a shallow map or near a wide scroll plate, all eight rim positions can touch the zoom control, a plate, a neighbor, or another mark.
@@ -1506,7 +1517,7 @@ function markSlot(x, y, rx, sz, bx, own = -1, star = false) {
         for (const [a, b] of [[r, y], [x, t], [l, y], [x, b2], [r, t], [l, t], [r, b2], [l, b2]]) {
           const d = M.hypot(a - x, b - y);
           if (!hd && d > rx + sz + 22) continue;
-          if (!z.plate && (a < sz + v.gl || a > v.w - v.gr - sz || b < sz || b > v.h - sz)) continue;
+          if (!z.plate && (a < bl + sz || a > br - sz || b < bt + sz || b > bb - sz)) continue;
           tr(M.round(a), M.round(b), d);
         }
       }
@@ -1526,7 +1537,7 @@ function drawStar(c, x, y, ro, ri) {
   c.closePath(); c.fill();
 }
 function drawTravelMarks(c, tr, ac, s) {
-  const ids = destIds(tr), v = view, M = Math, CI = CHOICE_INK, CP = CHOICE_PAPER;
+  const ids = destIds(tr), v = view, M = Math, CI = CHOICE_INK, CP = CHOICE_PAPER, ws = (n) => worldToScreen(n.x, n.y), sr = (n) => spaceR(n) * s;
   v.offsetTickets = [];
   const tm = v.travelMarks = { tickets: [], checks: [], uncollected: [], beacons: [] };
   const ec = ac ? new Set(distinctStamps(ac.stamps)) : new Set();
@@ -1538,21 +1549,18 @@ function drawTravelMarks(c, tr, ac, s) {
     if (ac.node !== TOWER && NODES[TOWER]) bc.push({ kind: 'tower', n: NODES[TOWER] });
   }
   if (!ids.length && !er.length && !uc.length && !bc.length) return;
-  const bx = tokenLayout(tr).map(it => { const [x, y] = worldToScreen(it.x, it.y), k = s * it.scale; return { l: x - 20 * k, r: x + 20 * k, t: y - 34 * k, b: y + 14 * k, weight: 15 }; });
+  const bd = boardBounds(PRINT_INSET), ps = cl(s / 0.65, 0.55, 1), ms = (n, rx, sz, st) => markSlot(...ws(n), rx, sz, bx, n.id, st, bd);
+  const bx = tokenLayout(tr).map(it => { const [x, y] = ws(it), k = s * it.scale; return { l: x - 20 * k, r: x + 20 * k, t: y - 34 * k, b: y + 14 * k, weight: 15 }; });
   if (v.zoomBox) bx.push(v.zoomBox);
   for (const q of v.stackCues || []) bx.push({ l: q.x - 2, r: q.x + q.w + 2, t: q.y - 2, b: q.y + q.h + 2, weight: 25 });
-  for (const p of v.plateBoxes || []) {
-    const mx = p.key === 'credits' ? 2 : 5, my = p.key === 'credits' ? 2 : 3;
-    const [pl, pt] = worldToScreen(p.x - p.w / 2 - mx, p.y - p.h / 2 - my), [pr, pb] = worldToScreen(p.x + p.w / 2 + mx, p.y + p.h / 2 + my);
-    bx.push({ l: pl - 2, r: pr + 2, t: pt - 2, b: pb + 2, weight: 25, plate: true });
-  }
+  for (const p of v.plateBoxes || []) { const [l, r, t, b] = plateRect(p); bx.push({ l, r, t, b, weight: 25, plate: true }); }
   const tgs = ids.map(id => NODES[id]).filter(n => n && Number.isFinite(n.x) && Number.isFinite(n.y));
   const ti = new Set(tgs.map(n => n.id)), ui = new Set(uc.map(n => n.id)), fu = uc.filter(n => !ti.has(n.id));
   for (const n of NODES) {
     if (!n || !Number.isFinite(n.x)) continue;
-    const [x, y] = worldToScreen(n.x, n.y);
+    const [x, y] = ws(n);
     if (x < -30 || x > v.w + 30 || y < -30 || y > v.h + 30) continue;
-    const tg = ti.has(n.id), r = spaceR(n) * s + (tg ? 8 : 0), rx = M.max(r, 9), ry = M.max(r * SQ, 9);
+    const tg = ti.has(n.id), r = sr(n) + (tg ? 8 : 0), rx = M.max(r, 9), ry = M.max(r * SQ, 9);
     bx.push({ l: x - rx, r: x + rx, t: y - ry, b: y + ry, weight: tg ? 6 : 4, node: n.id });
   }
   const dk = v.theme === 'dark', sf = el ? (dk ? '#2D3447' : '#DFD6C3') : CI, ss = el ? (dk ? '#8D96AA' : '#6E6557') : CP, sg = el ? (dk ? '#B59A5A' : '#9A7B3C') : '#F4C852';
@@ -1563,10 +1571,10 @@ function drawTravelMarks(c, tr, ac, s) {
   c.globalAlpha = !v.travelOffer && tr.phase === 'choose' ? v.ringAlpha : 1;
   const or = v.travelOffer ? v.travelOffer.options : tr.phase === 'warp' ? tr.pending.options : tr.dests;
   tgs.forEach((n, i) => {
-    const [cx, cy] = worldToScreen(n.x, n.y), un = ui.has(n.id), [x, y] = markSlot(cx, cy, spaceR(n) * s + 3, 11, bx, n.id, un);
+    const [cx, cy] = ws(n), nr = sr(n), un = ui.has(n.id), [x, y] = markSlot(cx, cy, nr + 3, 11, bx, n.id, un, bd);
     const sx = x + (x >= cx - 2 ? 7.2 : -7.2), sy = y + (y <= cy + 2 ? -7.2 : 7.2);
     tm.tickets.push({ id: n.id, num: i + 1, x, y, r: 10, ...(un ? { star: true, demoted: el, sx, sy } : {}) });
-    if (c.globalAlpha && M.max(M.abs(cx - x), M.abs(cy - y)) + 10 > M.max(22, spaceR(n) * s)) v.offsetTickets.push({ x, y, id: n.id, offer: or });
+    if (c.globalAlpha && M.max(M.abs(cx - x), M.abs(cy - y)) + 10 > M.max(22, nr)) v.offsetTickets.push({ x, y, id: n.id, offer: or });
     const sl = i === ix;
     if (sl) { roundRect(c, x - 9, y - 9, 18, 18, 4); c.fillStyle = CI; c.fill(); c.lineWidth = 2; c.strokeStyle = CP; c.stroke(); }
     else dot(x, y, 9, CP, CI, 2);
@@ -1579,7 +1587,7 @@ function drawTravelMarks(c, tr, ac, s) {
   c.globalAlpha = 1;
   // W6-S2-04: once active stamps reach target, promote static high-contrast beacons on Grand Promenade (trailhead) and Mountain Tower.
   for (const { kind, n } of bc) {
-    const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 10, bx, n.id);
+    const [x, y] = ms(n, sr(n), 10);
     tm.beacons.push({ id: n.id, kind, x, y, r: 9.5 });
     dot(x, y, 8.8, 0, '#F4C852', 2); dot(x, y, 8.1, CI, CP, 1.6);
     if (kind === 'trailhead') {
@@ -1587,18 +1595,20 @@ function drawTravelMarks(c, tr, ac, s) {
       c.beginPath(); c.moveTo(x - 3.6, y + 0.6); c.lineTo(x, y - 3.4); c.lineTo(x + 3.6, y + 0.6); c.moveTo(x - 3.6, y + 3.8); c.lineTo(x, y - 0.2); c.lineTo(x + 3.6, y + 3.8); c.stroke();
     } else { c.fillStyle = '#F4C852'; drawStar(c, x, y, 4.9, 2.1); }
   }
+  const cr = +(7.5 * ps).toFixed(2), csz = M.ceil(8 * ps);
   for (const n of er) {
-    const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, 8, bx, n.id);
-    tm.checks.push({ id: n.id, x, y, r: 7.5 });
-    dot(x, y, 6.5, '#205537', CP, 1.5);
-    c.lineWidth = 2; c.beginPath(); c.moveTo(x - 3.5, y); c.lineTo(x - 0.6, y + 2.4); c.lineTo(x + 3.2, y - 2.6); c.stroke();
+    const [x, y] = ms(n, sr(n), csz);
+    tm.checks.push({ id: n.id, x, y, r: cr });
+    dot(x, y, 6.5 * ps, '#205537', CP, 1.5 * ps);
+    c.lineWidth = 2 * ps; c.beginPath(); c.moveTo(x - 3.5 * ps, y); c.lineTo(x - 0.6 * ps, y + 2.4 * ps); c.lineTo(x + 3.2 * ps, y - 2.6 * ps); c.stroke();
   }
   // Static non-pulsing stamp-star pip on non-targeted uncollected landmarks (LEGACY-CD-WF2-03, W6-S2-09, W6-S4-03).
   // Post-target (W6-S2-04, CD-WF0-15): visually demote optional valley landmarks rather than erasing them.
+  const ur = +((el ? 5.5 : 7.5) * ps).toFixed(2), usz = M.ceil((el ? 6 : 8) * ps);
   for (const n of fu) {
-    const [x, y] = markSlot(...worldToScreen(n.x, n.y), spaceR(n) * s, el ? 6 : 8, bx, n.id);
-    tm.uncollected.push({ id: n.id, cat: n.cat, x, y, r: el ? 5.5 : 7.5, demoted: el });
-    dot(x, y, el ? 4.6 : 6.5, sf, ss, el ? 1.1 : 1.5); c.fillStyle = sg; drawStar(c, x, y, el ? 2.8 : 4.2, el ? 1.25 : 1.85);
+    const [x, y] = ms(n, sr(n), usz);
+    tm.uncollected.push({ id: n.id, cat: n.cat, x, y, r: ur, demoted: el });
+    dot(x, y, (el ? 4.6 : 6.5) * ps, sf, ss, (el ? 1.1 : 1.5) * ps); c.fillStyle = sg; drawStar(c, x, y, (el ? 2.8 : 4.2) * ps, (el ? 1.25 : 1.85) * ps);
   }
   c.restore();
 }
@@ -2094,48 +2104,18 @@ export function spaceAt(sx, sy) {
 const NUDGE_S = 0.8;
 function choiceToken(trail) {
   if (!trail) return null;
+  const rs = trail.rollSeq || 0, base = { trail, turn: trail.turn, round: trail.round, phase: trail.phase, rollSeq: rs };
   if (view.travelOffer) {
     const o = view.travelOffer;
-    return {
-      trail,
-      turn: trail.turn,
-      round: trail.round,
-      phase: trail.phase,
-      kind: o.kind,
-      from: o.from,
-      rollSeq: trail.rollSeq || 0,
-      pending: o.kind === 'warp' ? trail.pending : null,
-      offer: o.options,
-      sig: `${o.kind}:${trail.round}:${trail.turn}:${trail.phase}:${o.from}:${o.options.join(',')}`,
-    };
+    return { ...base, kind: o.kind, from: o.from, pending: o.kind === 'warp' ? trail.pending : null, offer: o.options, sig: `${o.kind}:${trail.round}:${trail.turn}:${trail.phase}:${o.from}:${o.options.join(',')}` };
   }
   if (trail.phase === 'choose') {
     const ids = trail.dests.map((d) => d.node);
-    return {
-      trail,
-      turn: trail.turn,
-      round: trail.round,
-      phase: 'choose',
-      kind: 'choose',
-      rollSeq: trail.rollSeq || 0,
-      pending: null,
-      offer: trail.dests,
-      sig: `choose:${trail.round}:${trail.turn}:${trail.rollSeq || 0}:${trail.roll}:${trail.rerolled ? 1 : 0}:${ids.join(',')}`,
-    };
+    return { ...base, phase: 'choose', kind: 'choose', pending: null, offer: trail.dests, sig: `choose:${trail.round}:${trail.turn}:${rs}:${trail.roll}:${trail.rerolled ? 1 : 0}:${ids.join(',')}` };
   }
   if (trail.phase === 'warp' && trail.pending?.options) {
     const ids = trail.pending.options;
-    return {
-      trail,
-      turn: trail.turn,
-      round: trail.round,
-      phase: 'warp',
-      kind: 'warp',
-      rollSeq: trail.rollSeq || 0,
-      pending: trail.pending,
-      offer: trail.pending.options,
-      sig: `warp:${trail.round}:${trail.turn}:${ids.join(',')}`,
-    };
+    return { ...base, phase: 'warp', kind: 'warp', pending: trail.pending, offer: ids, sig: `warp:${trail.round}:${trail.turn}:${ids.join(',')}` };
   }
   return null;
 }
