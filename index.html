@@ -3371,63 +3371,32 @@ traceRouteEdges(g,3.8,2.7);g.stroke();
 g.restore();
 }
 function drawVectorTower(g,grade=0){
-const tw=GEO.tower;
-const n69=NODES[TOWER];
-if(!tw||!tw.top||!n69)return;
-const[tx,ty]=tw.top;
-const bx=tw.base?tw.base[0]:n69.x;
-const by=tw.base?tw.base[1]:n69.y;
-const h=Math.max(24,by-ty);
-const deckY=ty+Math.max(9,h*0.16);
-const deckH=Math.max(6,h*0.11);
-const steel=mixRgb([56,62,74],[186,198,218],grade);
-const steelHi=mixRgb([124,134,150],[228,236,248],grade);
-const glass=mixRgb([152,186,212],[255,218,132],grade);
-const roof=mixRgb([76,54,38],[138,128,118],grade);
-const shadow=mixRgba([38,28,16,0.28],[10,10,24,0.44],grade);
+const tw=GEO.tower,n69=NODES[TOWER];
+if(!tw?.top||!n69)return;
+const[tx,ty]=tw.top,bx=tw.base?tw.base[0]:n69.x,by=tw.base?tw.base[1]:n69.y;
+const h=Math.max(24,by-ty),dy=ty+Math.max(9,h*0.16),db=dy+Math.max(6,h*0.11);
+const m=(a,b)=>mixRgb(a,b,grade);
+const steel=m([56,62,74],[186,198,218]),hi=m([124,134,150],[228,236,248]);
+const poly=(pts)=>{g.beginPath();pts.forEach(([x,y],i)=>(i?g.lineTo(x,y):g.moveTo(x,y)));g.closePath();};
 g.save();
-g.fillStyle=shadow;
-g.beginPath();
-g.moveTo(bx-10,by);g.lineTo(bx+8,by);g.lineTo(tx-16,ty+6);g.lineTo(tx-24,ty+14);
-g.closePath();g.fill();
-const legBot=7.5,legTop=3.8,baseY=by-5;
-g.lineCap='round';g.lineJoin='round';
-g.strokeStyle=steel;g.lineWidth=1.6;
-g.beginPath();
-g.moveTo(bx-legBot,baseY);g.lineTo(tx-legTop,deckY+deckH);
-g.moveTo(bx+legBot,baseY);g.lineTo(tx+legTop,deckY+deckH);
-g.stroke();
+g.fillStyle=mixRgba([38,28,16,0.28],[10,10,24,0.44],grade);
+poly([[bx-10,by],[bx+8,by],[tx-16,ty+6],[tx-24,ty+14]]);g.fill();
+const lb=7.5,lt=3.8,bY=by-5;
+g.lineCap='round';g.lineJoin='round';g.strokeStyle=steel;g.lineWidth=1.6;
+g.beginPath();g.moveTo(bx-lb,bY);g.lineTo(tx-lt,db);g.moveTo(bx+lb,bY);g.lineTo(tx+lt,db);g.stroke();
 g.lineWidth=1.05;
-const bays=4;
-for(let i=0;i<bays;i++){
-const t0=i /bays,t1=(i+1)/bays;
-const y0=lerp(baseY,deckY+deckH,t0),y1=lerp(baseY,deckY+deckH,t1);
-const w0=lerp(legBot,legTop,t0),w1=lerp(legBot,legTop,t1);
-const x0=lerp(bx,tx,t0),x1=lerp(bx,tx,t1);
-g.beginPath();
-g.moveTo(x0-w0,y0);g.lineTo(x1+w1,y1);
-g.moveTo(x0+w0,y0);g.lineTo(x1-w1,y1);
-g.moveTo(x1-w1,y1);g.lineTo(x1+w1,y1);
-g.stroke();
+for(let i=0;i<4;i++){
+const t0=i /4,t1=(i+1)/4,y0=lerp(bY,db,t0),y1=lerp(bY,db,t1);
+const w0=lerp(lb,lt,t0),w1=lerp(lb,lt,t1),x0=lerp(bx,tx,t0),x1=lerp(bx,tx,t1);
+g.beginPath();g.moveTo(x0-w0,y0);g.lineTo(x1+w1,y1);g.moveTo(x0+w0,y0);g.lineTo(x1-w1,y1);g.moveTo(x1-w1,y1);g.lineTo(x1+w1,y1);g.stroke();
 }
-g.strokeStyle=steelHi;g.lineWidth=0.85;
-g.beginPath();g.moveTo(bx+legBot,baseY);g.lineTo(tx+legTop,deckY+deckH);g.stroke();
-g.fillStyle=glass;g.strokeStyle=steel;g.lineWidth=1.25;
-g.beginPath();
-g.moveTo(tx-6.8,deckY);g.lineTo(tx+6.8,deckY);
-g.lineTo(tx+5.6,deckY+deckH);g.lineTo(tx-5.6,deckY+deckH);
-g.closePath();g.fill();g.stroke();
-g.fillStyle=roof;
-g.beginPath();
-g.moveTo(tx-7.6,deckY);g.lineTo(tx+7.6,deckY);
-g.lineTo(tx+5.8,deckY-2.6);g.lineTo(tx-5.8,deckY-2.6);
-g.closePath();g.fill();g.stroke();
-g.strokeStyle=steelHi;g.lineWidth=1.05;
-g.beginPath();
-g.moveTo(tx-5.2,deckY-2.6);g.lineTo(tx-5.2,deckY-5.2);
-g.lineTo(tx+5.2,deckY-5.2);g.lineTo(tx+5.2,deckY-2.6);
-g.moveTo(tx,deckY-5.2);g.lineTo(tx,ty);
-g.stroke();
+g.strokeStyle=hi;g.lineWidth=0.85;g.beginPath();g.moveTo(bx+lb,bY);g.lineTo(tx+lt,db);g.stroke();
+g.fillStyle=m([152,186,212],[255,218,132]);g.strokeStyle=steel;g.lineWidth=1.25;
+poly([[tx-6.8,dy],[tx+6.8,dy],[tx+5.6,db],[tx-5.6,db]]);g.fill();g.stroke();
+g.fillStyle=m([76,54,38],[138,128,118]);
+poly([[tx-7.6,dy],[tx+7.6,dy],[tx+5.8,dy-2.6],[tx-5.8,dy-2.6]]);g.fill();g.stroke();
+g.strokeStyle=hi;g.lineWidth=1.05;
+g.beginPath();g.moveTo(tx-5.2,dy-2.6);g.lineTo(tx-5.2,dy-5.2);g.lineTo(tx+5.2,dy-5.2);g.lineTo(tx+5.2,dy-2.6);g.moveTo(tx,dy-5.2);g.lineTo(tx,ty);g.stroke();
 g.restore();
 }
 function drawVectorBoard(g,T,grade=0){
@@ -3604,46 +3573,35 @@ view.plateBoxes=boxes;
 if(!baked.has('compass'))drawCompass(g,compPos[0],compPos[1],pal);
 }
 function drawNightTitle(g,cx,cy,pal,grade,scale=1){
-const W=336,H=92;
-const topCol=mixRgb([246,231,193],[204,199,190],grade);
-const midCol=mixRgb([236,215,164],[194,190,181],grade);
-const botCol=mixRgb([217,189,132],[178,173,165],grade);
-const stateCol=mixRgb([125,42,28],[94,24,18],grade);
-g.save();
-g.translate(cx,cy);
+const W=168,H=46,m=(a,b)=>mixRgb(a,b,grade);
+const topC=m([246,231,193],[204,199,190]),midC=m([236,215,164],[194,190,181]),botC=m([217,189,132],[178,173,165]);
+g.save();g.translate(cx,cy);
 if(scale!==1)g.scale(scale,scale);
 for(const s of[-1,1]){
-const x0=s*(W /2)-9,rh=H+16,y0=-rh /2+4;
-const cyl=g.createLinearGradient(x0,0,x0+18,0);
-cyl.addColorStop(0,mixRgb([167,133,78],[116,113,110],grade));
-cyl.addColorStop(0.35,midCol);
-cyl.addColorStop(0.7,mixRgb([217,189,132],[156,152,146],grade));
-cyl.addColorStop(1,mixRgb([148,114,63],[100,98,96],grade));
+const x0=s*W-9,rh=108,y0=-50,cyl=g.createLinearGradient(x0,0,x0+18,0);
+cyl.addColorStop(0,m([167,133,78],[116,113,110]));cyl.addColorStop(0.35,midC);
+cyl.addColorStop(0.7,m([217,189,132],[156,152,146]));cyl.addColorStop(1,m([148,114,63],[100,98,96]));
 roundRect(g,x0,y0,18,rh,7);g.fillStyle=cyl;g.fill();
 g.strokeStyle=pal.ink;g.lineWidth=1.15;g.stroke();
 for(const yy of[y0+3,y0+rh-3]){
-g.beginPath();g.ellipse(x0+9,yy,9,3.4,0,0,Math.PI*2);
-g.fillStyle=pal.roll;g.fill();g.lineWidth=0.85;g.stroke();
-g.beginPath();g.ellipse(x0+9+s*1.5,yy,4.2,1.6,0,0,Math.PI*2);
-g.fillStyle=pal.core;g.fill();
+g.beginPath();g.ellipse(x0+9,yy,9,3.4,0,0,7);g.fillStyle=pal.roll;g.fill();g.lineWidth=0.85;g.stroke();
+g.beginPath();g.ellipse(x0+9+s*1.5,yy,4.2,1.6,0,0,7);g.fillStyle=pal.core;g.fill();
 }
 }
-g.beginPath();g.moveTo(-W /2,-H /2+4);
-g.bezierCurveTo(-W /4,-H /2-8,W /4,-H /2+10,W /2,-H /2+2);
-g.lineTo(W /2,H /2+6);g.bezierCurveTo(W /4,H /2-4,-W /4,H /2+14,-W /2,H /2+4);g.closePath();
-const gr=g.createLinearGradient(0,-H /2,0,H /2);
-gr.addColorStop(0,topCol);gr.addColorStop(0.55,midCol);gr.addColorStop(1,botCol);
+g.beginPath();g.moveTo(-W,-H+4);g.bezierCurveTo(-84,-H-8,84,-H+10,W,-H+2);
+g.lineTo(W,H+6);g.bezierCurveTo(84,H-4,-84,H+14,-W,H+4);g.closePath();
+const gr=g.createLinearGradient(0,-H,0,H);
+gr.addColorStop(0,topC);gr.addColorStop(0.55,midC);gr.addColorStop(1,botC);
 g.fillStyle=gr;g.fill();g.strokeStyle=pal.ink;g.lineWidth=1.35;g.stroke();
 g.strokeStyle='rgba(70,66,78,0.16)';g.lineWidth=0.5;
 for(let k=0;k<4;k++){
-g.beginPath();g.moveTo(-W /2+14,-H /2+18+k*18);
-g.bezierCurveTo(-W /6,-H /2+10+k*18,W /6,-H /2+26+k*18,W /2-14,-H /2+16+k*18);
-g.stroke();
+const yy=-H+18+k*18;
+g.beginPath();g.moveTo(-154,yy);g.bezierCurveTo(-56,yy-8,56,yy+8,154,yy-2);g.stroke();
 }
 g.textAlign='center';g.textBaseline='middle';
-g.font=`46px ${DISPLAY}`;g.lineWidth=2.8;g.strokeStyle=topCol;g.strokeText('HOT SPRINGS',0,-10);
+g.font=`46px ${DISPLAY}`;g.lineWidth=2.8;g.strokeStyle=topC;g.strokeText('HOT SPRINGS',0,-10);
 g.fillStyle=pal.ink;g.fillText('HOT SPRINGS',0,-10);
-g.font=`15px ${DISPLAY}`;g.fillStyle=stateCol;g.fillText('A R K A N S A S',0,22);
+g.font=`15px ${DISPLAY}`;g.fillStyle=m([125,42,28],[94,24,18]);g.fillText('A R K A N S A S',0,22);
 g.font=`700 9px ${HAND}`;g.fillStyle=pal.sub;g.fillText('~ the Valley of Vapors ~',0,37);
 g.restore();
 }
@@ -4264,20 +4222,24 @@ const mt=s=>c.measureText(s).width,iw=X(120,N(o.mw,v.w-v.gl-v.gr-16))-pd*2,ls=[]
 const ad=(w,d)=>{const n=u?u+d+w:w;if(u&&mt(n)>iw){ls.push(u);u=w;}else u=n;};
 for(const t of txt.split(' · ')){if(mt(t)<=iw)ad(t,' · ');else{if(u){ls.push(u);u='';}for(const w of t.split(' '))ad(w,' ');}}
 if(u)ls.push(u);
-const w=Math.ceil(X(...ls.map(mt)))+pd*2,h=ls.length*lh+o.py,lx=v.gl+8,rx=X(lx,v.w-v.gr-8-w),by=X(8,v.h-8-h),cx=cl(sx-w /2,lx,rx);
+const w=Math.ceil(X(...ls.map(mt)))+pd*2,h=ls.length*lh+o.py;
+const[bl,br,bt0,bb0]=boardBounds(0),fx=br-bl>=w+8,fy=bb0-bt0>=h+8;
+const lx=fx?X(v.gl+8,bl+4):v.gl+8,rx=X(lx,fx?N(v.w-v.gr-8-w,br-4-w):v.w-v.gr-8-w);
+const ty=fy?X(8,bt0+4):8,by=X(ty,fy?N(v.h-8-h,bb0-4-h):v.h-8-h),cx=cl(sx-w /2,lx,rx);
 const av=o.av,sb=o.sb,ob=[],ar=(x,y,a,b,g,f)=>ob.push([x-a,x+a,y-b,y+b,g,f]);
 if(z)ob.push([z.l,z.r,z.t,z.b,1e6,1]);
 if(av)ob.push([...av,1e3]);
 if(sb)ob.push([sb.x-2,sb.x+sb.w+2,sb.y-2,sb.y+sb.h+2,1e5,1]);
+for(const p of v.plateBoxes||[])ob.push([...plateRect(p),50,0]);
 for(const k of v.travelMarks?.tickets||[]){
 ar(k.x,k.y,11,11,1e5,1);
 if(k.star)ar(k.sx,k.sy,5,5,1e5,1);
 const n=NODES[k.id];
 if(n){const[a,b]=worldToScreen(n.x,n.y),r=(spaceR(n)+6)*baseScale()*v.cam.z;ar(a,b,r,r*SQ,1e4);}
 }
-let x=lx,y=8,lo=1e18,bt=1;
+let x=lx,y=ty,lo=1e18,bt=1;
 const ev=(a,b,p)=>{
-const px=cl(a,lx,rx)+.5|0,py=cl(b,8,by)+.5|0;let ho=0,to=0;
+const px=cl(a,lx,rx)+.5|0,py=cl(b,ty,by)+.5|0;let ho=0,to=0;
 for(const q of ob){const m=X(0,N(px+w,q[1])-X(px,q[0]))*X(0,N(py+h,q[3])-X(py,q[2]));if(m){ho+=m*q[4];if(q[5])to+=m;}}
 const k=ho+p+(A(px+w /2-sx)+A(py+h /2-sy))*.05+A(py-b)*2;
 if(k<lo){lo=k;x=px;y=py;bt=to;}
@@ -4285,8 +4247,8 @@ if(k<lo){lo=k;x=px;y=py;bt=to;}
 const yt=sy-o.up-h,yd=sy+o.dn,ym=sy-h /2;
 ev(cx,yt,0);ev(cx,yd,8);
 for(const a of[(av?av[0]:sx)-w-4,(av?av[1]:sx)+4]){ev(a,yt,14);ev(a,yd,16);ev(a,ym,18);}
-if(lo>=1e4){
-for(const q of[...ob,[lx+w+4,rx-4,8+h+4,by-4]])for(const a of[q[0]-w-4,q[1]+4,cx])for(const b of[q[2]-h-4,q[3]+4,yt,yd,ym])ev(a,b,24);
+if(lo>=500){
+for(const q of[...ob,[lx+w+4,rx-4,ty+h+4,by-4]])for(const a of[q[0]-w-4,q[1]+4,cx])for(const b of[q[2]-h-4,q[3]+4,yt,yd,ym])ev(a,b,24);
 }
 if(o.sup&&bt){c.restore();return null;}
 if(o.a!=null)c.globalAlpha=o.a;
