@@ -443,8 +443,9 @@ function plate(g, x, y, text, sub, accent, size = 13, pal = platePalette(0)) {
   return { w, h };
 }
 function drawPlates(g, T, art, grade = 0) {
-  const pal = platePalette(grade);
-  const leaderCol = !art && grade >= 0.45 ? mixRgba([58, 42, 26, 0.85], [210, 206, 198, 0.82], grade) : pal.rule;
+  const pal = platePalette(grade), dk = !art && grade >= 0.45;
+  const leaderCol = dk ? mixRgba([58, 42, 26, 0.85], [210, 206, 198, 0.82], grade) : pal.rule;
+  const seg = (a, b, c, d) => { g.strokeStyle = leaderCol; g.lineWidth = 1.3; g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); };
   const baked = new Set(art ? GEO.baked || [] : []);
   const boxes = [];
   const compPos = GEO.slots?.compass || [40, BH - 44];
@@ -471,7 +472,7 @@ function drawPlates(g, T, art, grade = 0) {
           // Short leader drops through the open green corridor west of the Hospital toward the Bathhouse Row roofline,
           // clearing Node 60, Node 61, edge (6,60), and the 6->60 trail gate.
           const lx1 = r[0] - 59, ly1 = r[1] + 10, lx2 = 566, ly2 = 449;
-          g.strokeStyle = leaderCol; g.lineWidth = 1.3; g.beginPath(); g.moveTo(lx1, ly1); g.lineTo(lx2, ly2); g.stroke();
+          seg(lx1, ly1, lx2, ly2);
           const sz = plate(g, r[0], r[1], L.text, null, cat ? cat.color : null, 14, pal);
           addPlaced(r[0], r[1], sz);
           boxes.push({ key: 'row', text: L.text, x: r[0], y: r[1], w: sz.w, h: sz.h, grade, leader: [[lx1, ly1], [lx2, ly2]] });
@@ -481,7 +482,7 @@ function drawPlates(g, T, art, grade = 0) {
       const res = districtPlate(L.key, g, L, !!(cat && cat.color), placed);
       x = res.x; y = res.y;
       const leader = res.anchor ? [[x, y], res.anchor] : null;
-      if (leader) { g.strokeStyle = leaderCol; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); g.lineTo(res.anchor[0], res.anchor[1]); g.stroke(); }
+      if (leader) seg(x, y, res.anchor[0], res.anchor[1]);
       const sz = plate(g, x, y, L.text, L.sub || null, cat ? cat.color : null, 14, pal);
       addPlaced(x, y, sz);
       boxes.push({ key: L.key, text: L.text, x, y, w: sz.w, h: sz.h, grade, ...(leader ? { leader } : {}) });
@@ -493,7 +494,8 @@ function drawPlates(g, T, art, grade = 0) {
       if (!art && L.text === 'North Mountain') { x = 122; y = 212; }
       if (!art && L.text === 'West Mountain') { x = 744; y = 792; }
       g.font = `12px ${DISPLAY}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineWidth = 3.4; g.strokeStyle = pal.halo; g.strokeText(L.text, x, y); g.fillStyle = pal.ink; g.fillText(L.text, x, y);
+      g.lineWidth = dk ? 2.4 : 3.4; g.strokeStyle = dk ? 'rgba(16,18,30,0.85)' : pal.halo; g.strokeText(L.text, x, y);
+      g.fillStyle = dk ? leaderCol : pal.ink; g.fillText(L.text, x, y);
     } else if (L.kind === 'street') {
       g.save(); g.translate(x, y); const a = L.dir ? Math.atan2(L.dir[1], L.dir[0]) : 0; g.rotate(Math.abs(a) > Math.PI / 2 ? a + Math.PI : a);
       g.font = `700 8.5px ${HAND}`; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -503,7 +505,7 @@ function drawPlates(g, T, art, grade = 0) {
   // the goal: a plate on a leader line beside the painted (or vector fallback) Mountain Tower
   if (tt) {
     const [tx, ty0] = tt; const ty = Math.max(ty0, 30); const px = tx + 92, py = ty + 26;
-    g.strokeStyle = leaderCol; g.lineWidth = 1.3; g.beginPath(); g.moveTo(tx + 2, ty - 2); g.lineTo(px - 30, py + 4); g.stroke();
+    seg(tx + 2, ty - 2, px - 30, py + 4);
     g.fillStyle = '#c9a14a'; g.beginPath(); g.arc(tx, ty, 2.6, 0, 7); g.fill(); g.strokeStyle = pal.ink; g.lineWidth = 0.9; g.stroke();
     const sz = plate(g, px, py, '★ Mountain Tower', 'the Summit · Hot Springs Mountain', '#c9a14a', 12.5, pal);
     boxes.push({ key: 'tower', text: '★ Mountain Tower', x: px, y: py, w: sz.w, h: sz.h, grade });
