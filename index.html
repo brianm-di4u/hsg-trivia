@@ -6576,22 +6576,14 @@ function rollKey(t){
 return t.rollSeq?String(t.rollSeq):`${t.round}:${t.turn}:${t.roll}:${t.rerolled ? 1 : 0}`;
 }
 function gaugeHTML(t){
-const key=rollKey(t);
-const reduced=!!(G.view?G.view.reduced:document.body.classList.contains('reduced'));
-if(ui.gaugeKey!==key){
-ui.gaugeKey=key;
-ui.gaugeDone=reduced;
-}else if(reduced){
-ui.gaugeDone=true;
-}
-const spin=!reduced&&!ui.gaugeDone;
-const dur=(t.roll+2)*80;
+const key=rollKey(t),red=!!(G.view?G.view.reduced:document.body.classList.contains('reduced'));
+if(ui.gaugeKey!==key){ui.gaugeKey=key;ui.gaugeDone=red;}else if(red)ui.gaugeDone=true;
 const ang=(i)=>-135+(i-1)*54;
 const marks=[1,2,3,4,5,6].map((i)=>{
-const a=((ang(i)-90)*Math.PI)/180;
+const a=(ang(i)-90)*Math.PI /180;
 return`<text x="${(30 + Math.cos(a) * 17).toFixed(1)}" y="${(31.6 + Math.sin(a) * 17).toFixed(1)}"${i === t.roll ? ' class="on"' : ''}>${i}</text>`;
 }).join('');
-return`<svg class="gauge${spin ? ' spin' : ''}" data-roll-key="${esc(key)}" data-roll="${t.roll}" data-reroll="${t.rerolled ? 1 : 0}" viewBox="0 0 60 60" style="--a:${ang(t.roll)}deg;--dur:${dur}ms" aria-hidden="true"><circle cx="30" cy="30" r="28" class="g-rim"/><circle cx="30" cy="30" r="24.5" class="g-face"/><path class="g-arc" d="M11.6 48.4 A26 26 0 1 1 48.4 48.4"/>${marks}<g class="g-needle"><path d="M30 32 L30 10"/><circle cx="30" cy="30" r="3.4"/></g></svg>`;
+return`<svg class="gauge${!red && !ui.gaugeDone ? ' spin' : ''}" data-roll-key="${esc(key)}" data-roll="${t.roll}" data-reroll="${t.rerolled ? 1 : 0}" viewBox="0 0 60 60" style="--a:${ang(t.roll)}deg;--dur:${(t.roll + 2) * 80}ms" aria-hidden="true"><circle cx="30" cy="30" r="28" class="g-rim"/><circle cx="30" cy="30" r="24.5" class="g-face"/><path class="g-arc" d="M11.6 48.4 A26 26 0 1 1 48.4 48.4"/>${marks}<g class="g-needle"><path d="M30 32 L30 10"/><circle cx="30" cy="30" r="3.4"/></g></svg>`;
 }
 function stampPips(p,target=null){
 const podium=target===null;
@@ -6615,10 +6607,8 @@ return btn('express',`<span>Express to ${esc(NODES[to].name)} · ${tail}</span>`
 }
 function spaceKind(n){
 if(n.type==='vent'){
-const to=ventPartner(n.id);
-const dest=to!==null?NODES[to].name:'';
-const base=isColdSpring(n.id)?'Cold spring':'Steam vent';
-return dest?`${base} · to ${dest}`:base;
+const to=ventPartner(n.id),base=isColdSpring(n.id)?'Cold spring':'Steam vent';
+return to!==null?`${base} · to ${NODES[to].name}`:base;
 }
 const c=n.cat?CAT[n.cat]:null;
 return n.type==='landmark'?`Landmark · ${c.short}`:n.type==='cat'?c.short:{wager:'Post Time wager',warp:'Time Warp',postcard:'Postcard',jury:'Grand Jury',trolley:'Trolley stop',start:'Start · trolley stop',trailhead:'Trailhead',trail:'Mountain trail',tower:'Mountain Tower!'}[n.type];
@@ -6634,11 +6624,13 @@ const ci=climbInfo(p.node,id),dir=ci.dir==='up'?(id===TRAILHEAD?'Trail open':'Up
 const head=`${dir ? dir + ' · ' : ''}${plural(ci.rem, 'movement point')} left`,prep=n.spur&&!ci.steep&&!p.ascentPrep?' · Summit prep: +1 ticket':'';
 if(id===TRAIL_FORK)return`${head} · Short Cut 2/space, Peak 1/space${prep}`;
 if(!n.spur)return head;
-const next=ci.onlyRetreatOn1?` · roll 1 returns to ${NODES[ci.retreatTarget].name}`
-:ci.rem===1?' · any roll reaches Tower'
-:ci.dir==='up'&&(p.node===TRAIL_FORK||id===65||id===66)&&ci.canAdvanceOn1?' · roll 1 can advance':'';
-const steep=ci.steep&&!p.ascentSteep?` · Hard check: +1 ${id === 63 ? 'stride' : 'ticket'}`:'';
-return`${head} · ${ci.steep ? '2' : '1'} ${ci.steep ? 'pts' : 'pt'}/space${next}${steep}${prep}`;
+const ret=ci.onlyRetreatOn1?`roll 1 returns to ${NODES[ci.retreatTarget].name}`:'';
+const body=ci.steep
+?(ret?(p.ascentSteep?` · ${ret}`:` · Hard check: +1 stride to 1 pt · or ${ret}`)
+:`${ci.rem === 1 ? ' · no retreat · any roll reaches Tower' : ''}${p.ascentSteep ? '' : ' · Hard check: +1 ticket'}`)
+:(ci.rem===1?' · steady · any roll reaches Tower'
+:ci.dir==='up'&&(p.node===TRAIL_FORK||id===65||id===66)&&ci.canAdvanceOn1?' · steady · roll 1 can advance':'');
+return`${head} · ${ci.steep ? '2 pts' : '1 pt'}/space${body}${prep}`;
 }
 const TROLLEY_CUE='Next turn: 2-ticket ride';
 function specialCue(n){
@@ -6653,27 +6645,18 @@ start:TROLLEY_CUE,
 }[n.type]||'';
 }
 const spaceLabel=(id)=>{
-const n=NODES[id];const k=kindOf(n);
-const base=k?`${n.name} · ${k}`:n.name;
-const cue=specialCue(n);
+const n=NODES[id],k=kindOf(n),base=k?`${n.name} · ${k}`:n.name,cue=specialCue(n),t=Game.T();
 const labeled=cue?`${base} · ${cue}`:base;
-const t=Game.T();
 if(!t)return labeled;
-const p=Game.cur();
-if(id===TRAILHEAD){
-return Game.eligible(p)
-?`${base} · Trail open · ${plural(hops(TRAILHEAD, TOWER, true), 'movement point')} to Tower`
-:`${base} · Trail locked (${stampCount(p)}/${t.target} stamps)`;
-}
+const p=Game.cur(),el=Game.eligible(p);
+if(id===TRAILHEAD)return el?`${base} · Trail open · ${plural(hops(TRAILHEAD, TOWER, true), 'movement point')} to Tower`:`${base} · Trail locked (${stampCount(p)}/${t.target} stamps)`;
 if(n.spur){
 if(id===TOWER)return`${base} · Summit · extra movement stops here`;
-if(!Game.eligible(p))return`${base} · ${plural(hops(id, TOWER, true), 'movement point')} to Tower · ${n.steep ? '2 pts/space' : '1 pt/space'} · trail locked`;
+if(!el)return`${base} · ${plural(hops(id, TOWER, true), 'movement point')} to Tower · ${n.steep ? '2 pts' : '1 pt'}/space · trail locked`;
 const cn=climbNote(p,t,id);
 return cn?`${base} · ${cn}`:base;
 }
-if(n.type==='landmark'){
-return`${base} · ${p.stamps.includes(n.cat) ? 'Stamp already held' : Game.eligible(p) ? 'Bonus stamp (optional)' : 'New stamp available'}`;
-}
+if(n.type==='landmark')return`${base} · ${p.stamps.includes(n.cat) ? 'Stamp already held' : el ? 'Bonus stamp (optional)' : 'New stamp available'}`;
 return labeled;
 };
 function nearestLine(p){
