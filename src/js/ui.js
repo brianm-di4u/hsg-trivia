@@ -464,7 +464,11 @@ export function update() {
 
 export function revealControl(el) {
   el.focus({ preventScroll: true });
-  el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const sc = el.closest('.dests, .qcard, .sheet, .page, #panel'), r = box(el), sr = sc ? box(sc) : null;
+  const top = Math.max(0, sr ? sr.top : 0), bot = Math.min(innerHeight, sr ? sr.bottom : innerHeight);
+  if (r.top < top + 1 || r.bottom > bot - 1 || (sr && (r.left < sr.left + 1 || r.right > sr.right - 1))) {
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
 }
 
 const hasMore = (e) => e.clientHeight > 0 && e.scrollHeight - e.clientHeight - e.scrollTop > 2;
@@ -681,32 +685,19 @@ const spaceDistrict = (n) => (n.district && DISTRICT[n.district] ? DISTRICT[n.di
 // The kind is left out where the space's own name already says it ("Postcard", "Grand Jury", "Park Avenue trolley stop").
 const kindOf = (n) => { const k = spaceKind(n); return k.toLowerCase().split(' · ').every((part) => n.name.toLowerCase().includes(part)) ? '' : k; };
 function climbNote(p, t, id) {
-  const n = NODES[id];
-  const el = Game.eligible(p);
+  const n = NODES[id], el = Game.eligible(p);
   if (!el) return id === TRAILHEAD ? `Trail locked (${stampCount(p)}/${t.target} stamps)` : '';
   if (id === TOWER) return 'Summit question · extra movement stops here';
-  const onClimb = n.spur || id === TRAILHEAD || NODES[p.node].spur || p.node === TRAILHEAD;
-  if (!onClimb) return '';
-  const ci = climbInfo(p.node, id);
-  const dirWord = ci.dir === 'up' ? (id === TRAILHEAD ? 'Trail open' : 'Uphill') : ci.dir === 'down' ? 'Return' : '';
-  const remWord = `${plural(ci.rem, 'movement point')} left`;
-  const prepCue = n.spur && !ci.steep && !p.ascentPrep ? ' · Summit prep: +1 ticket' : '';
-  if (id === TRAIL_FORK) {
-    return `${dirWord ? dirWord + ' · ' : ''}${remWord} · Short Cut 2/space, Peak 1/space${prepCue}`;
-  }
-  if (n.spur) {
-    const costWord = ci.steep ? '2 pts/space' : '1 pt/space';
-    const nextWord = ci.onlyRetreatOn1
-      ? ` · roll 1 returns to ${NODES[ci.retreatTarget].name}`
-      : ci.rem === 1
-        ? ' · any roll reaches Tower'
-        : ci.dir === 'up' && (p.node === TRAIL_FORK || id === 65 || id === 66) && ci.canAdvanceOn1
-          ? ' · roll 1 can advance'
-          : '';
-    const steepCue = ci.steep && !p.ascentSteep ? (id === 63 ? ' · Hard check: +1 stride' : ' · Hard check: +1 ticket') : '';
-    return `${dirWord ? dirWord + ' · ' : ''}${remWord} · ${costWord}${nextWord}${steepCue}${prepCue}`;
-  }
-  return `${dirWord ? dirWord + ' · ' : ''}${remWord}`;
+  if (!n.spur && id !== TRAILHEAD && !NODES[p.node].spur && p.node !== TRAILHEAD) return '';
+  const ci = climbInfo(p.node, id), dir = ci.dir === 'up' ? (id === TRAILHEAD ? 'Trail open' : 'Uphill') : ci.dir === 'down' ? 'Return' : '';
+  const head = `${dir ? dir + ' · ' : ''}${plural(ci.rem, 'movement point')} left`, prep = n.spur && !ci.steep && !p.ascentPrep ? ' · Summit prep: +1 ticket' : '';
+  if (id === TRAIL_FORK) return `${head} · Short Cut 2/space, Peak 1/space${prep}`;
+  if (!n.spur) return head;
+  const next = ci.onlyRetreatOn1 ? ` · roll 1 returns to ${NODES[ci.retreatTarget].name}`
+    : ci.rem === 1 ? ' · any roll reaches Tower'
+      : ci.dir === 'up' && (p.node === TRAIL_FORK || id === 65 || id === 66) && ci.canAdvanceOn1 ? ' · roll 1 can advance' : '';
+  const steep = ci.steep && !p.ascentSteep ? ` · Hard check: +1 ${id === 63 ? 'stride' : 'ticket'}` : '';
+  return `${head} · ${ci.steep ? '2' : '1'} ${ci.steep ? 'pts' : 'pt'}/space${next}${steep}${prep}`;
 }
 
 const TROLLEY_CUE = 'Next turn: 2-ticket ride';
@@ -1190,9 +1181,9 @@ export function winOrder(t) {
 function winHTML() {
   const t = Game.T(); if (!t || t.winner === null) return '';
   const order = winOrder(t); const w = order[0]; if (!w) return '';
-  const wShape = tokenShape(w);
-  const line = winLine(t, order);
-  const tw = readyArtSrc('land-tower');
+  const wShape = tokenShape(w), line = winLine(t, order), tw = readyArtSrc('land-tower');
+  const en = (G.lastRecord?.earned || []).length;
+  const recLbl = `Trail Record${en ? ` <span class="rec-badge" aria-label="${plural(en, 'new achievement')}">+${en}</span>` : ''}`;
   const podium = order.slice(0, 3).map((p, i) => `<li class="pod p${i + 1}"><span class="place">${['1st', '2nd', '3rd'][i]}</span>${tokenIco(p, 30)}<strong>${esc(p.name)}<span class="sr-only"> (${esc(shapeLabel(p))})</span></strong>${stampPips(p)}<small>${plural(stampCount(p), 'stamp')} · ${plural(p.tickets, 'ticket')}</small></li>`).join('');
   return `<div class="page-card win-card">${saveWarn()}${tw ? `<div class="win-art"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}<p class="eyebrow">Summit reached · round ${t.round}</p><div class="plinth" data-shape="${wShape}" aria-hidden="true"><span class="plinth-top"></span><span class="plinth-shadow"></span><span class="plinth-slot">${tokenIco(w, 96)}</span></div><div class="win-stamps" aria-hidden="true">${DISTRICTS.filter((d) => w.stamps.includes(d.cat)).map((d, i) => `<span style="--i:${i}">${stampImg(d, true, 46)}</span>`).join('')}</div><h2>${esc(w.name)} ${w.kind === 'ai' && t.players.some((x) => x.kind === 'human') ? 'reached the Mountain Tower first!' : 'conquered the Mountain Tower!'}</h2>
     ${line ? `<p class="win-line">${esc(line)}</p>` : ''}
@@ -1202,7 +1193,7 @@ function winHTML() {
     ${order.map((p) => `<tr><td>${tokenIco(p, 18)} ${esc(p.name)}<span class="sr-only"> (${esc(shapeLabel(p))})</span></td><td>${stampCount(p)}</td><td>${p.tickets}</td><td>${p.correct}/${p.answered}</td></tr>`).join('')}</tbody></table>
     ${castHTML(t)}
     ${winRecordHTML()}
-    <div class="row">${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}${shareScore(t)}${btn('restart', 'Play again', { cls: 'primary', auto: true })}</div></div>`;
+    <div class="row">${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}${btn('goto', recLbl, { arg: 'record', cls: 'ghost small win-rec-btn' })}${shareScore(t)}${btn('restart', 'Play again', { cls: 'primary', auto: true })}</div></div>`;
 }
 
 // The line under the winner's name: who won, and by how much (S4-07). When a computer traveler wins, the people are told they were beaten to the summit.
@@ -1224,14 +1215,8 @@ function castHTML(t) {
 
 // Format unlocked Title / Passport Cover rewards attached to an achievement (W6-S2-05).
 function achUnlocks(a) {
-  if (!a) return '';
-  const parts = [];
-  if (a.title) parts.push(`Title: ${a.title}`);
-  if (a.cover) {
-    const cv = COVERS.find((c) => c.id === a.cover);
-    if (cv) parts.push(`Cover: ${cv.name}`);
-  }
-  return parts.join(' · ');
+  const cv = a?.cover && COVERS.find((c) => c.id === a.cover);
+  return [a?.title && `Title: ${a.title}`, cv && `Cover: ${cv.name}`].filter(Boolean).join(' · ');
 }
 // What this trip did for the Trail record: new personal bests, new achievements, and the running totals.
 function winRecordHTML() {
@@ -1244,7 +1229,7 @@ function winRecordHTML() {
   }
   for (const id of lr.earned || []) lines.push(achLine(id));
   return `<div class="win-record"><h3>Trail record</h3>${lines.length ? `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
-    <p>${plural(st.games, 'game')} played · ${plural(st.wins, 'win')}${st.games ? ` · ${Math.round((100 * st.wins) / st.games)}% win rate` : ''}</p>${btn('goto', 'Open the Trail record', { arg: 'record', cls: 'ghost small' })}</div>`;
+    <p>${plural(st.games, 'game')} played · ${plural(st.wins, 'win')}${st.games ? ` · ${Math.round((100 * st.wins) / st.games)}% win rate` : ''}</p></div>`;
 }
 
 // ---------- Trail record screen ----------
@@ -1271,7 +1256,7 @@ function recordHTML() {
     .map(([k, v]) => `<li><strong>${v}</strong><span>${k}</span></li>`).join('');
   const lv = LEVELS.map(l => `<tr><th scope="row">${LEVEL_NAMES[l]}</th><td>${st.byLevel[l][0]}</td><td>${st.byLevel[l][1] - st.byLevel[l][0]}</td><td>${pct(st.byLevel[l][0], st.byLevel[l][1])}</td></tr>`).join('');
   const fs = TARGET_SIZES.map(n => `<li><span>${TARGET_NAMES[n]} <small>${n} stamps</small></span><strong>${st.fastest[n] ? plural(st.fastest[n], 'round') : '—'}</strong></li>`).join('');
-  const sr = (n, l) => st.stars[n + ':' + l] ? `<span class="star on" role="img" aria-label="${TARGET_NAMES[n]} against ${LEVEL_NAMES[l]}: earned">★</span>` : `<span class="star" role="img" aria-label="${TARGET_NAMES[n]} against ${LEVEL_NAMES[l]}: not yet">☆</span>`;
+  const sr = (n, l) => { const ok = st.stars[n + ':' + l]; return `<span class="star${ok ? ' on' : ''}" role="img" aria-label="${TARGET_NAMES[n]} against ${LEVEL_NAMES[l]}: ${ok ? 'earned' : 'not yet'}">${ok ? '★' : '☆'}</span>`; };
   const ss = TARGET_SIZES.map(n => `<tr><th scope="row">${TARGET_NAMES[n]}</th>${LEVELS.map(l => `<td>${sr(n, l)}</td>`).join('')}</tr>`).join('');
   const sc = [['all', 'All modes'], ['trail', 'Trail only']].map(([id, lb]) => {
     const on = id === (ui.allModes ? 'all' : 'trail');
@@ -1329,24 +1314,20 @@ function isWrongFeedback(st = G.state) {
   return st?.scene === 'game' && st.trail?.phase === 'feedback' && st.question?.correct === false;
 }
 function isGameplayInterrupt(st = G.state) {
-  const sc = st?.scene, ph = st?.trail?.phase;
-  if (sc !== 'game') return false;
-  if (['summit', 'warp', 'pass', 'choose', 'order', 'orderResult', 'wager', 'jury', 'vent', 'question', 'moving', 'over'].includes(ph)) return true;
-  return isWrongFeedback(st);
+  const ph = st?.trail?.phase;
+  return st?.scene === 'game' && (TOAST_BLOCK_PH.includes(ph) || ph === 'moving' || ph === 'over' || isWrongFeedback(st));
 }
 function toastProtected() {
-  if (pageHidden() || G.paused) return true;
-  return toastOverlayBlocked();
+  return pageHidden() || G.paused || toastOverlayBlocked();
 }
+const TOAST_BLOCK_PH = ['summit', 'warp', 'pass', 'choose', 'order', 'orderResult', 'wager', 'jury', 'vent', 'question'];
 function toastOverlayBlocked() {
-  const st = G.state, sc = st.scene, ph = st.trail?.phase;
-  if (docHidden() || ui.blocked) return true;
-  if (ui.crash || ui.saveConflict || ui.confirm || ui.menuOpen) return true;
-  if (ui.modal === 'passport' || ui.modal === 'trolley' || ui.modal === 'routes') return true;
-  if (sc === 'quiz' || sc === 'record' || sc === 'settings' || sc === 'help') return true;
-  if (sc === 'game' && ['summit', 'warp', 'pass', 'choose', 'order', 'orderResult', 'wager', 'jury', 'vent', 'question'].includes(ph)) return true;
-  if (isWrongFeedback(st)) return true;
-  return false;
+  const st = G.state, sc = st.scene;
+  return !!(docHidden() || ui.blocked || ui.crash || ui.saveConflict || ui.confirm || ui.menuOpen
+    || ['passport', 'trolley', 'routes'].includes(ui.modal)
+    || ['quiz', 'record', 'settings', 'help'].includes(sc)
+    || (sc === 'game' && TOAST_BLOCK_PH.includes(st.trail?.phase))
+    || isWrongFeedback(st));
 }
 function pruneStaleAchievements() {
   if (!toastQueue.length) return;
@@ -1681,7 +1662,7 @@ export function syncLifecycle(paused, hidden, blocked = false) {
 // ---------- help & settings ----------
 function helpHTML() {
   const legend = CATS.map((c) => { const d = DISTRICTS.find((x) => x.cat === c.id); return `<li>${ico(c.icon, c.color, c.ink, 30)}<span><strong>${esc(c.id)}</strong><small>${esc(d.name)} · stamp: ${esc(d.stamp)}</small></span></li>`; }).join('');
-  const sp = [['landmark', 'landmark', 'Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'], ['start', 'star', 'Start (Arlington Lawn): starting star and trolley stop'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question — right pays double on a Hard question, wrong loses it; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to an unstamped landmark (or to the Grand Promenade trailhead once you hold your stamp target)'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', `Grand Jury: miss a ${esc(Game.JURY_CAT)} question and lose a turn`], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Your first non-steep mountain trail step (Grand Promenade, Trail fork, or Peak Trail) triggers one Summit-prep check per climb for +1 ticket. Peak Trail costs 1 movement point per space, Short Cut costs 2 (one Hard steep-grade check per climb for a +1 uphill stride from lower Short Cut or +1 ticket from upper Short Cut; both branches cost 5 from the Trail fork), and extra movement stops at the Mountain Tower']];
+  const sp = [['landmark', 'Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'], ['star', 'Start (Arlington Lawn): starting star and trolley stop'], ['vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question — right pays double on a Hard question, wrong loses it; on a Grand Tour you may stake the whole hoard'], ['warp', 'Time Warp: put three events in order, then warp to an unstamped landmark (or to the Grand Promenade trailhead once you hold your stamp target)'], ['postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', `Grand Jury: miss a ${esc(Game.JURY_CAT)} question and lose a turn`], ['trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trailhead', 'Mountain trail: opens once you hold your stamp target. Your first non-steep mountain trail step (Grand Promenade, Trail fork, or Peak Trail) triggers one Summit-prep check per climb for +1 ticket. Peak Trail costs 1 movement point per space, Short Cut costs 2 (one Hard steep-grade check per climb for a +1 uphill stride from lower Short Cut or +1 ticket from upper Short Cut; both branches cost 5 from the Trail fork), and extra movement stops at the Mountain Tower']];
   return `<div class="page-card help-card">${pageHead('How to play', 'Back', true)}`
     + `<p><strong>Goal:</strong> collect your stamp target (4, 6 or 8 district stamps), climb from the Grand Promenade trailhead to the Mountain Tower, and answer the Summit question.</p>`
     + `<ol class="rules"><li>Roll the steam gauge (1–6) and spend your movement along a path without doubling back — only the Mountain Tower absorbs extra movement. Highlighted spaces show where you can stop.</li>`
@@ -1693,7 +1674,7 @@ function helpHTML() {
     + `<li>When a computer traveler plays, tap the board or press any key to skip ahead. The <strong>AI speed</strong> button beside Passport and Menu (or Settings) picks Relaxed, Brisk or Fast.</li></ol>`
     + `<h3>Solo modes &amp; Trail Record</h3><ul class="rules"><li><strong>Quick 10 &amp; Era Express:</strong> ten adaptive questions across all eras or one chapter. Scoring: 100 Easy, 150 Medium or 200 Hard base points, plus a streak bonus (+10% per consecutive right answer, up to +50%) and up to +50 speed points when the timer is on.</li><li><strong>Daily Challenge:</strong> seven date-seeded questions using the same scoring. Your first try counts toward today’s score and streak; later replays that day are practice only.</li><li><strong>Trail Record &amp; Passport Journal:</strong> tracks Trail and solo stats, a 28-day Daily calendar, category accuracy (Trail only or All modes), achievements, unlockable Titles and covers, and eight Passport journal pages opened by earning each district’s stamp.</li></ul>`
     + `<h3>Districts and categories</h3><ul class="legend">${legend}</ul>`
-    + `<h3>Special spaces</h3><ul class="legend">${sp.map(([, i, t]) => `<li>${ico(i, '', 'currentColor', 26)}<span>${t}</span></li>`).join('')}</ul>`
+    + `<h3>Special spaces</h3><ul class="legend">${sp.map(([i, t]) => `<li>${ico(i, '', 'currentColor', 26)}<span>${t}</span></li>`).join('')}</ul>`
     + `<h3>Map controls</h3><p class="keys">Hover, tap, or hold any space on the board to see what it is · Drag to pan in Close-up view · Tap Whole map / Close-up (or press <kbd>Z</kbd>) to switch zoom</p>`
     + `<h3>Keyboard</h3><p class="keys"><kbd>Space</kbd> roll · <kbd>←</kbd><kbd>→</kbd> or <kbd>1</kbd>–<kbd>9</kbd> pick a space · <kbd>Enter</kbd> confirm / continue · <kbd>A</kbd>–<kbd>D</kbd> or <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>F</kbd> 50/50 or Summit hint · <kbd>R</kbd> re-roll · <kbd>T</kbd> trolley · <kbd>E</kbd> Express · <kbd>S</kbd> spin vane · <kbd>P</kbd> passport · <kbd>Z</kbd> zoom · <kbd>M</kbd> mute · <kbd>Esc</kbd> menu</p>`
     + `<h3>Gamepad</h3><p class="keys">D-pad picks a space or moves between controls · Up and down move past player type and volume, left and right change them · A confirms, continues and rolls · the face buttons answer A to D · X re-roll · shoulder buttons 50/50 · Select passport · B or Start menu</p>`

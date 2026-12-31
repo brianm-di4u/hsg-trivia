@@ -307,12 +307,15 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
   .results-card .score { margin: 4px 0 8px; font-size: .9rem; line-height: 1.25; }
   .results-card .results-actions { margin: 8px 0; gap: 6px; }
   .results-card .row, .record-actions { display: grid; grid-template-columns: minmax(0,1fr); }
+  .win-card > .row { padding-inline: 6px; gap: 4px; }
+  .win-card > .row .btn { padding: 4px 6px; font-size: .82rem; gap: 4px; }
   .pass-who { grid-template-columns: 48px minmax(0, 1fr); gap: 8px; padding: 8px 10px; }
   .pass-tok { width: 48px; height: 48px; }
   .pass-tok img.tok.pawn { width: 42px; height: 48px; }
   .pass-tok canvas.tok { width: 44px !important; height: 44px !important; }
   .pass-who .pass-name { font-size: 1.08rem; }
 }
+.rec-badge { display: inline-block; margin-left: 3px; padding: 1px 5px; border-radius: var(--radius-pill); background: var(--color-primary); color: var(--color-on-primary); font: 800 .78em/1.2 var(--font-mono); }
 @media (max-width: 430px), (orientation: landscape) and (max-height: 520px) {
   #panel .action > .btn { flex-shrink: 0; }
   .turn { padding: 4px 6px; gap: 6px; line-height: 1.15; }

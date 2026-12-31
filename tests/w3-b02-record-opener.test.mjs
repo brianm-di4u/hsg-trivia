@@ -11,6 +11,15 @@ const GAME = 'trivia';
 
 async function activate(frame, selector, mobile) {
   const loc = frame.locator(selector).first();
+  const pg = typeof frame.page === 'function' ? frame.page() : frame;
+  const box = await loc.boundingBox();
+  const vp = pg.viewportSize();
+  if (box && vp && box.y >= 0 && box.y + box.height <= vp.height + 1 && box.x >= 0 && box.x + box.width <= vp.width + 1) {
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    if (mobile) await pg.touchscreen.tap(cx, cy);
+    else await pg.mouse.click(cx, cy);
+    return;
+  }
   await loc.scrollIntoViewIfNeeded();
   if (mobile) await loc.tap();
   else await loc.click();
