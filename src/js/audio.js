@@ -86,12 +86,17 @@ function ensure() {
 
 // The master and the cue bus follow the Sound switch, the Sound effects switch and the Volume slider. They glide (about 20 ms) rather than jump,
 // so a slider drag does not zipper and a cue already sounding (a win chord, a steam sweep) goes quiet when sound is turned off.
-const GAIN_GLIDE = 0.02;
-function applyGains(now) {
+const GAIN_GLIDE = 0.02, UNMUTE_GLIDE = 0.002, UNMUTE_WAIT = 0.008;
+let gainReadyAt = 0;
+function applyGains(now, fast = false) {
   if (!ac || !master) return;
   const m = opts.on && !hiddenNow() ? opts.volume * MASTER_K : 0, s = opts.on && opts.effects ? SFX_LEVEL : 0;
-  if (now) { master.gain.value = m; sfxIn.gain.value = s; return; }
-  master.gain.setTargetAtTime(m, ac.currentTime, GAIN_GLIDE); sfxIn.gain.setTargetAtTime(s, ac.currentTime, GAIN_GLIDE);
+  if (now) { master.gain.value = m; sfxIn.gain.value = s; gainReadyAt = 0; return; }
+  const t = ac.currentTime;
+  if (!m) gainReadyAt = 0;
+  else if (fast) gainReadyAt = t + UNMUTE_WAIT;
+  const g = m && (fast || t < gainReadyAt) ? UNMUTE_GLIDE : GAIN_GLIDE;
+  master.gain.setTargetAtTime(m, t, g); sfxIn.gain.setTargetAtTime(s, t, g);
 }
 
 // ---- music and ambience: what the game asks for, and what the settings allow ----
@@ -99,9 +104,10 @@ function applyGains(now) {
 // Tier 2 win has a long pad running from 0.6 s + 0.45 s attack + 2.1 s decay = 3.15 s.
 export const RESULT_CADENCE_MS = { consolation: 950, win0: 2050, win1: 2050, win2: 3250 };
 export const RESULT_OUTGOING_FADE = 0.35;
+const clamp01 = (x) => Math.max(0, Math.min(1, Number(x) || 0));
 // W6-S5-06: Daytime bird spots attenuate smoothly through Dusk and silence at grade >= 0.7 (matching sky flock fade).
 export const dayLevelFromNight = (night = 0) => {
-  const g = Math.max(0, Math.min(1, Number(night) || 0));
+  const g = clamp01(night);
   return g >= 0.7 ? 0 : +((0.7 - g) / 0.7).toFixed(4);
 };
 let want = { music: null, ambience: null, wind: 0, night: 0, tension: 0, clock: 0, clockRem: 0 };
@@ -122,10 +128,11 @@ export function cancelResultCadence({ releaseDuck = true, notify = false } = {})
   if (had && notify) resultCadenceCb?.();
   return had;
 }
+const cadenceMs = (kind, tier) => RESULT_CADENCE_MS[kind === 'consolation' ? 'consolation' : tier >= 2 ? 'win2' : tier >= 1 ? 'win1' : 'win0'];
 export function beginResultCadence({ scene, kind = 'win', tier = 0, ambience = null, wind = 0 } = {}) {
   cancelResultCadence({ releaseDuck: false });
   if (!scene || !opts.on || !opts.effects || hiddenNow() || paused || hostHold || !ac || (ac.state !== 'running' && !resuming)) return false;
-  const ms = kind === 'consolation' ? RESULT_CADENCE_MS.consolation : (tier >= 2 ? RESULT_CADENCE_MS.win2 : tier >= 1 ? RESULT_CADENCE_MS.win1 : RESULT_CADENCE_MS.win0);
+  const ms = cadenceMs(kind, tier);
   const id = ++resultCadenceSeq;
   const startedAt = performance.now(), endsAt = startedAt + ms;
   const keepAmb = ambience || want.ambience || 'valley';
@@ -143,27 +150,25 @@ export function beginResultCadence({ scene, kind = 'win', tier = 0, ambience = n
 }
 function syncLayerLevels() {
   if (!kit) return;
-  const m = opts.on && opts.music, a = opts.on && opts.ambience;
-  kit.music.level(m ? MUSIC_LEVEL : 0);
-  kit.amb.level(a ? AMB_LEVEL : 0);
+  kit.music.level(opts.on && opts.music ? MUSIC_LEVEL : 0);
+  kit.amb.level(opts.on && opts.ambience ? AMB_LEVEL : 0);
 }
 function applyAmbParams() {
   if (!kit) return;
-  const night = Math.max(0, Math.min(1, Number(want.night) || 0));
+  const night = clamp01(want.night);
   kit.amb.set('wind', want.wind);
   kit.amb.set('night', night);
   kit.amb.set('day', dayLevelFromNight(night));
 }
 function applyLayers(stopFade = 0.6) {
   if (!kit || kit.held || !ac || ac.state !== 'running') return;
-  const m = opts.on && opts.music, a = opts.on && opts.ambience;
-  kit.music.level(m ? MUSIC_LEVEL : 0); kit.amb.level(a ? AMB_LEVEL : 0);
+  syncLayerLevels();
   kit.music.setClock(!!want.clock, want.clock ? want.clockRem : 0);
   kit.music.intensity(want.tension); applyAmbParams();
-  if (m && want.music && SCORES[want.music]) kit.music.play(SCORES[want.music], { fade: 1.8 }); else kit.music.stop(stopFade);
-  if (a && want.ambience && SCENES[want.ambience]) kit.amb.play(SCENES[want.ambience], { fade: 3 }); else kit.amb.stop(1);
-  if ((m && want.music && SCORES[want.music]) || (a && want.ambience && SCENES[want.ambience]) || kit.retiring > 0) kit.start();
-  else kit.stop();
+  const ms = opts.on && opts.music && SCORES[want.music], as = opts.on && opts.ambience && SCENES[want.ambience];
+  if (ms) kit.music.play(ms, { fade: 1.8 }); else kit.music.stop(stopFade);
+  if (as) kit.amb.play(as, { fade: 3 }); else kit.amb.stop(1);
+  if (ms || as || kit.retiring > 0) kit.start(); else kit.stop();
 }
 // The game says which piece and which place it is in; nothing sounds until the first gesture has made the context.
 export function setSoundscape(next) {
@@ -175,18 +180,17 @@ export function setSoundscape(next) {
 }
 
 export function setAudio({ on, volume, effects, music, ambience, softSteam }) {
+  const prevOn = opts.on, prevFx = opts.effects;
   if (on !== undefined) opts.on = on;
   if (volume !== undefined) opts.volume = volume;
-  if (effects !== undefined) opts.effects = effects !== false;
-  if (music !== undefined) opts.music = music !== false;
-  if (ambience !== undefined) opts.ambience = ambience !== false;
+  for (const [k, v] of [['effects', effects], ['music', music], ['ambience', ambience]]) if (v !== undefined) opts[k] = v !== false;
   if (softSteam !== undefined) opts.softSteam = softSteam === true;
   let cadenceCleared = false;
   if (!opts.on || !opts.effects) {
     cadenceCleared = cancelResultCadence();
     cancelCues();
   }
-  applyGains();
+  applyGains(false, (!prevOn && opts.on) || (!prevFx && opts.effects));
   syncHold();
   if (cadenceCleared) resultCadenceCb?.();
   if (opts.on && !hiddenNow() && ac && ac.state !== 'running') unlockAudio();
@@ -345,7 +349,7 @@ function parkHidden() {
   // A suspended clock cannot finish a fade. Silence the bus before a late start.
   master.gain.cancelScheduledValues(ac.currentTime);
   master.gain.setValueAtTime(0, ac.currentTime);
-  master.gain.value = 0;
+  master.gain.value = 0; gainReadyAt = 0;
   if (ac.state === 'running') return ac.suspend().catch(() => {});
 }
 export function unlockAudio() {
@@ -574,7 +578,7 @@ const PRESETS = {
 const STEAM_SOFT_TRIM = 1.29; // the softer steam's level against the classic one (the classic is 1); retuned for tighter median parity at default and full volume
 const TRIM = { click: 1.22, hop: 0.65, correct: 0.7, wrong: 0.62, stamp: 0.76, steam: 3.4, ripple: 1.5, coin: 3.6, debit: 1.6, pass: 0.82, express: 1.6, descent: 1.4, bell: 0.85, trolley: 0.9, bugle: 1.2, warp: 1.95, gavel: 0.81, win: 0.85, consolation: 0.85, page: 2.65, vane: 1.55, gauge: 3.2, tick: 0.33, timeout: 0.8, streak: 1.5, turn: 0.95, ask: 1.65, chip: 1.28, achieve: 1.2 };
 // Sample the clock once so a render quantum cannot stretch a delayed roll.
-const play = (name, o, group = null, gaugeSet = liveGauge, cueSet = liveCues) => {
+const play = (name, o, group = null, gaugeSet = liveGauge, cueSet = liveCues, wait = 0) => {
   trim = TRIM[name] || 1;
   const base = cueBase, prevCue = activeCue, prevGroup = activeGroup, prevGauge = activeGaugeSeq, prevCueSet = activeCueSet;
   activeCue = name; activeGroup = group; activeCueSet = cueSet;
@@ -585,7 +589,7 @@ const play = (name, o, group = null, gaugeSet = liveGauge, cueSet = liveCues) =>
   } else {
     activeGaugeSeq = null;
   }
-  cueBase += ac.currentTime + (o.at || 0);
+  cueBase += ac.currentTime + Math.max(o.at || 0, wait);
   try { PRESETS[name](o); } finally { trim = 1; cueBase = base; activeCue = prevCue; activeGroup = prevGroup; activeGaugeSeq = prevGauge; activeCueSet = prevCueSet; }
 };
 // The big cues the music steps back for.
@@ -608,7 +612,8 @@ export function sfx(name, o = {}, current) {
   lastAt[key] = at;
   if (name === 'gauge') cancelGauge();
   const out = name === 'steam' && opts.softSteam ? { ...rest, soft: true } : rest;
-  try { play(name, out, group || null); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : name === 'consolation' ? RESULT_CADENCE_MS.consolation : 700, out.at || 0, group || (name === 'win' || name === 'consolation' ? 'result' : null)); } catch (e) { /* audio must never break the game */ }
+  const wait = Math.max(0, gainReadyAt - c.currentTime);
+  try { play(name, out, group || null, liveGauge, liveCues, wait); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : name === 'consolation' ? RESULT_CADENCE_MS.consolation : 700, Math.max(out.at || 0, wait), group || (name === 'win' || name === 'consolation' ? 'result' : null)); } catch (e) { /* audio must never break the game */ }
 }
 export const SOUND_NAMES = Object.keys(PRESETS);
 
@@ -620,7 +625,7 @@ export const audioInfo = () => ({
   holds: { hidden: held, paused, host: hostHold, muted: !opts.on, interrupted: !!ac && ac.state !== 'running' },
   music: kit && kit.music.score ? Object.keys(SCORES).find((k) => SCORES[k] === kit.music.score) : null,
   ambience: kit && kit.amb.scene ? Object.keys(SCENES).find((k) => SCENES[k] === kit.amb.scene) : null,
-  ambParams: kit?.amb.info ? kit.amb.info().params : { day: dayLevelFromNight(want.night), night: Math.max(0, Math.min(1, Number(want.night) || 0)) },
+  ambParams: kit?.amb.info ? kit.amb.info().params : { day: dayLevelFromNight(want.night), night: clamp01(want.night) },
   ambSpots: kit?.amb.info ? kit.amb.info().spots : {},
   gains: { master: master ? master.gain.value : null, sfx: sfxIn ? sfxIn.gain.value : null },
   musicBus: kit?.music.levels ? kit.music.levels() : null,
@@ -671,7 +676,7 @@ export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAUL
     if (SCENES[name]) {
       if (typeof o?.wind === 'number') k.amb.set('wind', o.wind, 0.01);
       if (typeof o?.night === 'number') {
-        const n = Math.max(0, Math.min(1, o.night));
+        const n = clamp01(o.night);
         k.amb.set('night', n, 0.01);
         k.amb.set('day', dayLevelFromNight(n), 0.01);
       }
@@ -680,7 +685,7 @@ export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAUL
       return () => ({
         scene: name,
         ...(typeof o?.wind === 'number' ? { wind: o.wind } : {}),
-        ...(typeof o?.night === 'number' ? { night: Math.max(0, Math.min(1, o.night)), day: dayLevelFromNight(o.night) } : {}),
+        ...(typeof o?.night === 'number' ? { night: clamp01(o.night), day: dayLevelFromNight(o.night) } : {}),
         spots: k.amb.info().spots,
       });
     }
@@ -701,7 +706,7 @@ export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAUL
       const winAt = typeof o?.winAt === 'number' ? o.winAt : 2;
       const tier = typeof o?.tier === 'number' ? o.tier : 2;
       const kind = o?.kind === 'consolation' ? 'consolation' : 'win';
-      const holdS = (kind === 'consolation' ? RESULT_CADENCE_MS.consolation : (tier >= 2 ? RESULT_CADENCE_MS.win2 : tier >= 1 ? RESULT_CADENCE_MS.win1 : RESULT_CADENCE_MS.win0)) / 1000;
+      const holdS = cadenceMs(kind, tier) / 1000;
       const titleAt = winAt + holdS;
       const fromScore = o?.from && SCORES[o.from] ? o.from : 'summit';
       const fromAmb = o?.amb && SCENES[o.amb] ? o.amb : 'mountain';
