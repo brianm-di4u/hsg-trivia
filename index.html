@@ -6043,11 +6043,12 @@ const btn=(act,label,{arg='',cls='',key='',hint='',dis=false,auto=false,attrs=''
 const stop=(on,i,any)=>(on||(!any&&i===0)?0:-1);
 const TICKET='<svg class="ticket" viewBox="0 0 24 16" aria-hidden="true"><path d="M2 2h20v4a2 2 0 0 0 0 4v4H2v-4a2 2 0 0 0 0-4z" fill="currentColor"/><path d="M15 3v10" stroke="var(--color-surface)" stroke-width="1.4" stroke-dasharray="1.6 1.4"/></svg>';
 const NEWER_SAVE_NOTE='This visit is not being saved, because the saved game comes from a newer version of Valley of Vapors.';
-const saveWarn=()=>(G.save.newer?`<p class="save-warn" role="status">${NEWER_SAVE_NOTE}</p>`:G.save.ok?'':'<p class="save-warn" role="status">Progress is not being saved in this browser.</p>');
-const savedTripNote=()=>(G.save.saveQuarantined?'<p class="save-warn" role="status">Saved data could not be read, so it was set aside.</p>'
-:G.save.trailDiscarded?'<p class="save-warn" role="status">A saved trip could not be read, so it was set aside.</p>'
-:ui.recoveryNote?`<p class="save-warn" role="status">${esc(ui.recoveryNote)}</p>`
-:G.save.walletRecovered?'<p class="save-warn" role="status">A negative ticket balance was restored to zero. Your stamps and rides are safe.</p>':'');
+const warnP=(s)=>(s?`<p class="save-warn" role="status">${s}</p>`:'');
+const saveWarn=()=>warnP(G.save.newer?NEWER_SAVE_NOTE:G.save.ok?'':'Progress is not being saved in this browser.');
+const savedTripNote=()=>warnP(G.save.saveQuarantined?'Saved data could not be read, so it was set aside.'
+:G.save.trailDiscarded?'A saved trip could not be read, so it was set aside.'
+:ui.recoveryNote?esc(ui.recoveryNote)
+:G.save.walletRecovered?'A negative ticket balance was restored to zero. Your stamps and rides are safe.':'');
 const plural=(n,w)=>`${n} ${w}${n === 1 ? '' : 's'}`;
 const AI_SPEED_LABEL={normal:'Relaxed',brisk:'Brisk',fast:'Fast'};
 const pts=(n)=>Number(n).toLocaleString('en-US');
@@ -6060,16 +6061,17 @@ const eraName=(id)=>(ERA[id]?ERA[id].name:'Any era');
 const eraTag=(id)=>(ERA[id]?ERA[id].name+(ERA[id].start>0?` ${ERA[id].start}–${ERA[id].end}`:''):'');
 const DIST_OF=Object.fromEntries(DISTRICTS.map((d)=>[d.cat,d]));
 const SUBJECT_ART=[
-[/arlington/i,'central','Central Avenue'],[/mountain tower|hot springs mountain/i,'tower','Hot Springs Mountain'],
-[/oaklawn|racing|derby|thoroughbred|jockey/i,'oaklawn','Oaklawn'],[/lake (ouachita|hamilton|catherine)|garvan|\bdam\b|fishing|bass/i,'lakes','The Lakes'],
-[/bathhouse|bath house|(?<!samuel\s+)fordyce|quapaw|buckstaff|maurice(?!\s+jennings)|superior|ozark|lamar|hale bath/i,'row','Bathhouse Row'],
-[/whittington|ballpark|spring training|baseball|majestic park|fogel|ban johnson/i,'ballfields','The Ballfields'],
-[/happy hollow|mcleod/i,'hollow','Happy Hollow'],[/park avenue|motor court|motel|velda rose/i,'park','Park Avenue'],[/bridge street|parade/i,'bridge','Bridge Street'],
+[/arlington|central avenue|ohio club|southern club|medical arts|majestic hotel|gangster museum/i,'central'],[/mountain tower|hot springs mountain/i,'tower','Hot Springs Mountain'],
+[/oaklawn|racing|derby|thoroughbred|jockey/i,'oaklawn'],[/lake (ouachita|hamilton|catherine)|garvan|\bdam\b|fishing|bass/i,'lakes'],
+[/bath ?house|(?<!samuel\s+)fordyce|quapaw|buckstaff|maurice(?!\s+jennings)|superior|ozark|lamar|hale bath|display spring|grand promenade/i,'row'],
+[/whittington|ballpark|spring training|baseball|majestic park|fogel|ban johnson/i,'ballfields'],
+[/happy hollow|mcleod/i,'hollow'],[/park avenue|motor court|motel|velda rose/i,'park'],[/bridge street|parade|malco|malvern avenue|reserve street/i,'bridge'],
 ];
 function cardArt(q){
 const text=q.text;
-for(const[re,key,name]of SUBJECT_ART)if(re.test(text)&&Assets.has('land-'+key))return{key:'land-'+key,src:readyArtSrc('land-'+key),name};
-const d=DIST_OF[q.category];return d&&Assets.has('land-'+d.key)?{key:'land-'+d.key,src:readyArtSrc('land-'+d.key),name:d.name}:null;
+const hit=(k,name)=>{const key='land-'+k,src=readyArtSrc(key);return src?{key,src,name}:null;};
+for(const[re,key,name]of SUBJECT_ART)if(re.test(text)){const a=hit(key,name||DISTRICT[key].name);if(a)return a;}
+const d=DIST_OF[q.category];return d?hit(d.key,d.name):null;
 }
 const CHOICE_DATE_RE=/\b(?:1[4-9]\d{2}|20[012]\d|1[4-9]\d0s|20[012]0s)\b/;
 const GENERIC_PLACE_TOKENS=new Set(['the','hot','springs','avenue','street']);
