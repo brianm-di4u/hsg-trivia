@@ -65,6 +65,7 @@ body[data-theme="dark"] .dest.lm:not(.sel) { border-left-color: var(--color-rewa
 .brand-mark { display: inline-flex; } .brand-mark .mark { width: 26px; height: 26px; }
 .tb { flex: none; width: 44px; height: 44px; border: 0; background: none; border-radius: var(--radius-md); cursor: pointer; color: var(--color-text); display: grid; place-items: center; }
 .tb:hover, .brand:hover { background: rgba(0, 0, 0, 0.08); }
+.tb[aria-pressed="true"]:not(#btn-sound) { background: var(--color-bg); border: 2px solid var(--color-primary); color: var(--color-primary); }
 .tb svg { width: 24px; height: 24px; }
 #btn-sound .x { display: none; } #btn-sound.off .x { display: inline; } #btn-sound.off .wave { display: none; }
 
@@ -82,6 +83,8 @@ body.scene-game #stage { right: var(--panel-w); }
 .page-card { max-width: 660px; margin: 0 auto var(--space-6); background: var(--page-bg); border: 2px solid var(--color-border); border-radius: var(--radius-lg);
   padding: var(--space-6); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25); }
 .page-card h2 { font-family: var(--font-serif-victorian); font-size: 1.7rem; margin: 0 0 var(--space-4); color: var(--color-primary); }
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 var(--space-4); }
+.page-head h2 { margin: 0; }
 .page-card h3 { margin: var(--space-5) 0 var(--space-3); font-size: 1rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-muted); }
 .eyebrow { text-transform: uppercase; letter-spacing: 0.18em; font-size: 0.8rem; color: var(--color-muted); margin: 0 0 var(--space-3); font-weight: 600; }
 .title-card { text-align: center; max-width: 560px; margin-top: 3vh; }

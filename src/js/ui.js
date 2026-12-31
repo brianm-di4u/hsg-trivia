@@ -13,7 +13,7 @@ import { liveStreak, dailyHistory } from './save.js';
 import { scores } from './scores.js';
 import { ACHIEVEMENTS, ACH, JOURNAL_BEFORE, COVERS, TITLES, LEVELS, LEVEL_NAMES, TARGET_SIZES, TARGET_NAMES, coverOf, coverUnlocked, titleName } from './record.js';
 
-const $ = (s) => document.querySelector(s);
+const $ = (s) => document.querySelector(s), pnow = () => performance.now(), box = (e) => e?.getBoundingClientRect(), attr = (e, k, v) => e?.setAttribute(k, v);
 const last = {};
 export const ui = { input: (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse', coachStep: 0, coachBits: 0, coachCur: -1, coachAt: 0, coachElapsed: 0, coachSeen: false, coachSaid: '', pageHidden: false, blocked: false, finishCoach() {}, modal: null, ppWho: null, setup: null, menuOpen: false, confirm: null, saveConflict: false, crash: false, recoveryNote: null, focusNext: null, modalAt: 0, revealAt: 0, revealGuardAt: -1e9, revealQ: null, listAt: 0, listSig: '', promptAt: -1e9, promptSig: '', panelTaskSig: '', gaugeKey: null, gaugeDone: false, travelPreview: null, travelSig: '', journalFacts: {}, badgeNotes: {}, reviewOpen: {}, reviewQuiz: null, allModes: false, recordBack: 'title', recordReturn: null, setupBack: 'title', setupReturn: null, dailyOffer: null, recordDate: null };
 
@@ -165,7 +165,7 @@ function replaceImgWithFallback(im) {
     cv.style.width = size + 'px'; cv.style.height = size + 'px';
     cv.dataset.shape = im.dataset.shape || TOKEN_SHAPES[0];
     cv.dataset.tcolor = im.dataset.tcolor || TOKEN_COLORS[0];
-    cv.setAttribute('aria-hidden', 'true');
+    attr(cv, 'aria-hidden', 'true');
     im.replaceWith(cv);
     const shapeEl = parent.closest('.pass-who')?.querySelector('.pass-shape');
     if (shapeEl) shapeEl.textContent = shapeLabel({ shape: cv.dataset.shape });
@@ -180,7 +180,7 @@ function replaceImgWithFallback(im) {
     cv.style.width = size + 'px'; cv.style.height = size + 'px';
     cv.dataset.d = im.dataset.d || 'row';
     cv.dataset.have = im.dataset.have || '1';
-    cv.setAttribute('aria-hidden', 'true');
+    attr(cv, 'aria-hidden', 'true');
     im.replaceWith(cv);
     paintCanvases(parent);
     return;
@@ -217,7 +217,7 @@ export function markDestination(index) {
   last.panel = null;
   document.querySelectorAll('#panel .dest').forEach((row, i) => {
     row.classList.toggle('sel', i === index);
-    row.setAttribute('aria-current', String(i === index));
+    attr(row, 'aria-current', String(i === index));
   });
   G.hooks.markDirty?.();
 }
@@ -249,8 +249,8 @@ export function previewTravelStop(id, { say = false, pan = true } = {}) {
   document.querySelectorAll('#modal .map-list .travel-row').forEach((row) => {
     const main = row.querySelector('[data-act="trolley"],[data-act="warp"]'), prev = row.querySelector('[data-act="preview-stop"]'), on = Number(main?.dataset.arg) === id;
     row.classList.toggle('sel', on);
-    main?.setAttribute('aria-current', String(on));
-    prev?.setAttribute('aria-pressed', String(on));
+    attr(main, 'aria-current', String(on));
+    attr(prev, 'aria-pressed', String(on));
   });
   if (say && NODES[id]) announce(`Previewing ${NODES[id].name} on the map.`);
   return true;
@@ -429,7 +429,7 @@ export function update() {
     : ui.modal === 'routes' ? 'r:' + ui.routes
     : ui.modal === 'trolley' ? 't'
     : !ui.modal && (tr?.phase === 'order' || tr?.phase === 'warp') ? sig + (tr.pending?.events?.[0]?.y || '') : '';
-  if (pSig !== ui.promptSig) { ui.promptSig = pSig; if (pSig) ui.promptAt = performance.now(); }
+  if (pSig !== ui.promptSig) { ui.promptSig = pSig; if (pSig) ui.promptAt = pnow(); }
   const m = ui.crash ? crashHTML() : ui.saveConflict ? saveConflictHTML() : ui.confirm ? confirmHTML() : sc === 'game' ? modalHTML() : '';
   const modal = $('#modal');
   const was = !modal.hidden;
@@ -440,12 +440,12 @@ export function update() {
     if (!sheet) { modal.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mtitle"></div>'; sheet = modal.firstElementChild; last.modal = ''; }
     if (!was) {
       ui.caller = callerKey;
-      modal.hidden = false; sheet.classList.remove('enter'); void sheet.offsetWidth; sheet.classList.add('enter'); ui.modalAt = performance.now();
+      modal.hidden = false; sheet.classList.remove('enter'); void sheet.offsetWidth; sheet.classList.add('enter'); ui.modalAt = pnow();
     }
     const changed = write(sheet, m, 'modal');
-    sheet.setAttribute('aria-modal', String(!sheet.querySelector('.map-list')));
+    attr(sheet, 'aria-modal', String(!sheet.querySelector('.map-list')));
     // A question dialog is named by its category; the question itself is its description, so it is read on entering.
-    if (sheet.querySelector('#qtext')) sheet.setAttribute('aria-describedby', 'qtext'); else if (sheet.querySelector('#jury-line')) sheet.setAttribute('aria-describedby', 'jury-rule jury-line'); else if (sheet.querySelector('#pass-who')) sheet.setAttribute('aria-describedby', 'pass-who'); else sheet.removeAttribute('aria-describedby');
+    if (sheet.querySelector('#qtext')) attr(sheet, 'aria-describedby', 'qtext'); else if (sheet.querySelector('#jury-line')) attr(sheet, 'aria-describedby', 'jury-rule jury-line'); else if (sheet.querySelector('#pass-who')) attr(sheet, 'aria-describedby', 'pass-who'); else sheet.removeAttribute('aria-describedby');
     // S4-13: a question takes the panel's place, so the board and the token stay in view while it is open.
     modal.classList.toggle('dock', sc === 'game' && !!sheet.querySelector('.qcard, .map-list'));
     if (changed) {
@@ -488,10 +488,10 @@ function updateDestsCue(d) {
   const cue = d.parentElement?.querySelector('.dests-cue');
   if (!cue) return;
   if (!more) { cue.textContent = 'More below ↓'; return; }
-  const dr = d.getBoundingClientRect();
+  const dr = box(d);
   let hidden = 0, availStamps = 0;
   for (const li of d.children) {
-    const r = li.getBoundingClientRect();
+    const r = box(li);
     if (r.bottom > dr.bottom + 2) {
       hidden++;
       if (li.querySelector('[data-stamp="available"]')) availStamps++;
@@ -512,8 +512,8 @@ function syncDests() {
   const a = d.parentElement, cs = getComputedStyle, g = px(cs(a).rowGap), dcs = cs(d), pT = px(dcs.paddingTop), pB = px(dcs.paddingBottom);
   if (f) f.style.maxHeight = 'none';
   const mP = hasMore(p), pC = cs(p), cH = mP ? (p.classList.add('has-more'), px(cs(p, '::after').height)) : 0;
-  const pBot = p.getBoundingClientRect().top + p.clientTop - p.scrollTop + p.clientHeight, bot = pBot - (mP ? Math.max(24, Math.ceil(cH) + 2) : px(pC.paddingBottom));
-  const c = a.querySelector('.coach'), av0 = Math.floor(bot - d.getBoundingClientRect().top - (c && px(cs(c).marginTop) < 50 ? c.offsetHeight + g : 0)), nat = d.scrollHeight;
+  const pBot = box(p).top + p.clientTop - p.scrollTop + p.clientHeight, bot = pBot - (mP ? Math.max(24, Math.ceil(cH) + 2) : px(pC.paddingBottom));
+  const c = a.querySelector('.coach'), av0 = Math.floor(bot - box(d).top - (c && px(cs(c).marginTop) < 50 ? c.offsetHeight + g : 0)), nat = d.scrollHeight;
   if (nat <= av0 + 1) { if (f) f.style.maxHeight = ''; } else {
     d.classList.add('has-more');
     const cue = a.querySelector('.dests-cue'), av = Math.floor(av0 - (cue ? cue.offsetHeight + g : 0));
@@ -524,7 +524,7 @@ function syncDests() {
     st.maxHeight = `${snap(Math.max(0, k - 1))}px`;
   }
   updateDestsCue(d);
-  if (mP && f) { const nx = f.nextElementSibling, nr = nx?.getBoundingClientRect(), at = pBot - cH; if (d.classList.contains('has-more') || nr && nr.top < at && nr.bottom > at + 1) f.style.minHeight = `${Math.max(0, Math.ceil(p.clientHeight - cH - px(pC.paddingTop)))}px`; }
+  if (mP && f) { const nx = f.nextElementSibling, nr = box(nx), at = pBot - cH; if (d.classList.contains('has-more') || nr && nr.top < at && nr.bottom > at + 1) f.style.minHeight = `${Math.max(0, Math.ceil(p.clientHeight - cH - px(pC.paddingTop)))}px`; }
 }
 
 const PAGE_SCROLL_CUES = [['#scene-title', '.title-card'], ['#scene-era', '.era-page'], ['#scene-settings', '.settings-card'], ['#scene-setup', '.setup-card'], ['#scene-win', '.win-card'], ['#scene-results', '.results-card'], ['#scene-record', '.record-card'], ['#scene-help', '.help-card']];
@@ -565,7 +565,7 @@ export function fitChoices() {
   if (c) c.style.marginTop = '';
   syncScrollCue();
   if (c && !d.scrollTop) {
-    const b = Math.min(innerHeight, d.getBoundingClientRect().bottom), r = c.getBoundingClientRect();
+    const b = Math.min(innerHeight, box(d).bottom), r = box(c);
     if (r.top < b - 1 && r.bottom > b + 1) c.style.marginTop = `${px(cs(c).marginTop) + Math.ceil(b - r.top) + 2}px`;
     if (ui.coachCur === 2 && !coachPaused() && coachInView('answer')) ui.coachSeen = true;
   }
@@ -579,17 +579,19 @@ function focusFirst(root) {
   else if (el) {
     const card = el.closest('.qcard');
     // Do not jump past a long prompt. Tab moves from the paper to the first answer.
-    const start = card && el.matches('.ans') && !G.state.question?.removed.length && el.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom - 5;
+    const start = card && el.matches('.ans') && !G.state.question?.removed.length && box(el).bottom > box(card).bottom - 5;
     if (start) ui.revealGuardAt = -1e9;
     (start ? card : el).focus({ preventScroll: true });
   }
 }
 
 function updateTopbar() {
-  const s = G.state.settings;
-  const b = $('#btn-sound'); if (b) { b.setAttribute('aria-pressed', String(!s.sound)); b.setAttribute('aria-label', s.sound ? 'Mute sound (M)' : 'Unmute sound (M)'); b.classList.toggle('off', !s.sound); }
+  const s = G.state.settings, sc = G.state.scene;
+  const b = $('#btn-sound'); if (b) { attr(b, 'aria-pressed', String(!s.sound)); attr(b, 'aria-label', s.sound ? 'Mute sound (M)' : 'Unmute sound (M)'); b.classList.toggle('off', !s.sound); }
+  for (const id of ['help', 'settings']) attr($('#btn-' + id), 'aria-pressed', String(sc === id));
   const z = $('#btn-zoom'); if (z) { const v = G.view; z.textContent = v && v.mode === 'follow' ? 'Whole map' : 'Close-up'; }
 }
+const pageHead = (t, l = 'Back', auto = false) => `<div class="page-head"><h2>${t}</h2>${btn('page-back', l, { cls: 'ghost small', key: 'page-exit', hint: 'Esc', auto })}</div>`;
 
 // Optional public boards stay separate from the stored Trail statistics.
 const highScores = () => (scores.ready ? btn('high-scores', 'High Scores', { cls: 'ghost small' })
@@ -604,22 +606,19 @@ function titleHTML() {
   const practice = !!(daily || taken);
   ui.dailyOffer = { date: offerDate, practice };
   const hero = readyArtSrc('land-row');
-  return `<div class="page-card title-card">
-    ${hero ? `<div class="title-art"><img data-art="land-row" src="${hero}" alt="" aria-hidden="true"></div>` : ''}
-    <p class="eyebrow">Hot Springs, Arkansas</p>
-    <h1 class="logo">Valley of Vapors<span>Trivia Trail</span></h1>
-    <p class="tag">Answer your way across the Spa City, fill your passport with landmark stamps, then race up to the Mountain Tower for the Summit question.</p>
-    <div class="menu">
-      ${has ? btn('continue-trail', 'Continue your trip', { cls: 'primary', auto: true }) : ''}
-      ${btn('goto', 'Trail Game <small>board game · 1–6 players</small>', { arg: 'setup', cls: has ? '' : 'primary', auto: !has })}
-      ${btn('quick', `Quick 10 <small>ten questions, solo${sv.best.quick ? ' · best ' + pts(sv.best.quick) : ''}</small>`)}
-      ${btn('goto', 'Era Express <small>pick a period of history</small>', { arg: 'era' })}
-      ${btn('daily', `Daily Challenge <small>${daily ? `done today · ${pts(daily.score)} pts · replay is practice` : taken ? 'started today · replay is practice' : '7 questions for today · Only your first try counts, even if you quit.'}</small>`, { attrs: `data-daily-date="${esc(offerDate)}" data-daily-practice="${practice ? '1' : '0'}"` })}
-    </div>
-    <div class="menu small">${btn('goto', 'How to play', { arg: 'help' })}${btn('goto', 'Settings', { arg: 'settings' })}${btn('goto', 'Trail Record', { arg: 'record' })}</div>
-    <p class="foot">${BANK.length} sourced questions · Trail wins: ${sv.stats.wins} · Best Quick 10: ${sv.best.quick ? pts(sv.best.quick) : '—'} · Daily streak: ${liveStreak(sv.daily, offerDate)}</p>
-    ${saveWarn()}${savedTripNote()}
-  </div>`;
+  return `<div class="page-card title-card">`
+    + (hero ? `<div class="title-art"><img data-art="land-row" src="${hero}" alt="" aria-hidden="true"></div>` : '')
+    + `<p class="eyebrow">Hot Springs, Arkansas</p><h1 class="logo">Valley of Vapors<span>Trivia Trail</span></h1>`
+    + `<p class="tag">Answer your way across the Spa City, fill your passport with landmark stamps, then race up to the Mountain Tower for the Summit question.</p>`
+    + `<div class="menu">`
+    + (has ? btn('continue-trail', 'Continue your trip', { cls: 'primary', auto: true }) : '')
+    + btn('goto', 'Trail Game <small>board game · 1–6 players</small>', { arg: 'setup', cls: has ? '' : 'primary', auto: !has })
+    + btn('quick', `Quick 10 <small>ten questions, solo${sv.best.quick ? ' · best ' + pts(sv.best.quick) : ''}</small>`)
+    + btn('goto', 'Era Express <small>pick a period of history</small>', { arg: 'era' })
+    + btn('daily', `Daily Challenge <small>${daily ? `done today · ${pts(daily.score)} pts · replay is practice` : taken ? 'started today · replay is practice' : '7 questions for today · Only your first try counts, even if you quit.'}</small>`, { attrs: `data-daily-date="${esc(offerDate)}" data-daily-practice="${practice ? '1' : '0'}"` })
+    + `</div><div class="menu small">${btn('goto', 'How to play', { arg: 'help' })}${btn('goto', 'Settings', { arg: 'settings' })}${btn('goto', 'Trail Record', { arg: 'record' })}</div>`
+    + `<p class="foot">${BANK.length} sourced questions · Trail wins: ${sv.stats.wins} · Best Quick 10: ${sv.best.quick ? pts(sv.best.quick) : '—'} · Daily streak: ${liveStreak(sv.daily, offerDate)}</p>`
+    + `${saveWarn()}${savedTripNote()}</div>`;
 }
 
 // ---------- setup ----------
@@ -827,7 +826,7 @@ function panelHTML() {
     }
     case 'choose': {
       // The list is new when its places, the turn, the roll or the re-roll differ, and always after any other phase (C4-12): the same list twice running is held twice.
-      const sig = [t.round, t.turn, t.rollSeq || 0, t.roll, t.rerolled ? 1 : 0, ...t.dests.map(d => d.node)].join(','); if (ui.listSig !== sig) { ui.listSig = sig; ui.listAt = performance.now(); } // (S1-04: when the list of places appeared)
+      const sig = [t.round, t.turn, t.rollSeq || 0, t.roll, t.rerolled ? 1 : 0, ...t.dests.map(d => d.node)].join(','); if (ui.listSig !== sig) { ui.listSig = sig; ui.listAt = pnow(); } // (S1-04: when the list of places appeared)
       const list = t.dests.map((d, i) => {
         const n = NODES[d.node], c = n.cat ? CAT[n.cat] : null, kind = kindOf(n), dn = spaceDistrict(n), lm = n.type === 'landmark';
         const sp = n.type === 'vent' && isColdSpring(n.id) ? 'ripple' : n.type === 'tower' ? 'tower' : n.type === 'trail' ? 'trailhead' : ({ start: 'star' }[n.type] || n.type);
@@ -911,8 +910,8 @@ export function reviewRowHTML(r, i, b, open = false) {
 // ---------- question card ----------
 export function questionCardHTML(q, { purposeLine: pl = '', intro = '', notes = '', allowLifeline: al = false, tickets: tk = 0, canAnswer: ca = true, ai = false } = {}) {
   const c = CAT[q.category], an = q.chosen !== null, fr = !an && ui.revealQ !== q;
-  if (fr) { ui.revealQ = q; ui.revealAt = ui.revealGuardAt = performance.now(); ui.badgeNotes.live = false; }
-  if (an && ui.answeredQ !== q) { ui.answeredQ = q; ui.answerAt = performance.now(); }
+  if (fr) { ui.revealQ = q; ui.revealAt = ui.revealGuardAt = pnow(); ui.badgeNotes.live = false; }
+  if (an && ui.answeredQ !== q) { ui.answeredQ = q; ui.answerAt = pnow(); }
   const no = !!ui.badgeNotes.live, bg = confidenceBadgeHTML(q.confidence, { key: an ? '' : 'live', open: no }), bn = confidenceNoteHTML(q.confidence, 'live', an || no);
   const f0 = q.choices.findIndex((_, j) => !q.removed.includes(j));
   const ans = q.choices.map((tx, i) => {
@@ -1322,7 +1321,7 @@ function recordHTML() {
   const cv = COVERS.map(c => coverOpt(c, wr('cover', c.id, c.name, coverUnlocked(d, c), c.need ? ACH[c.need].text : '', coverOf(d).id === c.id))).join('');
   const bk = ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : ui.recordBack === 'results' && G.state.quiz?.done ? 'results' : 'title';
   const ba = highScores(), jp = (id, lb) => `<button type="button" class="btn ghost small" data-act="record-jump" data-arg="${id}" data-key="jump-${id}">${lb}</button>`;
-  return `<div class="page-card record-card"><p class="eyebrow">${d.profile.title ? esc(titleName(d.profile.title)) : 'Valley of Vapors'}</p><h2>Trail record</h2>${saveWarn()}<p class="hint">Kept in this browser. Trail statistics count trips with a human traveler.</p><nav class="rec-jump" aria-label="Jump to section">${jp('rec-accuracy', 'Accuracy')}${jp('rec-journal', `Journal (${op}/${DISTRICTS.length})`)}${jp('rec-ach', `Achievements (${er.length}/${ACHIEVEMENTS.length})`)}${jp('rec-titles', 'Titles')}${jp('rec-covers', 'Covers')}</nav>${ba ? `<div class="record-scores">${ba}</div>` : ''}<ul class="rec-tiles">${tl}</ul><h3>Against the computer</h3><table class="rec-table"><thead><tr><th scope="col">Level</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th></tr></thead><tbody>${lv}</tbody></table><h3>Fastest wins</h3><ul class="rec-list">${fs}</ul><h3>Summit stars</h3><table class="rec-table stars"><thead><tr><th scope="col">Trip</th>${LEVELS.map(l => `<th scope="col">vs ${LEVEL_NAMES[l]}</th>`).join('')}</tr></thead><tbody>${ss}</tbody></table><h3 id="rec-accuracy" tabindex="-1">Accuracy by category</h3><div class="rec-scope" role="group" aria-label="Accuracy by category">${sc}</div>${ui.allModes ? '<p class="hint">Includes completed quizzes since tracking began. Practice is excluded.</p>' : ''}<ul class="rec-cats">${ct}</ul><h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><strong>${d.best.quick ? pts(d.best.quick) : '—'}</strong></li><li><span>Era Express chapters scored</span><strong>${eb} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, td)}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>${dailyCalendarHTML(dh)}<h3 id="rec-journal" tabindex="-1">Passport journal <small>${op} of ${DISTRICTS.length} pages</small></h3>${op === DISTRICTS.length ? `<p class="journal-done${cm ? ' ceremony' : ''}" role="status">All eight pages are open. Your passport journal is complete.</p>` : ''}<ul class="journal${cm ? ' ceremony' : ''}">${pg}</ul><h3 id="rec-ach" tabindex="-1">Achievements <small>${er.length} of ${ACHIEVEMENTS.length}</small></h3><ul class="ach-list">${ac}</ul><h3 id="rec-titles" tabindex="-1">Titles</h3><div class="wear-row" role="group" aria-label="Title">${tt}</div><h3 id="rec-covers" tabindex="-1">Passport covers</h3><div class="wear-row" role="group" aria-label="Passport cover">${cv}</div><div class="row">${btn('goto', 'Back', { arg: bk, cls: 'primary', auto: true })}</div></div>`;
+  return `<div class="page-card record-card"><p class="eyebrow">${d.profile.title ? esc(titleName(d.profile.title)) : 'Valley of Vapors'}</p>${pageHead('Trail record', 'Back', true)}${saveWarn()}<p class="hint">Kept in this browser. Trail statistics count trips with a human traveler.</p><nav class="rec-jump" aria-label="Jump to section">${jp('rec-accuracy', 'Accuracy')}${jp('rec-journal', `Journal (${op}/${DISTRICTS.length})`)}${jp('rec-ach', `Achievements (${er.length}/${ACHIEVEMENTS.length})`)}${jp('rec-titles', 'Titles')}${jp('rec-covers', 'Covers')}</nav>${ba ? `<div class="record-scores">${ba}</div>` : ''}<ul class="rec-tiles">${tl}</ul><h3>Against the computer</h3><table class="rec-table"><thead><tr><th scope="col">Level</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th></tr></thead><tbody>${lv}</tbody></table><h3>Fastest wins</h3><ul class="rec-list">${fs}</ul><h3>Summit stars</h3><table class="rec-table stars"><thead><tr><th scope="col">Trip</th>${LEVELS.map(l => `<th scope="col">vs ${LEVEL_NAMES[l]}</th>`).join('')}</tr></thead><tbody>${ss}</tbody></table><h3 id="rec-accuracy" tabindex="-1">Accuracy by category</h3><div class="rec-scope" role="group" aria-label="Accuracy by category">${sc}</div>${ui.allModes ? '<p class="hint">Includes completed quizzes since tracking began. Practice is excluded.</p>' : ''}<ul class="rec-cats">${ct}</ul><h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><strong>${d.best.quick ? pts(d.best.quick) : '—'}</strong></li><li><span>Era Express chapters scored</span><strong>${eb} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, td)}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>${dailyCalendarHTML(dh)}<h3 id="rec-journal" tabindex="-1">Passport journal <small>${op} of ${DISTRICTS.length} pages</small></h3>${op === DISTRICTS.length ? `<p class="journal-done${cm ? ' ceremony' : ''}" role="status">All eight pages are open. Your passport journal is complete.</p>` : ''}<ul class="journal${cm ? ' ceremony' : ''}">${pg}</ul><h3 id="rec-ach" tabindex="-1">Achievements <small>${er.length} of ${ACHIEVEMENTS.length}</small></h3><ul class="ach-list">${ac}</ul><h3 id="rec-titles" tabindex="-1">Titles</h3><div class="wear-row" role="group" aria-label="Title">${tt}</div><h3 id="rec-covers" tabindex="-1">Passport covers</h3><div class="wear-row" role="group" aria-label="Passport cover">${cv}</div><div class="row">${btn('goto', 'Back', { arg: bk, cls: 'primary' })}</div></div>`;
 }
 
 // ---------- achievement & priority toasts ----------
@@ -1404,7 +1403,7 @@ function setToastSpace(px) {
 export function syncToastHeight() {
   const el = $('#toast');
   if (G.state?.scene === 'game' || !el || (!el.classList.contains('on') && !toastExiting) || !el.firstElementChild) { setToastSpace(0); return; }
-  const h = el.getBoundingClientRect().height;
+  const h = box(el).height;
   setToastSpace(h > 0 ? h + 8 : 0);
 }
 function clearToastEl() {
@@ -1470,7 +1469,7 @@ function nextToast() {
   if (idx < 0) {
     if (toastProtected()) return;
     idx = 0;
-    const now = performance.now();
+    const now = pnow();
     if (toastQueue[idx].delayLeft > 0) {
       toastQueue[idx].readyAt = now + toastQueue[idx].delayLeft;
       toastQueue[idx].delayLeft = 0;
@@ -1483,7 +1482,7 @@ function nextToast() {
   }
   const [a] = toastQueue.splice(idx, 1);
   if (a.kind === 'departure' && !departureAllowed()) { nextToast(); return; }
-  toastBusy = true; toastExiting = false; toastNow = a; toastShownAt = performance.now();
+  toastBusy = true; toastExiting = false; toastNow = a; toastShownAt = pnow();
   el.dataset.kind = a.kind || 'notice';
   const body = a.unlock && a.desc
     ? `<span class="toast-body"><span class="toast-unlock">${esc(a.unlock)}</span><span class="toast-desc"> · ${esc(a.desc)}</span></span>`
@@ -1508,7 +1507,7 @@ export function notice(text, ms = 3200) {
   clearTimeout(toastTimer); toastTimer = 0;
   clearTimeout(toastDelayTimer); toastDelayTimer = 0;
   if (toastNow && toastNow.kind === 'achievement' && !toastExiting) {
-    const elapsed = toastNow.paused ? 0 : Math.max(0, performance.now() - toastShownAt);
+    const elapsed = toastNow.paused ? 0 : Math.max(0, pnow() - toastShownAt);
     const seenMs = (toastNow.seenMs || 0) + elapsed;
     const rem = (toastNow.ms || 4200) - elapsed;
     if (toastNow.finish || (seenMs < ACH_SEEN_RETIRE_MS && rem > 400 && !isGameplayInterrupt())) {
@@ -1542,7 +1541,7 @@ export function syncToast() {
   }
   if (toastProtected()) {
     if (toastDelayTimer) { clearTimeout(toastDelayTimer); toastDelayTimer = 0; }
-    const now = performance.now();
+    const now = pnow();
     for (const item of toastQueue) {
       if (item.readyAt > 0) {
         item.delayLeft = Math.max(0, item.readyAt - now);
@@ -1585,7 +1584,7 @@ export function syncToast() {
   if (toastBusy && toastNow?.paused) {
     const el = $('#toast');
     toastNow.paused = false;
-    toastShownAt = performance.now();
+    toastShownAt = pnow();
     if (el) scheduleToastHide(el, toastNow.ms || 3200);
   }
   if (!toastBusy && toastQueue.length) nextToast();
@@ -1637,9 +1636,9 @@ export const objective = (t) => {
 function coachInView(id) {
   const el = typeof document < 'u' && $(`.coach[data-tip="${id}"]`);
   if (!el) return false;
-  const r = el.getBoundingClientRect();
+  const r = box(el);
   if (r.width <= 0 || r.height <= 0) return false;
-  const hr = el.closest('#panel,.qcard,.sheet')?.getBoundingClientRect();
+  const hr = box(el.closest('#panel,.qcard,.sheet'));
   return Math.min(r.bottom, innerHeight, hr ? hr.bottom : innerHeight) - Math.max(r.top, 0, hr ? hr.top : 0) >= Math.min(32, r.height / 2);
 }
 function coachPaused() {
@@ -1723,27 +1722,27 @@ export function syncLifecycle(paused, hidden, blocked = false) {
 function helpHTML() {
   const legend = CATS.map((c) => { const d = DISTRICTS.find((x) => x.cat === c.id); return `<li>${ico(c.icon, c.color, c.ink, 30)}<span><strong>${esc(c.id)}</strong><small>${esc(d.name)} · stamp: ${esc(d.stamp)}</small></span></li>`; }).join('');
   const sp = [['landmark', 'landmark', 'Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'], ['start', 'star', 'Start (Arlington Lawn): starting star and trolley stop'], ['vent', 'vent', 'Steam vent: free ride between Display Spring and Creek mouth'], ['ripple', 'ripple', 'Cold spring: free ride between Bridge Street and Happy Hollow'], ['wager', 'wager', 'Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question — right pays double on a Hard question, wrong loses it; on a Grand Tour you may stake the whole hoard'], ['warp', 'warp', 'Time Warp: put three events in order, then warp to an unstamped landmark (or to the Grand Promenade trailhead once you hold your stamp target)'], ['postcard', 'postcard', 'Postcard: a piece of history and 1 ticket'], ['jury', 'jury', `Grand Jury: miss a ${esc(Game.JURY_CAT)} question and lose a turn`], ['trolley', 'trolley', 'Trolley stop: next turn, pay 2 tickets to ride to another stop'], ['trail', 'trailhead', 'Mountain trail: opens once you hold your stamp target. Your first non-steep mountain trail step (Grand Promenade, Trail fork, or Peak Trail) triggers one Summit-prep check per climb for +1 ticket. Peak Trail costs 1 movement point per space, Short Cut costs 2 (one Hard steep-grade check per climb for a +1 uphill stride from lower Short Cut or +1 ticket from upper Short Cut; both branches cost 5 from the Trail fork), and extra movement stops at the Mountain Tower']];
-  return `<div class="page-card help-card"><h2>How to play</h2>
-    <p><strong>Goal:</strong> collect your stamp target (4, 6 or 8 district stamps), climb from the Grand Promenade trailhead to the Mountain Tower, and answer the Summit question.</p>
-    <ol class="rules"><li>Roll the steam gauge (1–6) and spend your movement along a path without doubling back — only the Mountain Tower absorbs extra movement. Highlighted spaces show where you can stop.</li>
-    <li>Answer the question for the space. District spaces pay tickets (Easy 1, Medium 2, Hard 3). The Trail adjusts the questions to how you are doing; the trip plan can make them Relaxed or Expert instead.</li>
-    <li>Spend tickets on a 50/50 from the bellhop (2), a re-roll to let the steam settle (1, then 2, 3 and 4 as you use them in a trip) or the trolley (2). Win more at Post Time. Set your wager aside before buying a hint.</li>
-    <li>Two big buys: the <strong>Express ticket</strong> (6) jumps you to the nearest landmark you have no stamp for and asks its question; the <strong>Summit hint</strong> (4) is a 50/50 on the Summit question. When the first traveler reaches the stamp target, the <strong>Final Lap</strong> bell gives trailing players 3 free Express rides (including a jump to the Grand Promenade trailhead once qualified).</li>
-    <li><strong>Summit stakes:</strong> atop the Mountain Tower, the weather vane picks a Hard question’s category, and you may spin the vane again once before answering. Miss and you return to the Grand Promenade trailhead, lose up to 1 ticket, and keep your stamps.</li>
-    <li>After every answer you’ll see what’s true and where it comes from.</li>
-    <li>When a computer traveler plays, tap the board or press any key to skip ahead. The <strong>AI speed</strong> button beside Passport and Menu (or Settings) picks Relaxed, Brisk or Fast.</li></ol>
-    <h3>Solo modes &amp; Trail Record</h3><ul class="rules"><li><strong>Quick 10 &amp; Era Express:</strong> ten adaptive questions across all eras or one chapter. Scoring: 100 Easy, 150 Medium or 200 Hard base points, plus a streak bonus (+10% per consecutive right answer, up to +50%) and up to +50 speed points when the timer is on.</li><li><strong>Daily Challenge:</strong> seven date-seeded questions using the same scoring. Your first try counts toward today’s score and streak; later replays that day are practice only.</li><li><strong>Trail Record &amp; Passport Journal:</strong> tracks Trail and solo stats, a 28-day Daily calendar, category accuracy (Trail only or All modes), achievements, unlockable Titles and covers, and eight Passport journal pages opened by earning each district’s stamp.</li></ul>
-    <h3>Districts and categories</h3><ul class="legend">${legend}</ul>
-    <h3>Special spaces</h3><ul class="legend">${sp.map(([, i, t]) => `<li>${ico(i, '', 'currentColor', 26)}<span>${t}</span></li>`).join('')}</ul>
-    <h3>Map controls</h3><p class="keys">Hover, tap, or hold any space on the board to see what it is · Drag to pan in Close-up view · Tap Whole map / Close-up (or press <kbd>Z</kbd>) to switch zoom</p>
-    <h3>Keyboard</h3><p class="keys"><kbd>Space</kbd> roll · <kbd>←</kbd><kbd>→</kbd> or <kbd>1</kbd>–<kbd>9</kbd> pick a space · <kbd>Enter</kbd> confirm / continue · <kbd>A</kbd>–<kbd>D</kbd> or <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>F</kbd> 50/50 or Summit hint · <kbd>R</kbd> re-roll · <kbd>T</kbd> trolley · <kbd>E</kbd> Express · <kbd>S</kbd> spin vane · <kbd>P</kbd> passport · <kbd>Z</kbd> zoom · <kbd>M</kbd> mute · <kbd>Esc</kbd> menu</p>
-    <h3>Gamepad</h3><p class="keys">D-pad picks a space or moves between controls · Up and down move past player type and volume, left and right change them · A confirms, continues and rolls · the face buttons answer A to D · X re-roll · shoulder buttons 50/50 · Select passport · B or Start menu</p>
-    <h3>About the facts</h3><p>Questions come from a sourced research corpus and were audited against their sources. “Local claim” marks how a place bills itself. Real Hot Springs places appear as setting only; no business, park or school endorses or is affiliated with this game. Characters are fictional.</p>
-    <h3>About the map</h3><p>The board is a model of the real valley, seen from the west: Bathhouse Row’s eight bathhouses stand in their true north-to-south order (Superior, Hale, Maurice, Fordyce, Quapaw, Ozark, Buckstaff, Lamar), with Hot Springs Mountain and its tower behind. Downtown is magnified and Central Avenue is drawn wider so both sidewalks can carry spaces; directions from the Row are true. Oaklawn and the three lakes are moved closer and ringed with a dashed line, and their plates give the real distance. The paintings on question cards are illustrations, not photographs.</p>
-    <p class="hint">Terrain: USGS 3DEP. Streets: US Census TIGER. Lakes and creeks: USGS National Hydrography Dataset (all public domain). Building footprints and trails: © OpenStreetMap contributors (ODbL).</p>
-    <p class="hint" id="art-credit">Art: painted with AI image tools for this game.</p>
-    <p class="hint" id="font-credit">Type: Old Standard TT for the title and headings, Rye and Kalam on the map, all under the SIL Open Font License.</p>
-    <div class="row">${btn('back', 'Back', { cls: 'primary', auto: true })}</div></div>`;
+  return `<div class="page-card help-card">${pageHead('How to play', 'Back', true)}`
+    + `<p><strong>Goal:</strong> collect your stamp target (4, 6 or 8 district stamps), climb from the Grand Promenade trailhead to the Mountain Tower, and answer the Summit question.</p>`
+    + `<ol class="rules"><li>Roll the steam gauge (1–6) and spend your movement along a path without doubling back — only the Mountain Tower absorbs extra movement. Highlighted spaces show where you can stop.</li>`
+    + `<li>Answer the question for the space. District spaces pay tickets (Easy 1, Medium 2, Hard 3). The Trail adjusts the questions to how you are doing; the trip plan can make them Relaxed or Expert instead.</li>`
+    + `<li>Spend tickets on a 50/50 from the bellhop (2), a re-roll to let the steam settle (1, then 2, 3 and 4 as you use them in a trip) or the trolley (2). Win more at Post Time. Set your wager aside before buying a hint.</li>`
+    + `<li>Two big buys: the <strong>Express ticket</strong> (6) jumps you to the nearest landmark you have no stamp for and asks its question; the <strong>Summit hint</strong> (4) is a 50/50 on the Summit question. When the first traveler reaches the stamp target, the <strong>Final Lap</strong> bell gives trailing players 3 free Express rides (including a jump to the Grand Promenade trailhead once qualified).</li>`
+    + `<li><strong>Summit stakes:</strong> atop the Mountain Tower, the weather vane picks a Hard question’s category, and you may spin the vane again once before answering. Miss and you return to the Grand Promenade trailhead, lose up to 1 ticket, and keep your stamps.</li>`
+    + `<li>After every answer you’ll see what’s true and where it comes from.</li>`
+    + `<li>When a computer traveler plays, tap the board or press any key to skip ahead. The <strong>AI speed</strong> button beside Passport and Menu (or Settings) picks Relaxed, Brisk or Fast.</li></ol>`
+    + `<h3>Solo modes &amp; Trail Record</h3><ul class="rules"><li><strong>Quick 10 &amp; Era Express:</strong> ten adaptive questions across all eras or one chapter. Scoring: 100 Easy, 150 Medium or 200 Hard base points, plus a streak bonus (+10% per consecutive right answer, up to +50%) and up to +50 speed points when the timer is on.</li><li><strong>Daily Challenge:</strong> seven date-seeded questions using the same scoring. Your first try counts toward today’s score and streak; later replays that day are practice only.</li><li><strong>Trail Record &amp; Passport Journal:</strong> tracks Trail and solo stats, a 28-day Daily calendar, category accuracy (Trail only or All modes), achievements, unlockable Titles and covers, and eight Passport journal pages opened by earning each district’s stamp.</li></ul>`
+    + `<h3>Districts and categories</h3><ul class="legend">${legend}</ul>`
+    + `<h3>Special spaces</h3><ul class="legend">${sp.map(([, i, t]) => `<li>${ico(i, '', 'currentColor', 26)}<span>${t}</span></li>`).join('')}</ul>`
+    + `<h3>Map controls</h3><p class="keys">Hover, tap, or hold any space on the board to see what it is · Drag to pan in Close-up view · Tap Whole map / Close-up (or press <kbd>Z</kbd>) to switch zoom</p>`
+    + `<h3>Keyboard</h3><p class="keys"><kbd>Space</kbd> roll · <kbd>←</kbd><kbd>→</kbd> or <kbd>1</kbd>–<kbd>9</kbd> pick a space · <kbd>Enter</kbd> confirm / continue · <kbd>A</kbd>–<kbd>D</kbd> or <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>F</kbd> 50/50 or Summit hint · <kbd>R</kbd> re-roll · <kbd>T</kbd> trolley · <kbd>E</kbd> Express · <kbd>S</kbd> spin vane · <kbd>P</kbd> passport · <kbd>Z</kbd> zoom · <kbd>M</kbd> mute · <kbd>Esc</kbd> menu</p>`
+    + `<h3>Gamepad</h3><p class="keys">D-pad picks a space or moves between controls · Up and down move past player type and volume, left and right change them · A confirms, continues and rolls · the face buttons answer A to D · X re-roll · shoulder buttons 50/50 · Select passport · B or Start menu</p>`
+    + `<h3>About the facts</h3><p>Questions come from a sourced research corpus and were audited against their sources. “Local claim” marks how a place bills itself. Real Hot Springs places appear as setting only; no business, park or school endorses or is affiliated with this game. Characters are fictional.</p>`
+    + `<h3>About the map</h3><p>The board is a model of the real valley, seen from the west: Bathhouse Row’s eight bathhouses stand in their true north-to-south order (Superior, Hale, Maurice, Fordyce, Quapaw, Ozark, Buckstaff, Lamar), with Hot Springs Mountain and its tower behind. Downtown is magnified and Central Avenue is drawn wider so both sidewalks can carry spaces; directions from the Row are true. Oaklawn and the three lakes are moved closer and ringed with a dashed line, and their plates give the real distance. The paintings on question cards are illustrations, not photographs.</p>`
+    + `<p class="hint">Terrain: USGS 3DEP. Streets: US Census TIGER. Lakes and creeks: USGS National Hydrography Dataset (all public domain). Building footprints and trails: © OpenStreetMap contributors (ODbL).</p>`
+    + `<p class="hint" id="art-credit">Art: painted with AI image tools for this game.</p>`
+    + `<p class="hint" id="font-credit">Type: Old Standard TT for the title and headings, Rye and Kalam on the map, all under the SIL Open Font License.</p>`
+    + `<div class="row">${btn('back', 'Back', { cls: 'primary' })}</div></div>`;
 }
 
 // The Vibration switch shows only where there is a motor to switch: a touch screen in a browser that can vibrate (shared canVibrate in util.js).
@@ -1767,7 +1766,7 @@ function settingsHTML() {
       ? 'In Trail Game, timer changes apply to future questions (marking the trip as mixed). Quizzes keep their starting timer until the next quiz.'
       : 'Quizzes keep their starting timer; changes apply to the next quiz. In Trail Game, changes apply to future questions.';
   const vol = Math.round(s.volume * 100);
-  return `<div class="page-card settings-card"><h2>Settings</h2>${saveWarn()}`
+  return `<div class="page-card settings-card">${pageHead('Settings', 'Done')}${saveWarn()}`
     + seg('sound', 'Sound')
     + `<label class="slider">Volume <input type="range" min="0" max="100" step="1" value="${vol}" data-key="volume" data-setting="volume" aria-label="Volume"><output class="slider-val">${vol}%</output></label>`
     + seg('effects', 'Sound effects') + seg('music', 'Music') + seg('ambience', 'Ambience')
@@ -1789,7 +1788,7 @@ export function updateTimerBar() {
   const bar = !root.hidden && root.querySelector('.qcard .timer .bar');
   if (bar && q && q.timeMax) {
     const left = Math.ceil(Math.max(0, q.timeLeft)), label = `Time left: ${left} seconds`, timer = bar.closest('.timer'), num = timer.querySelector('.tnum');
-    if (timer.getAttribute('aria-label') !== label) timer.setAttribute('aria-label', label);
+    if (timer.getAttribute('aria-label') !== label) attr(timer, 'aria-label', label);
     if (num) { const words = left + ' s'; if (num.textContent !== words) num.textContent = words; num.classList.toggle('low', q.timeLeft < 5); } // the number is there for the eyes: the timer's own label is what a screen reader says
     bar.style.width = (100 * Math.max(0, q.timeLeft) / q.timeMax).toFixed(1) + '%'; bar.classList.toggle('low', q.timeLeft < 5); }
 }

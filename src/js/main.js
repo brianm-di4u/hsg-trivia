@@ -13,7 +13,7 @@ import { ART } from './assets.js';
 import { createSaveStore, validTrail, restoreDecision, repairTrailCosmetics, SEEN_MAX } from './save.js';
 import { scores, randomId } from './scores.js';
 
-const $ = (s) => document.querySelector(s);
+const $ = (s) => document.querySelector(s), on = (el, e, f, o) => el?.addEventListener?.(e, f, o), ms = () => performance.now();
 const SAVE_KEY = 'hs-trivia-v1';
 // Android browsers turn a swipe in from either side edge into Back (see --edge-guard in feel.css and the Back guard below).
 const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
@@ -474,7 +474,7 @@ G.hooks.haptic = haptic;
 // The printed seal makes contact at the start of the card's thump.
 // A dismissed or redrawn receipt must not strike the next card, and AI turns stay silent to the phone's motor (W6-S5-05).
 let stampPending = null;
-document.addEventListener('animationstart', e => {
+on(document, 'animationstart', e => {
   if (e.animationName !== 'thump' || !e.target.matches('.qcard.slammed') || !stampPending) return;
   const { receipt, haptic: allowHaptic } = stampPending;
   stampPending = null;
@@ -557,6 +557,7 @@ const ACTIONS = {
     sfx('click');
     if (ret && target !== 'game' && target !== 'quiz') restoreReturn(ret);
   },
+  'page-back': () => { if (G.state.scene === 'record') act('goto', recordCaller()); else act('back'); },
   'continue-trail': () => {
     if (turnSnap?.finish) {
       retryUnsavedTrail();
@@ -807,12 +808,12 @@ function launchScores(button) {
 
 function wireInput() {
   let lastMouse = null;
-  document.addEventListener('pointerdown', (e) => {
+  on(document, 'pointerdown', (e) => {
     document.body.classList.remove('pad-focus');
     ui.input = e.pointerType === 'touch' ? 'touch' : 'mouse';
     if (e.pointerType === 'mouse') lastMouse = [e.clientX, e.clientY];
   }, true);
-  document.addEventListener('focusin', (e) => {
+  on(document, 'focusin', (e) => {
     // Tab and clicks also preview a stop. Leave the focused DOM node in place
     // until native activation completes (including pointerup on touch).
     const list = $m().querySelector('.map-list');
@@ -842,17 +843,17 @@ function wireInput() {
     if (Game.cur().kind === 'human') saveTrail({ decision: true });
     UI.markDestination(index);
   });
-  document.addEventListener('pointermove', (e) => {
+  on(document, 'pointermove', (e) => {
     if (e.pointerType !== 'mouse') return;
     if (lastMouse && lastMouse[0] === e.clientX && lastMouse[1] === e.clientY) return;
     lastMouse = [e.clientX, e.clientY];
     const b = e.target.closest('#modal .map-list [data-act="trolley"], #modal .map-list [data-act="warp"], #modal .map-list [data-act="route"]');
     if (b && !b.disabled && Number(b.dataset.arg) !== ui.travelPreview) UI.previewTravelStop(Number(b.dataset.arg));
   });
-  document.addEventListener('click', e => {
+  on(document, 'click', e => {
     if (hostHeld || hidden() || e.target.closest('[inert]')) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
-  document.addEventListener('click', (e) => {
+  on(document, 'click', (e) => {
     unlockAudio();
     const b = e.target.closest('[data-act]');
     if (!b) { if (!UI.blockingSheet() && e.target.closest('#panel, #modal') && !ui.modal && !ui.menuOpen && !ui.confirm) Game.skipBeat(); return; } // a tap on an AI's card or the panel skips its beat
@@ -864,26 +865,26 @@ function wireInput() {
     if (b.dataset.act === 'high-scores' || b.dataset.act === 'share-score') return launchScores(b);
     act(b.dataset.act, b.dataset.arg);
   });
-  document.addEventListener('input', (e) => {
+  on(document, 'input', (e) => {
     const el = e.target;
     if (el.dataset.seat !== undefined) { ui.setup.seats[+el.dataset.seat].name = el.value; }
     // While dragging, only the sound follows; the setting is saved once, on 'change'.
     if (el.dataset.setting === 'volume') { G.state.settings.volume = el.value / 100; setAudio({ on: G.state.settings.sound, volume: G.state.settings.volume }); const o = el.nextElementSibling; if (o) o.textContent = el.value + '%'; }
   });
-  document.addEventListener('change', (e) => {
+  on(document, 'change', (e) => {
     const el = e.target;
     if (el.dataset.seatkind !== undefined) { const [k, l] = el.value.split(':'); const s = ui.setup.seats[+el.dataset.seatkind]; s.kind = k; s.level = l || 'medium'; sfx('click'); UI.update(); }
     if (el.dataset.setting === 'volume') { changeSettings({ volume: el.value / 100 }); sfx('click'); }
   });
-  $('#btn-home').addEventListener('click', e => {
+  on($('#btn-home'), 'click', e => {
     e.currentTarget.focus({ preventScroll: true });
     if (G.state.scene === 'game') act('menu');
     else act('goto', 'title');
   });
-  $('#btn-help').addEventListener('click', (e) => { e.currentTarget.focus({ preventScroll: true }); act('goto', 'help'); });
-  $('#btn-settings').addEventListener('click', (e) => { e.currentTarget.focus({ preventScroll: true }); act('goto', 'settings'); });
-  $('#btn-sound').addEventListener('click', () => { changeSettings({ sound: !G.state.settings.sound }); UI.update(); sfx('click'); });
-  $('#btn-zoom').addEventListener('click', () => act('zoom'));
+  on($('#btn-help'), 'click', (e) => { e.currentTarget.focus({ preventScroll: true }); act(G.state.scene === 'help' ? 'back' : 'goto', 'help'); });
+  on($('#btn-settings'), 'click', (e) => { e.currentTarget.focus({ preventScroll: true }); act(G.state.scene === 'settings' ? 'back' : 'goto', 'settings'); });
+  on($('#btn-sound'), 'click', () => { changeSettings({ sound: !G.state.settings.sound }); UI.update(); sfx('click'); });
+  on($('#btn-zoom'), 'click', () => act('zoom'));
 
   // Board pointer: tap a highlighted space; drag to pan when zoomed. Any space is named on hover (a mouse) or a long press (a finger).
   // A tap that moves less than TAP_SLOP px is still a tap; one that hits no destination pulses the nearest one (S1-07).
@@ -902,7 +903,7 @@ function wireInput() {
   const available = () => G.state.scene === 'game' && !G.paused && !UI.blockingSheet() && !ui.menuOpen && (!ui.modal || ui.modal === 'trolley');
   const offer = t => R.view.travelOffer ? R.view.travelOffer.options : t.phase === 'warp' ? t.pending.options : t.dests;
   const inside = (x, y) => x >= R.view.gl && x < R.view.w - R.view.gr && y >= 0 && y < R.view.h;
-  window.addEventListener('resize', () => {
+  on(window, 'resize', () => {
     cancelBoardPress();
     UI.fitChoices();
     const el = document.activeElement;
@@ -922,15 +923,15 @@ function wireInput() {
       el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   });
-  window.addEventListener('blur', cancelBoardPress);
-  window.addEventListener('focus', () => { refreshDailyOffer(); });
+  on(window, 'blur', cancelBoardPress);
+  on(window, 'focus', () => { refreshDailyOffer(); });
   let interruptedBy;
-  document.addEventListener('pointerdown', e => {
+  on(document, 'pointerdown', e => {
     interruptedBy = down && e.pointerId !== down.id ? e : null;
     if (interruptedBy) cancelBoardPress();
   }, true);
-  cv.addEventListener('lostpointercapture', e => { if (e.pointerId === down?.id) cancelBoardPress(); });
-  cv.addEventListener('pointerdown', (e) => {
+  on(cv, 'lostpointercapture', e => { if (e.pointerId === down?.id) cancelBoardPress(); });
+  on(cv, 'pointerdown', (e) => {
     if (e === interruptedBy || e.button !== 0 || !e.isPrimary || !available() || !inside(...here(e))) return;
     endPress(); clearTip();
     const t = G.state.trail;
@@ -948,7 +949,7 @@ function wireInput() {
       if (id !== null) showTip(id);
     }, LONG_PRESS_MS);
   });
-  cv.addEventListener('pointermove', (e) => {
+  on(cv, 'pointermove', (e) => {
     if (!down) {
       if (e.pointerType === 'mouse' && G.state.scene === 'game' && !R.view.backdrop && !ui.saveConflict && !ui.menuOpen && (!ui.modal || ui.modal === 'trolley')) { const id = R.spaceAt(...here(e)); if (id === null) clearTip(); else showTip(id); }
       return;
@@ -958,9 +959,9 @@ function wireInput() {
     if (!down.moved && Math.hypot(e.clientX - down.sx, e.clientY - down.sy) > TAP_SLOP) { down.moved = true; clearTimeout(down.timer); }
     if (down.moved && R.view.mode === 'follow') { R.panBy(e.clientX - down.x, e.clientY - down.y); down.x = e.clientX; down.y = e.clientY; }
   });
-  cv.addEventListener('pointerleave', () => { if (!down) clearTip(); });
-  cv.addEventListener('pointercancel', () => { endPress(); clearTip(); });
-  cv.addEventListener('pointerup', (e) => {
+  on(cv, 'pointerleave', () => { if (!down) clearTip(); });
+  on(cv, 'pointercancel', () => { endPress(); clearTip(); });
+  on(cv, 'pointerup', (e) => {
     if (!down || e.pointerId !== down.id) return;
     const press = down, { moved, long } = press;
     endPress();
@@ -1006,15 +1007,15 @@ function wireInput() {
     else Game.warp(routes[0]);
   });
 
-  document.addEventListener('keydown', onKey);
-  window.addEventListener('error', (e) => {
+  on(document, 'keydown', onKey);
+  on(window, 'error', (e) => {
     if (!e?.error && /^ResizeObserver loop\b/.test(e?.message || '')) return;
     UI.showCrash();
   });
-  window.addEventListener('unhandledrejection', () => UI.showCrash());
-  window.addEventListener('pagehide', () => { pageAway = true; visibility(); });
-  window.addEventListener('pageshow', () => { pageAway = false; visibility(); });
-  document.addEventListener('visibilitychange', visibility);
+  on(window, 'unhandledrejection', () => UI.showCrash());
+  on(window, 'pagehide', () => { pageAway = true; visibility(); });
+  on(window, 'pageshow', () => { pageAway = false; visibility(); });
+  on(document, 'visibilitychange', visibility);
 }
 
 let cancelBoardPress = () => {};
@@ -1025,7 +1026,7 @@ let cancelBoardPress = () => {};
 const KEY_GUARD_MS = 250;
 let lastActKey = -1e9, allInQ = null;
 const keyGuardMs = () => (typeof window.__TEST_KEY_GUARD_MS === 'number' ? window.__TEST_KEY_GUARD_MS : KEY_GUARD_MS); // (a test widens the moment so that a slow machine cannot separate two presses)
-const keyGuardLeft = () => Math.max(0, Math.round(keyGuardMs() - (performance.now() - lastActKey)));
+const keyGuardLeft = () => Math.max(0, Math.round(keyGuardMs() - (ms() - lastActKey)));
 function onKey(e) {
   if (hostHeld || hidden()) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1035,7 +1036,7 @@ function onKey(e) {
   const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT' || ae.tagName === 'TEXTAREA');
   if (typing && k !== 'Escape') return;
   if (e.repeat && !/^(Arrow|Tab$)/.test(k)) return e.preventDefault();
-  const now = performance.now(), gm = keyGuardMs(), pOk = now - ui.promptAt >= gm;
+  const now = ms(), gm = keyGuardMs(), pOk = now - ui.promptAt >= gm;
   const inPlay = (G.state.scene === 'game' || G.state.scene === 'quiz') && !ui.crash && !ui.saveConflict;
   const isConfirm = k === 'Enter' || k === ' ';
   // S1-04 / W5-P-N01: the first answer of a question that has just appeared is focused, and so is the first place of a list: an Enter or Space meant
@@ -1078,7 +1079,7 @@ function onKey(e) {
   }
   if (UI.blockingSheet() && !['Enter', ' ', 'Tab'].includes(k)) return done();
   if (lower === 'm') { $('#btn-sound').click(); return done(); }
-  if (k === '?') { act('goto', 'help'); return done(); }
+  if (k === '?') { act(sc === 'help' ? 'back' : 'goto', 'help'); return done(); }
   if (k === 'Tab') return trapFocus(e);
   if (sc === 'quiz') {
     const q = st.question; if (!q) return;
@@ -1205,7 +1206,7 @@ function padPress(i) {
   const nonAnsQ = focusedQBtn && !ae.matches('[data-act="answer"]');
   // C4-14: the same moment the keys wait (S1-04) holds a face button back: an A that confirmed a place must not also answer the question it opened,
   // and a second A must not pick the first place of a list that has just appeared.
-  const now = performance.now();
+  const now = ms();
   const inPlay = (st.scene === 'game' || st.scene === 'quiz') && !ui.crash && !ui.saveConflict;
   if (asking && i <= 3 && !(i === 0 && (padSteppedQ === q || nonAnsQ)) && now - ui.revealGuardAt < keyGuardMs()) return;
   if (!over && i === 0 && st.scene === 'game' && st.trail && st.trail.phase === 'choose' && now - ui.listAt < keyGuardMs()) return;
@@ -1437,9 +1438,9 @@ function closeOverlay() {
   return true;
 }
 let overlayWas = false, overlayClosedAt = -1e9;
-function noteOverlay() { const on = overlayOpen(); if (overlayWas && !on) overlayClosedAt = performance.now(); overlayWas = on; }
-for (const ev of ['pointerup', 'click', 'keydown']) document.addEventListener(ev, () => { if (BG.android && !BG.armed) setTimeout(armBackGuard, 0); }, { passive: true, capture: true }); // after the press's own handler, so the press that starts a trip arms it
-window.addEventListener('popstate', () => {
+function noteOverlay() { const up = overlayOpen(); if (overlayWas && !up) overlayClosedAt = ms(); overlayWas = up; }
+for (const ev of ['pointerup', 'click', 'keydown']) on(document, ev, () => { if (BG.android && !BG.armed) setTimeout(armBackGuard, 0); }, { passive: true, capture: true }); // after the press's own handler, so the press that starts a trip arms it
+on(window, 'popstate', () => {
   const was = BG.armed;
   BG.armed = onGuardEntry();
   if (BG.skip) { BG.skip--; return; }
@@ -1450,14 +1451,14 @@ window.addEventListener('popstate', () => {
   noteOverlay();
   if (closeOverlay()) return;
   if (G.state.scene === 'quiz' && countedDaily(G.state.quiz)) return leaveQuiz();
-  if (performance.now() - overlayClosedAt < 700) return; // a press just closed something: that press was the start of this Back swipe
+  if (ms() - overlayClosedAt < 700) return; // a press just closed something: that press was the start of this Back swipe
   if (!backGuardLive()) return;
   const quiz = G.state.scene === 'quiz';
   if (!quiz) saveOnLeave(); // an open question is kept with its time left, as when the page is hidden
   if (timerRunning()) { if (quiz) ui.confirm = { kind: 'quit-quiz' }; else ui.menuOpen = true; UI.update(); } // the clock stops while the pause menu (or the quit question) is open
   UI.notice(quiz ? 'Go back again to leave the quiz.' : 'Go back again to leave the trail.');
 });
-window.addEventListener('pageshow', () => { BG.armed = onGuardEntry(); BG.skip = 0; });
+on(window, 'pageshow', () => { BG.armed = onGuardEntry(); BG.skip = 0; });
 // The CSS px kept clear at each side edge on Android (feel.css --edge-guard; 0 without the android class).
 const edgeGuardPx = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--edge-guard')) || 0;
 function setAndroid(on) {
@@ -1483,7 +1484,7 @@ function publicState() {
       held: G.paused, framePending: frameId !== null, waits: Game.waits(), aiPlan: Game.pendingPlan(), rng: G.rng.state,
       motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
         animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
-      ceremony: !!ui.journalCeremony, dailyOffer: ui.dailyOffer ? { ...ui.dailyOffer } : null, gaugeKey: ui.gaugeKey || null, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, choiceScrim: R.view.choiceScrim || 0, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (performance.now() - ui.revealGuardAt))), listAt: ui.listAt, promptAt: ui.promptAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, crash: !!ui.crash, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, duskGliding: R.view.duskGliding, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
+      ceremony: !!ui.journalCeremony, dailyOffer: ui.dailyOffer ? { ...ui.dailyOffer } : null, gaugeKey: ui.gaugeKey || null, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, choiceScrim: R.view.choiceScrim || 0, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (ms() - ui.revealGuardAt))), listAt: ui.listAt, promptAt: ui.promptAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, crash: !!ui.crash, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, duskGliding: R.view.duskGliding, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
     art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok), states: Object.fromEntries(Object.entries(ART.imgs).map(([k, r]) => [k, r.state])) },
   }));
@@ -1515,7 +1516,7 @@ window.__game = {
     UI.update(); syncSoundscape(); return true;
   },
   // Idle = no pending paint revision, no tween, camera settled, board art decoded, and the modal's 0.22 s rise transition has finished.
-  isIdle() { const now = performance.now(), v = R.view, t = G.state.trail; return !v.dirty && (v.paintedRev | 0) >= (v.rev | 0) && !v.lost && !R.isAnimating() && R.camSettled() && !R.artBusy() && (v.reduced || ((G.paused || (!v.duskGliding && (v.backdrop || G.state.mode !== 'trail' || t?.phase !== 'choose' || !!v.travelOffer || t.players[t.turn]?.kind !== 'human' || v.ringAlpha >= 1))) && now - ui.modalAt > 300 && now - ui.revealAt > 760 && now - (ui.answerAt || 0) > 1000)); },
+  isIdle() { const now = ms(), v = R.view, t = G.state.trail; return !v.dirty && (v.paintedRev | 0) >= (v.rev | 0) && !v.lost && !R.isAnimating() && R.camSettled() && !R.artBusy() && (v.reduced || ((G.paused || (!v.duskGliding && (v.backdrop || G.state.mode !== 'trail' || t?.phase !== 'choose' || !!v.travelOffer || t.players[t.turn]?.kind !== 'human' || v.ringAlpha >= 1))) && now - ui.modalAt > 300 && now - ui.revealAt > 760 && now - (ui.answerAt || 0) > 1000)); },
   scene(name) { scene(name); return G.state.scene; },
   newGame(opts = {}) {
     if (opts.seed !== undefined) this.seed(opts.seed);
@@ -1599,10 +1600,10 @@ function boot() {
   G.view = R.view;
   applySettings();
   if (window.matchMedia) {
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applySettings());
-    window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', () => applySettings());
+    on(window.matchMedia('(prefers-color-scheme: dark)'), 'change', () => applySettings());
+    on(window.matchMedia('(prefers-reduced-motion: reduce)'), 'change', () => applySettings());
   }
-  window.addEventListener('resize', () => UI.syncToastHeight());
+  on(window, 'resize', () => UI.syncToastHeight());
   wireInput();
   scores.connect(window, () => { if (['record', 'win', 'results'].includes(G.state.scene)) UI.update(); });
   scene('title');
