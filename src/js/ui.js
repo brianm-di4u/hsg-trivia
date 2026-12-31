@@ -155,20 +155,22 @@ function invalidateRegionFor(el) {
     if (sc) last[sc.id.slice(6)] = '';
   }
 }
+function swapCanvas(im, cls, size, data) {
+  const cv = document.createElement('canvas');
+  cv.className = cls; cv.width = cv.height = size * 2;
+  cv.style.width = cv.style.height = size + 'px';
+  Object.assign(cv.dataset, data);
+  attr(cv, 'aria-hidden', 'true');
+  im.replaceWith(cv);
+  return cv;
+}
 function replaceImgWithFallback(im) {
   const parent = im.parentElement;
   if (!parent) return;
   invalidateRegionFor(parent);
   if (im.classList.contains('pawn')) {
     const size = Math.max(12, Number(im.dataset.artSize) || Number(im.getAttribute('height')) || 22);
-    const cv = document.createElement('canvas');
-    cv.className = 'tok';
-    cv.width = size * 2; cv.height = size * 2;
-    cv.style.width = size + 'px'; cv.style.height = size + 'px';
-    cv.dataset.shape = im.dataset.shape || TOKEN_SHAPES[0];
-    cv.dataset.tcolor = im.dataset.tcolor || TOKEN_COLORS[0];
-    attr(cv, 'aria-hidden', 'true');
-    im.replaceWith(cv);
+    const cv = swapCanvas(im, 'tok', size, { shape: im.dataset.shape || TOKEN_SHAPES[0], tcolor: im.dataset.tcolor || TOKEN_COLORS[0] });
     const shapeEl = parent.closest('.pass-who')?.querySelector('.pass-shape');
     if (shapeEl) shapeEl.textContent = shapeLabel({ shape: cv.dataset.shape });
     paintCanvases(parent);
@@ -176,14 +178,7 @@ function replaceImgWithFallback(im) {
   }
   if (im.classList.contains('stampimg')) {
     const size = Math.max(24, Number(im.dataset.artSize) || Number(im.getAttribute('width')) || 92);
-    const cv = document.createElement('canvas');
-    cv.className = 'stampc';
-    cv.width = size * 2; cv.height = size * 2;
-    cv.style.width = size + 'px'; cv.style.height = size + 'px';
-    cv.dataset.d = im.dataset.d || 'row';
-    cv.dataset.have = im.dataset.have || '1';
-    attr(cv, 'aria-hidden', 'true');
-    im.replaceWith(cv);
+    swapCanvas(im, 'stampc', size, { d: im.dataset.d || 'row', have: im.dataset.have || '1' });
     paintCanvases(parent);
     return;
   }
@@ -217,10 +212,13 @@ export const repaintIcons = () => paintCanvases(document.body);
 // the cached HTML too, even when the next arrow returns to the original row.
 export function markDestination(index) {
   last.panel = null;
-  document.querySelectorAll('#panel .dest').forEach((row, i) => {
+  const rows = document.querySelectorAll('#panel .dest');
+  rows.forEach((row, i) => {
     row.classList.toggle('sel', i === index);
     attr(row, 'aria-current', String(i === index));
   });
+  const nb = $('#panel .next-route');
+  if (nb && rows.length) attr(nb, 'aria-label', `Preview next route on map (${index + 1} of ${rows.length})`);
   G.hooks.markDirty?.();
 }
 
@@ -421,9 +419,8 @@ export function update() {
     : !ui.modal && (tr?.phase === 'order' || tr?.phase === 'warp') ? sig + (tr.pending?.events?.[0]?.y || '') : '';
   if (pSig !== ui.promptSig) { ui.promptSig = pSig; if (pSig) ui.promptAt = pnow(); }
   const m = ui.crash ? crashHTML() : ui.saveConflict ? saveConflictHTML() : ui.confirm ? confirmHTML() : sc === 'game' ? modalHTML() : '';
-  const modal = $('#modal');
-  const was = !modal.hidden;
-  const callerKey = m && !was && (ui.modal || ui.menuOpen) && $('#panel').contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  const modal = $('#modal'), was = !modal.hidden, ae0 = document.activeElement;
+  const callerKey = m && !was && (ui.modal || ui.menuOpen) && $('#panel').contains(ae0) ? ae0.dataset.key : null;
   isolateSheet();
   if (m) {
     let sheet = modal.firstElementChild;
@@ -432,20 +429,20 @@ export function update() {
       ui.caller = callerKey;
       modal.hidden = false; sheet.classList.remove('enter'); void sheet.offsetWidth; sheet.classList.add('enter'); ui.modalAt = pnow();
     }
-    const changed = write(sheet, m, 'modal');
-    attr(sheet, 'aria-modal', String(!sheet.querySelector('.map-list')));
+    const changed = write(sheet, m, 'modal'), qCard = sheet.querySelector('.qcard'), mapList = sheet.querySelector('.map-list');
+    attr(sheet, 'aria-modal', String(!mapList));
     // A question dialog is named by its category; the question itself is its description, so it is read on entering.
     if (sheet.querySelector('#qtext')) attr(sheet, 'aria-describedby', 'qtext'); else if (sheet.querySelector('#jury-line')) attr(sheet, 'aria-describedby', 'jury-rule jury-line'); else if (sheet.querySelector('#pass-who')) attr(sheet, 'aria-describedby', 'pass-who'); else sheet.removeAttribute('aria-describedby');
     // S4-13: a question takes the panel's place, so the board and the token stay in view while it is open.
-    modal.classList.toggle('dock', sc === 'game' && !!sheet.querySelector('.qcard, .map-list'));
+    modal.classList.toggle('dock', sc === 'game' && !!(qCard || mapList));
     if (changed) {
-      if (ui.menuOpen || sheet.querySelector('.qcard, .map-list, .summit')) sheet.scrollTop = 0;
-      if (sheet.querySelector('.qcard')) fitChoices();
-      if (!modal.contains(document.activeElement) && !(sheet.querySelector('.map-list') && document.activeElement?.id === 'btn-zoom')) focusFirst(modal);
-      if (document.activeElement.matches('.ev:enabled, .events + .order-key + .mfoot button')) revealControl(document.activeElement);
-      if (st.question?.removed.length && document.activeElement.matches('.ans:enabled')) revealControl(document.activeElement);
+      if (ui.menuOpen || qCard || mapList || sheet.querySelector('.summit')) sheet.scrollTop = 0;
+      if (qCard) fitChoices();
+      let ae = document.activeElement;
+      if (!modal.contains(ae) && !(mapList && ae?.id === 'btn-zoom')) { focusFirst(modal); ae = document.activeElement; }
+      if (ae.matches('.ev:enabled, .events + .order-key + .mfoot button') || (st.question?.removed.length && ae.matches('.ans:enabled'))) revealControl(ae);
     }
-    if (!sheet.querySelector('.qcard')) syncScrollCue(sheet);
+    if (!qCard) syncScrollCue(sheet);
   } else if (was) {
     modal.classList.remove('dock'); modal.hidden = true; last.modal = ''; modal.innerHTML = '';
     const caller = sc === 'game' && ui.caller && $('#panel').querySelector(`[data-key="${CSS.escape(ui.caller)}"]:enabled`);
@@ -487,10 +484,7 @@ function updateDestsCue(d) {
       if (li.querySelector('[data-stamp="available"]')) availStamps++;
     }
   }
-  if (!hidden) { cue.textContent = 'More below ↓'; return; }
-  const stopPart = `${hidden} more ${hidden === 1 ? 'stop' : 'stops'} below`;
-  const stampPart = availStamps ? ` · ${availStamps} ${availStamps === 1 ? 'stamp' : 'stamps'}` : '';
-  cue.textContent = `${stopPart}${stampPart} ↓`;
+  cue.textContent = hidden ? `${hidden} more stop${hidden === 1 ? '' : 's'} below${availStamps ? ` · ${plural(availStamps, 'stamp')}` : ''} ↓` : 'More below ↓';
 }
 function syncDests() {
   if (typeof document === 'undefined') return;
@@ -517,7 +511,7 @@ function syncDests() {
   if (mP && f) { const nx = f.nextElementSibling, nr = box(nx), at = pBot - cH; if (d.classList.contains('has-more') || nr && nr.top < at && nr.bottom > at + 1) f.style.minHeight = `${Math.max(0, Math.ceil(p.clientHeight - cH - px(pC.paddingTop)))}px`; }
 }
 
-const PAGE_SCROLL_CUES = [['#scene-title', '.title-card'], ['#scene-era', '.era-page'], ['#scene-settings', '.settings-card'], ['#scene-setup', '.setup-card'], ['#scene-win', '.win-card'], ['#scene-results', '.results-card'], ['#scene-record', '.record-card'], ['#scene-help', '.help-card']];
+const PAGE_SCROLL_CUES = ['title', 'era', 'settings', 'setup', 'win', 'results', 'record', 'help'].map(s => ['#scene-' + s, s === 'era' ? '.era-page' : `.${s}-card`]);
 const PAGE_SCROLL_SEL = PAGE_SCROLL_CUES.map(([id]) => id).join(',');
 export function syncScrollCue(t) {
   if (typeof document === 'undefined') return;
@@ -828,7 +822,9 @@ function panelHTML() {
         return `<li><button class="dest${i === t.sel ? ' sel' : ''}${lm ? ' lm' : ''}" data-act="choose" data-arg="${d.node}" data-key="dest${d.node}"${ai ? ' disabled' : ''} aria-current="${i === t.sel}"><span class="num">${i + 1}</span>${c && (n.type === 'cat' || lm) ? ico(c.icon, c.color, c.ink, 24, '', lm) : ico(sp, '', 'currentColor', 24)}<span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${kind ? esc(kind) + ' · ' : ''}${esc(dn)}</span>${sTag}${sc ? `<strong class="dsub special-cue">${esc(sc)}</strong>` : ''}${cn ? `<strong class="dsub climb-note">${esc(cn)}</strong>` : ''}</span></button></li>`;
       }).join('');
       if (!ai && pc) placed = true;
-      action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} ${t.rerolled ? 're-rolled' : 'rolled'} <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span></p><ol class="dests" aria-label="Destinations">${list}</ol><p class="dests-cue" aria-hidden="true">More below ↓</p>${!ai ? pc : ''}`;
+      const nextBtn = !ai && t.dests.length > 1 && (G.view?.mode === 'follow' || ui.input === 'touch')
+        ? btn('preview-dest', 'Next route', { cls: 'ghost small next-route', attrs: `aria-label="Preview next route on map (${t.sel + 1} of ${t.dests.length})"` }) : '';
+      action = `<p class="status rolled">${gaugeHTML(t)}<span>${who} ${t.rerolled ? 're-rolled' : 'rolled'} <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span>${nextBtn}</p><ol class="dests" aria-label="Destinations">${list}</ol><p class="dests-cue" aria-hidden="true">More below ↓</p>${!ai ? pc : ''}`;
       below = `${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${chooseStampPlanHTML(t, p)}`;
       break;
     }
@@ -867,7 +863,7 @@ function panelHTML() {
   const sn = mates.length ? ` · <span class="shared-count">${plural(mates.length, 'other')} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map(m => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>` : '';
   const pp = passportLocked(), ch = t.phase === 'choose', ll = t.log[0] || '';
   const dr = ch && !ai && t.roll != null && ll === `${p.name} ${t.rerolled ? 're-rolled' : 'rolled'} a ${t.roll}.`;
-  return `${ch ? '<div class="panel-fold">' : ''}<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sn}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>${saveWarn()}${dr ? '' : `<p class="lastline" aria-hidden="true">${esc(ll)}</p>`}<div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>${ch ? '</div>' : ''}${below}${placed ? '' : pc}<p class="objective">${esc(objective(t))}</p>${hc}<ol class="players" aria-label="Travelers">${players}</ol><div class="tools">${btn('passport', 'Passport', { cls: 'ghost small', hint: 'P', dis: pp, attrs: pp ? 'aria-disabled="true" title="Passport is closed during active questions and Time Warp"' : '' })}${btn('menu', 'Menu', { cls: 'ghost small', hint: 'Esc' })}${t.players.some(q => q.kind === 'ai') ? btn('ai-speed', `AI speed: ${AI_SPEED_LABEL[G.state.settings.aiSpeed] || 'Brisk'}`, { cls: 'ghost small' }) : ''}</div><p class="hint map-hint">${ui.input === 'touch' ? 'Tap' : 'Hover'} any map space to inspect · drag to pan in Close-up.</p><ul class="log" aria-label="Recent events">${t.log.slice(0, 4).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
+  return `${ch ? '<div class="panel-fold">' : ''}<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sn}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>${saveWarn()}${dr ? '' : `<p class="lastline" aria-hidden="true">${esc(ll)}</p>`}<div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>${ch ? '</div>' : ''}${below}${placed ? '' : pc}<p class="objective">${esc(objective(t))}</p>${hc}<ol class="players" aria-label="Travelers">${players}</ol><div class="tools">${btn('passport', 'Passport', { cls: 'ghost small', hint: 'P', dis: pp, attrs: pp ? 'aria-disabled="true" title="Passport is closed during active questions and Time Warp"' : '' })}${btn('menu', 'Menu', { cls: 'ghost small', hint: 'Esc' })}${t.players.some(q => q.kind === 'ai') ? btn('ai-speed', `AI speed: ${AI_SPEED_LABEL[G.state.settings.aiSpeed] || 'Brisk'}`, { cls: 'ghost small' }) : ''}</div><p class="hint map-hint">${ui.input === 'touch' ? 'Tap any map space to inspect · hold a stop to preview' : 'Hover any map space to inspect'} · drag to pan in Close-up.</p><ul class="log" aria-label="Recent events">${t.log.slice(0, 4).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
 }
 
 // What the card says after an answer: one of a few lines, fixed by the question so the card does not change when it redraws (S4-02).
@@ -1099,10 +1095,8 @@ function crashHTML() {
 }
 
 function saveConflictHTML() {
-  if (!G.state.trail) {
-    return '<div class="mcard center"><h2 id="mtitle">Saved trip changed</h2><p>Another tab changed the saved trip, so recovery could not save this trip. Continue the latest save from the title or deliberately start a new trip.</p><div class="menu">' + btn('save-conflict-title', 'Back to title', { cls: 'primary', auto: true }) + '</div></div>';
-  }
-  return '<div class="mcard center"><h2 id="mtitle">Saved trip changed</h2><p>Another tab changed the saved trip. This trip will not overwrite it. Return to the title to continue the latest save or deliberately start a new trip.</p><div class="menu">' + btn('save-conflict-title', 'Back to title', { cls: 'primary', auto: true }) + btn('save-conflict-dismiss', 'Keep this trip open without saving') + '</div></div>';
+  const tr = !!G.state.trail;
+  return `<div class="mcard center"><h2 id="mtitle">Saved trip changed</h2><p>Another tab changed the saved trip${tr ? '. This trip will not overwrite it. Return to the title to' : ', so recovery could not save this trip.'} ${tr ? 'continue' : 'Continue'} the latest save${tr ? '' : ' from the title'} or deliberately start a new trip.</p><div class="menu">${btn('save-conflict-title', 'Back to title', { cls: 'primary', auto: true })}${tr ? btn('save-conflict-dismiss', 'Keep this trip open without saving') : ''}</div></div>`;
 }
 
 // Asked before anything that throws progress away. Cancel is the focused default.
@@ -1128,6 +1122,8 @@ function menuHTML() {
 }
 
 // ---------- quiz scene ----------
+const quizTitle = (qz) => (qz.kind === 'daily' ? `Daily Challenge · ${dayWords(qz.date)}` : qz.kind === 'era' ? `Era Express · ${esc((ERA_MODES.find((m) => m.id === qz.era) || {}).label || '')}` : 'Quick 10');
+const achLine = (id) => { const a = ACH[id], u = achUnlocks(a); return `Achievement: ${a.name}. ${a.text}${u ? ` Unlocked ${u}.` : ''}`; };
 function quizHistory(qz) {
   const names = [];
   const marks = Array.from({ length: qz.total }, (_, i) => {
@@ -1142,9 +1138,8 @@ function quizHistory(qz) {
 
 function quizHTML() {
   const qz = G.state.quiz; const q = G.state.question; if (!qz || !q) return '';
-  const title = qz.kind === 'daily' ? `Daily Challenge · ${dayWords(qz.date)}` : qz.kind === 'era' ? `Era Express · ${esc((ERA_MODES.find((m) => m.id === qz.era) || {}).label || '')}` : 'Quick 10';
   const tint = qz.kind === 'era' ? qz.era : 'any';
-  const top = `<div class="quiz-top"><span class="qt-title">${title}</span><span class="qt-prog" aria-label="Question ${qz.idx + 1} of ${qz.total}">${qz.idx + 1} / ${qz.total}</span><span class="qt-score">${pts(qz.score)} pts${qz.streak > 1 ? ` · streak ${qz.streak}` : ''}</span></div>`;
+  const top = `<div class="quiz-top"><span class="qt-title">${quizTitle(qz)}</span><span class="qt-prog" aria-label="Question ${qz.idx + 1} of ${qz.total}">${qz.idx + 1} / ${qz.total}</span><span class="qt-score">${pts(qz.score)} pts${qz.streak > 1 ? ` · streak ${qz.streak}` : ''}</span></div>`;
   const intro = `${qz.practice ? '<p class="practice">Practice (not counted)</p>' : ''}${quizHistory(qz)}${saveWarn()}`;
   return `<div class="quiz-wrap" data-era="${tint}">
     ${top}
@@ -1157,12 +1152,7 @@ function quizHTML() {
 export const quizTier = (right, total) => { const k = total ? right / total : 0; return k >= 0.9 ? 'Spa City local' : k >= 0.7 ? 'Bathhouse Row regular' : k >= 0.4 ? 'Getting to know the Row' : 'Visiting for the first time'; };
 function quizEarnedHTML(qz) {
   const ids = (qz?.earned || []).filter((id) => ACH[id]);
-  if (!ids.length) return '';
-  const lines = ids.map((id) => {
-    const a = ACH[id], unlock = achUnlocks(a);
-    return `<li>${esc(`Achievement: ${a.name}. ${a.text}${unlock ? ` Unlocked ${unlock}.` : ''}`)}</li>`;
-  });
-  return `<div class="win-record results-earned"><h3>Trail record</h3><ul>${lines.join('')}</ul></div>`;
+  return ids.length ? `<div class="win-record results-earned"><h3>Trail record</h3><ul>${ids.map((id) => `<li>${esc(achLine(id))}</li>`).join('')}</ul></div>` : '';
 }
 function resultsHTML() {
   const qz = G.state.quiz; if (!qz) return '';
@@ -1171,8 +1161,7 @@ function resultsHTML() {
   const best = qz.kind === 'quick' ? G.save.data.best.quick : qz.kind === 'era' ? (G.save.data.best.era || {})[qz.era] : null;
   const bm = G.save.data.bestMeta; const bestMeta = bm ? (qz.kind === 'quick' ? bm.quick : bm.era && bm.era[qz.era]) : null;
   const rows = qz.results.map((r, i) => { const b = BANK.find((x) => x.id === r.id); return b ? reviewRowHTML(r, i, b, !!ui.reviewOpen[i]) : ''; }).join('');
-  const title = qz.kind === 'daily' ? `Daily Challenge · ${dayWords(qz.date)}` : qz.kind === 'era' ? `Era Express · ${esc((ERA_MODES.find((m) => m.id === qz.era) || {}).label || '')}` : 'Quick 10';
-  return `<div class="page-card results-card"><p class="eyebrow">${title}${qz.practice ? ' · Practice' : ''}</p>
+  return `<div class="page-card results-card"><p class="eyebrow">${quizTitle(qz)}${qz.practice ? ' · Practice' : ''}</p>
     <div class="rc-head"><span class="pc-stamp" aria-hidden="true">${right}/${qz.total}</span><p class="pc-greet">Greetings from Hot Springs</p><p class="rc-tier">${esc(quizTier(right, qz.total))}</p></div>
     <h2>${right} of ${qz.total} right</h2>
     <p class="score">${pts(qz.score)} points (${right} of ${qz.total} right, ${timerWords(qz.timer)}) · best streak ${qz.bestStreak}${best ? ` · personal best ${bestWords(best, bestMeta)}` : ''}</p>
@@ -1253,11 +1242,7 @@ function winRecordHTML() {
     if (b.kind === 'fastest') lines.push(b.prev ? `New personal best: fastest ${TARGET_NAMES[b.target]} win, ${plural(b.rounds, 'round')} (was ${b.prev}).` : `First ${TARGET_NAMES[b.target]} win on record: ${plural(b.rounds, 'round')}.`);
     if (b.kind === 'star') lines.push(`New Summit star: ${TARGET_NAMES[b.target]} against ${LEVEL_NAMES[b.level]} travelers.`);
   }
-  for (const id of lr.earned || []) {
-    const a = ACH[id];
-    const unlock = achUnlocks(a);
-    lines.push(`Achievement: ${a.name}. ${a.text}${unlock ? ` Unlocked ${unlock}.` : ''}`);
-  }
+  for (const id of lr.earned || []) lines.push(achLine(id));
   return `<div class="win-record"><h3>Trail record</h3>${lines.length ? `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
     <p>${plural(st.games, 'game')} played · ${plural(st.wins, 'win')}${st.games ? ` · ${Math.round((100 * st.wins) / st.games)}% win rate` : ''}</p>${btn('goto', 'Open the Trail record', { arg: 'record', cls: 'ghost small' })}</div>`;
 }
@@ -1404,6 +1389,20 @@ function clearToastEl() {
   if (el) { el.classList.remove('on'); el.removeAttribute('data-kind'); el.replaceChildren(); }
   setToastSpace(0);
 }
+function resetToast(clearEl = false) {
+  clearTimeout(toastTimer); toastTimer = 0;
+  if (clearEl) clearToastEl();
+  toastBusy = false; toastExiting = false; toastNow = null;
+}
+function suspendAch(now, requireRem = false) {
+  const elapsed = toastNow.paused ? 0 : Math.max(0, now - toastShownAt);
+  const seenMs = (toastNow.seenMs || 0) + elapsed;
+  const rem = (toastNow.ms || 4200) - elapsed;
+  const can = toastNow.finish || (seenMs < ACH_SEEN_RETIRE_MS && rem > 400 && !isGameplayInterrupt());
+  if (can && (!requireRem || rem > 400)) {
+    toastQueue.unshift({ ...toastNow, seenMs, ms: Math.max(1200, rem), paused: false, delayLeft: 0, readyAt: 0, suspendEpoch: toastTurnEpoch() });
+  }
+}
 function scheduleToastHide(el, ms) {
   clearTimeout(toastTimer); toastTimer = 0;
   toastTimer = setTimeout(() => {
@@ -1447,11 +1446,7 @@ export function clearFinishToasts() {
     toastQueue = toastQueue.filter((item) => !item.finish);
     if (toastDelayTimer) { clearTimeout(toastDelayTimer); toastDelayTimer = 0; }
   }
-  if (toastNow?.finish) {
-    clearTimeout(toastTimer); toastTimer = 0;
-    clearToastEl();
-    toastBusy = false; toastExiting = false; toastNow = null;
-  }
+  if (toastNow?.finish) resetToast(true);
   if (had || !toastBusy) nextToast();
 }
 function nextToast() {
@@ -1497,19 +1492,10 @@ function nextToast() {
 // A one-line notice (the Android Back guard's "Go back again to leave…", save warning) goes up at once;
 // an interrupted achievement resumes on the same turn only if briefly glimpsed (< 1200 ms) without repeating its sound or announcement.
 export function notice(text, ms = 3200) {
-  clearTimeout(toastTimer); toastTimer = 0;
   clearTimeout(toastDelayTimer); toastDelayTimer = 0;
-  if (toastNow && toastNow.kind === 'achievement' && !toastExiting) {
-    const elapsed = toastNow.paused ? 0 : Math.max(0, pnow() - toastShownAt);
-    const seenMs = (toastNow.seenMs || 0) + elapsed;
-    const rem = (toastNow.ms || 4200) - elapsed;
-    if (toastNow.finish || (seenMs < ACH_SEEN_RETIRE_MS && rem > 400 && !isGameplayInterrupt())) {
-      toastQueue.unshift({ ...toastNow, seenMs, ms: Math.max(1200, rem), paused: false, delayLeft: 0, readyAt: 0, suspendEpoch: toastTurnEpoch() });
-    }
-  } else if (toastNow && toastNow.kind === 'departure' && !toastExiting && departureAllowed()) {
-    toastQueue.unshift(toastNow);
-  }
-  toastBusy = false; toastExiting = false; toastNow = null;
+  if (toastNow && toastNow.kind === 'achievement' && !toastExiting) suspendAch(pnow());
+  else if (toastNow && toastNow.kind === 'departure' && !toastExiting && departureAllowed()) toastQueue.unshift(toastNow);
+  resetToast();
   toastQueue.unshift({ kind: 'notice', k: '', name: text, text: '', ms, notice: true });
   announce(text);
   nextToast();
@@ -1519,19 +1505,13 @@ export const DEPARTURE_MS = 2600;
 function retireDeparture() {
   if (toastQueue.length) toastQueue = toastQueue.filter((item) => item.kind !== 'departure' && item.k !== 'Departure');
   if (toastNow?.kind !== 'departure' && toastNow?.k !== 'Departure') return;
-  clearTimeout(toastTimer); toastTimer = 0;
-  clearToastEl();
-  toastBusy = false; toastExiting = false; toastNow = null;
+  resetToast(true);
   nextToast();
 }
 export function syncToast() {
   if (!departureAllowed()) retireDeparture();
   pruneStaleAchievements();
-  if (toastNow && toastNow.kind === 'achievement' && !toastNow.finish && toastNow.originTrip && G.state?.trail && toastNow.originTrip !== G.state.trail) {
-    clearTimeout(toastTimer); toastTimer = 0;
-    clearToastEl();
-    toastBusy = false; toastExiting = false; toastNow = null;
-  }
+  if (toastNow && toastNow.kind === 'achievement' && !toastNow.finish && toastNow.originTrip && G.state?.trail && toastNow.originTrip !== G.state.trail) resetToast(true);
   if (toastProtected()) {
     if (toastDelayTimer) { clearTimeout(toastDelayTimer); toastDelayTimer = 0; }
     const now = pnow();
@@ -1542,21 +1522,11 @@ export function syncToast() {
       }
     }
     if (toastBusy && toastExiting) {
-      clearTimeout(toastTimer); toastTimer = 0;
-      clearToastEl();
-      toastBusy = false; toastExiting = false; toastNow = null;
+      resetToast(true);
     } else if (toastNow && toastNow.kind === 'achievement') {
       if (toastOverlayBlocked()) {
-        clearTimeout(toastTimer); toastTimer = 0;
-        const elapsed = toastNow.paused ? 0 : Math.max(0, now - toastShownAt);
-        const seenMs = (toastNow.seenMs || 0) + elapsed;
-        const rem = (toastNow.ms || 4200) - elapsed;
-        const canResume = toastNow.finish || (seenMs < ACH_SEEN_RETIRE_MS && rem > 400 && !isGameplayInterrupt());
-        if (canResume && rem > 400) {
-          toastQueue.unshift({ ...toastNow, seenMs, ms: Math.max(1200, rem), paused: false, delayLeft: 0, readyAt: 0, suspendEpoch: toastTurnEpoch() });
-        }
-        clearToastEl();
-        toastBusy = false; toastNow = null;
+        suspendAch(now, true);
+        resetToast(true);
         nextToast();
       } else if (!toastNow.paused) {
         clearTimeout(toastTimer); toastTimer = 0;
@@ -1586,10 +1556,7 @@ export function syncToast() {
 export function departure(t) {
   if (!t || !departureAllowed()) return;
   toastQueue = toastQueue.filter((item) => item.kind !== 'departure' && item.k !== 'Departure');
-  if (toastNow && toastNow.kind !== 'notice') {
-    clearTimeout(toastTimer); toastTimer = 0;
-    toastBusy = false; toastExiting = false; toastNow = null;
-  }
+  if (toastNow && toastNow.kind !== 'notice') resetToast();
   toastQueue.unshift({ kind: 'departure', k: 'Departure', name: 'All aboard at Arlington Lawn', text: `Collect ${t.target} stamps, then climb the Mountain Tower.`, ms: DEPARTURE_MS });
   nextToast();
 }

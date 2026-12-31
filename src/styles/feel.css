@@ -255,6 +255,8 @@ body.scene-game #stage { left: var(--sal); bottom: var(--sab); }
 .sheet { max-height: 100%; }
 #panel > * { flex-shrink: 0; }
 .turn > div, .status.rolled > span, .coach p, .stamp > div { min-width: 0; }
+.status.rolled > span { flex: 1 1 auto; }
+.status.rolled .next-route { flex: none; margin-left: auto; padding: 4px 8px; font-size: clamp(11px, .76rem, 13px); line-height: 1.1; white-space: nowrap; }
 .turn .tok, .qhead .ico, .mhead .ico { flex-shrink: 0; }
 .coach-btns, .slider { flex-wrap: wrap; max-width: 100%; }
 .slider input { flex: 1 1 132px; }

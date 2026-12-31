@@ -200,7 +200,7 @@ export const tests = [
       s = await waitFor(t, (x) => x.ui.nudge !== null, 3000, 'the nearest ring to pulse');
       t.expect(s.trail.dests.includes(s.ui.nudge), 'the pulsing ring is a destination: ' + s.ui.nudge);
       t.equal(s.trail.phase, 'choose', 'a miss chooses nothing');
-      await t.page.waitForFunction(() => /No space there/.test(document.querySelector('#live').textContent), null, { timeout: 4000 }).catch(() => t.fail('the miss was not announced to a screen reader'));
+      await t.page.waitForFunction(() => /not in range for this roll/.test(document.querySelector('#live').textContent), null, { timeout: 4000 }).catch(() => t.fail('the out-of-range space was not announced to a screen reader'));
       // a cancelled press (the browser took the touch for scrolling) leaves nothing behind
       await t.page.mouse.move(d.p[0], d.p[1]); await t.page.mouse.down();
       await t.page.evaluate(() => document.querySelector('#board').dispatchEvent(new PointerEvent('pointercancel', { bubbles: true })));

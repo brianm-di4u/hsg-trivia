@@ -710,6 +710,10 @@ const ACTIONS = {
     if (warp) Game.warp(id); else Game.choose(id);
   },
   'preview-stop': (a) => { if (UI.previewTravelStop(Number(a), { say: true })) sfx('click'); },
+  'preview-dest': () => {
+    const t = G.state.trail;
+    if (!panelBlocked() && t?.phase === 'choose' && t.dests.length > 1 && previewDest((t.sel + 1) % t.dests.length, 1)) sfx('click');
+  },
   'trolley-open': () => { if (!panelBlocked() && ui.modal !== 'trolley' && Game.canTrolley()) { ui.modal = 'trolley'; UI.update(); sfx('page'); } },
   trolley: (a) => { if (ui.modal !== 'trolley' || ui.menuOpen || UI.blockingSheet()) return; ui.modal = null; syncPause(); Game.trolley(+a); },
   passport: () => { if (ui.modal === 'passport' || ui.menuOpen || UI.blockingSheet() || UI.passportLocked()) return; ui.ppWho = null; ui.modal = 'passport'; UI.update(); sfx('page'); },
@@ -789,6 +793,15 @@ const ACTIONS = {
   },
 };
 const canZoom = () => !G.view.stageCovered && !$('#board-tools')?.inert;
+const destIdx = (el) => { const t = G.state.trail; return el && t?.phase === 'choose' && Game.cur()?.kind === 'human' ? t.dests.findIndex((d) => d.node === +el.dataset.arg) : -1; };
+function previewDest(i, say, scroll = true) {
+  const t = G.state.trail, d = t?.dests[i];
+  if (!d || t.phase !== 'choose' || Game.cur()?.kind !== 'human') return false;
+  t.sel = i; R.clearManual(); UI.markDestination(i);
+  if (scroll) $(`#panel .dest[data-arg="${d.node}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (say) UI.announce(`Previewing route ${i + 1} of ${t.dests.length}: ${NODES[d.node].name}.`);
+  return true;
+}
 function act(name, arg) { const f = ACTIONS[name]; if (f) f(arg); }
 
 // ---------- input ----------
@@ -807,12 +820,19 @@ function launchScores(button) {
 }
 
 function wireInput() {
-  let lastMouse = null;
+  let lastMouse = null, hold = null, skipDest = 0;
+  const clearDestHold = () => { if (hold) { clearTimeout(hold.tm); hold = null; } };
   on(document, 'pointerdown', (e) => {
     document.body.classList.remove('pad-focus');
     ui.input = e.pointerType === 'touch' ? 'touch' : 'mouse';
-    if (e.pointerType === 'mouse') lastMouse = [e.clientX, e.clientY];
+    if (e.pointerType === 'mouse') { lastMouse = [e.clientX, e.clientY]; return; }
+    clearDestHold();
+    const i = e.isPrimary && !panelBlocked() ? destIdx(e.target.closest('#panel .dest:enabled')) : -1;
+    if (i >= 0) hold = { id: e.pointerId, sx: e.clientX, sy: e.clientY, on: 0, tm: setTimeout(() => { if (!hold) return; hold.on = 1; skipDest = ms() + 700; if (previewDest(i, 1, false)) sfx('click'); }, 380) };
   }, true);
+  on(document, 'pointerup', (e) => { if (hold?.id === e.pointerId) { if (hold.on) skipDest = ms() + 700; clearDestHold(); } }, true);
+  on(document, 'pointercancel', (e) => { if (hold?.id === e.pointerId) clearDestHold(); }, true);
+  on($('#panel'), 'scroll', clearDestHold, { passive: true });
   on(document, 'focusin', (e) => {
     // Tab and clicks also preview a stop. Leave the focused DOM node in place
     // until native activation completes (including pointerup on touch).
@@ -835,22 +855,25 @@ function wireInput() {
       }
     }
     if (!e.target.matches('.dest:enabled')) return;
-    const t = G.state.trail;
-    const index = t.dests.findIndex(d => d.node === Number(e.target.dataset.arg));
-    if (index < 0 || t.phase !== 'choose' || index === t.sel) return;
+    const t = G.state.trail, index = destIdx(e.target);
+    if (index < 0 || index === t.sel) return;
     t.sel = index; R.clearManual(); R.markDirty();
     ui.listAt = -1e9;
     if (Game.cur().kind === 'human') saveTrail({ decision: true });
     UI.markDestination(index);
   });
   on(document, 'pointermove', (e) => {
+    if (hold?.id === e.pointerId && Math.hypot(e.clientX - hold.sx, e.clientY - hold.sy) > 10) clearDestHold();
     if (e.pointerType !== 'mouse') return;
     if (lastMouse && lastMouse[0] === e.clientX && lastMouse[1] === e.clientY) return;
     lastMouse = [e.clientX, e.clientY];
     const b = e.target.closest('#modal .map-list [data-act="trolley"], #modal .map-list [data-act="warp"], #modal .map-list [data-act="route"]');
     if (b && !b.disabled && Number(b.dataset.arg) !== ui.travelPreview) UI.previewTravelStop(Number(b.dataset.arg));
+    const i = !panelBlocked() ? destIdx(e.target.closest('#panel .dest:enabled')) : -1;
+    if (i >= 0 && i !== G.state.trail.sel) previewDest(i, 0, false);
   });
   on(document, 'click', e => {
+    if (skipDest > ms() && e.target.closest('#panel .dest')) { skipDest = 0; e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (hostHeld || hidden() || e.target.closest('[inert]')) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   on(document, 'click', (e) => {
@@ -899,7 +922,7 @@ function wireInput() {
     if (timed) tipTimer = setTimeout(() => { tipTimer = 0; R.setTip(null); }, TIP_HOLD_MS);
   };
   const endPress = () => { if (down && down.timer) clearTimeout(down.timer); down = null; };
-  cancelBoardPress = () => { endPress(); clearTip(); }; // a Back caught mid-drag ends the drag (see the Back guard)
+  cancelBoardPress = () => { clearDestHold(); endPress(); clearTip(); }; // a Back caught mid-drag ends the drag (see the Back guard)
   const available = () => G.state.scene === 'game' && !G.paused && !UI.blockingSheet() && !ui.menuOpen && (!ui.modal || ui.modal === 'trolley');
   const offer = t => R.view.travelOffer ? R.view.travelOffer.options : t.phase === 'warp' ? t.pending.options : t.dests;
   const inside = (x, y) => x >= R.view.gl && x < R.view.w - R.view.gr && y >= 0 && y < R.view.h;
@@ -983,11 +1006,11 @@ function wireInput() {
     }
     const hit = R.hitDest(x, y, t);
     if (!hit.ids.length) {
-      const hitSpace = R.spaceAt(x, y);
-      if (t.phase === 'choose' && !ui.modal && hitSpace !== null) showTip(hitSpace, true);
+      const hitSpace = R.spaceAt(x, y), named = t.phase === 'choose' && !ui.modal && hitSpace !== null;
+      if (named) showTip(hitSpace, true);
       const near = R.nearestDest(x, y, t);
       if (near !== null && R.nudgeDest(near, t)) {
-        UI.announce('No space there. Tap one of the lit spaces, or a numbered button.');
+        UI.announce(`${named ? `${NODES[hitSpace].name} is not in range for this roll` : 'No space there'}. Tap one of the lit spaces, or a numbered button.`);
       }
       return;
     }
@@ -1058,11 +1081,11 @@ function onKey(e) {
   // Let a focused button handle its own Enter/Space activation.
   if (isConfirm && ae && ae.tagName === 'BUTTON') return;
   const st = G.state; const sc = st.scene; const lower = k.toLowerCase();
-  const done = () => e.preventDefault();
+  const done = () => e.preventDefault(), go = (a, b) => (act(a, b), done()), dir = /Left|Up/.test(k) ? -1 : 1;
   // Inside a radio group (the Settings choices, the length of a trip) the arrow keys move to the next option and choose it.
   if (ae && ae.getAttribute('role') === 'radio' && /^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(k) && !ui.saveConflict && !ui.crash && !ui.confirm) {
     const opts = [...ae.parentElement.querySelectorAll('[role="radio"]')]; const i = opts.indexOf(ae);
-    const to = k === 'Home' ? 0 : k === 'End' ? opts.length - 1 : (i + (k === 'ArrowLeft' || k === 'ArrowUp' ? -1 : 1) + opts.length) % opts.length;
+    const to = k === 'Home' ? 0 : k === 'End' ? opts.length - 1 : (i + dir + opts.length) % opts.length;
     opts[to].click(); ($(`[data-key="${CSS.escape(opts[to].dataset.key)}"]`) || opts[to]).focus({ preventScroll: true });
     return done();
   }
@@ -1079,43 +1102,40 @@ function onKey(e) {
   }
   if (UI.blockingSheet() && !['Enter', ' ', 'Tab'].includes(k)) return done();
   if (lower === 'm') { $('#btn-sound').click(); return done(); }
-  if (k === '?') { act(sc === 'help' ? 'back' : 'goto', 'help'); return done(); }
+  if (k === '?') return go(sc === 'help' ? 'back' : 'goto', 'help');
   if (k === 'Tab') return trapFocus(e);
   if (sc === 'quiz') {
     const q = st.question; if (!q) return;
-    if (q.chosen === null) { const i = answerKey(lower); if (i >= 0 && !q.removed.includes(i)) { act('answer', i); return done(); } }
-    else if (k === 'Enter' || k === ' ') { act('quiz-next'); return done(); }
-    if (k === 'Escape') { act('quiz-quit'); return done(); }
+    if (q.chosen === null) { const i = answerKey(lower); if (i >= 0 && !q.removed.includes(i)) return go('answer', i); }
+    else if (isConfirm) return go('quiz-next');
+    if (k === 'Escape') return go('quiz-quit');
     return;
   }
   if (sc !== 'game') {
     if (k === 'Escape' && sc !== 'title') {
-      if (sc === 'help' || sc === 'settings') act('back');
-      else if (sc === 'record') act('goto', recordCaller());
-      else if (sc === 'setup') act('goto', setupCaller());
-      else act('goto', 'title');
-      return done();
+      if (sc === 'help' || sc === 'settings') return go('back');
+      return go('goto', sc === 'record' ? recordCaller() : sc === 'setup' ? setupCaller() : 'title');
     }
     return;
   }
   // ---- game scene ----
-  if (k === 'Escape') { if (ui.modal || ui.menuOpen) act('close-modal'); else act('menu'); return done(); }
+  if (k === 'Escape') return go(ui.modal || ui.menuOpen ? 'close-modal' : 'menu');
   if (ui.menuOpen) return;
   if (!ui.modal && k.startsWith('Arrow') && ['vent', 'order', 'warp', 'summit'].includes(st.trail?.phase)
     && Game.cur().kind === 'human' && $m().contains(ae) && ae.matches('button')) {
-    stepControl($m(), /Left|Up/.test(k) ? -1 : 1);
+    stepControl($m(), dir);
     return done();
   }
   if (ui.modal === 'routes') {
     const t = st.trail;
-    if (lower === 'z') { act('zoom'); return done(); }
-    if (k.startsWith('Arrow')) stepControl($m(), /Left|Up/.test(k) ? -1 : 1);
+    if (lower === 'z') return go('zoom');
+    if (k.startsWith('Arrow')) stepControl($m(), dir);
     if (/^[1-9]$/.test(k) && pOk) act('route', t.phase === 'warp' ? t.pending.options[+k - 1] : t.dests[+k - 1]?.node);
     return done();
   }
   if (ui.modal === 'trolley') {
-    if (lower === 'z') { act('zoom'); return done(); }
-    if (k.startsWith('Arrow')) { stepControl($m(), /Left|Up/.test(k) ? -1 : 1); return done(); }
+    if (lower === 'z') return go('zoom');
+    if (k.startsWith('Arrow')) { stepControl($m(), dir); return done(); }
     const n = +k; const opts = Game.trolleyOptions(); if (n >= 1 && n <= opts.length) { if (pOk) act('trolley', opts[n - 1]); return done(); }
     return;
   }
@@ -1123,45 +1143,45 @@ function onKey(e) {
   if (lower === 'p') { if (!UI.passportLocked()) act('passport'); return done(); }
   if (lower === 'z') { if (canZoom()) act('zoom'); return done(); }
   const t = st.trail; const p = Game.cur(); if (!t || p.kind !== 'human') {
-    if ((k === 'Enter' || k === ' ') && ['feedback', 'postcard', 'orderResult'].includes(t && t.phase)) { act('proceed'); return done(); }
+    if (isConfirm && ['feedback', 'postcard', 'orderResult'].includes(t && t.phase)) return go('proceed');
     if (t && !/^(Shift|Control|Alt|Meta|CapsLock|Tab|Escape)$/.test(k) && Game.skipBeat()) return done(); // any other key skips the AI's next beat
     return;
   }
   switch (t.phase) {
-    case 'pass': if (k === 'Enter' || k === ' ') { act('pass'); return done(); } break;
+    case 'pass': if (isConfirm) return go('pass'); break;
     case 'roll':
-      if (k === ' ' || lower === 'r' || k === 'Enter') { act('roll'); return done(); }
-      if (lower === 't') { act('trolley-open'); return done(); }
-      if (lower === 'e') { act('express'); return done(); }
+      if (isConfirm || lower === 'r') return go('roll');
+      if (lower === 't') return go('trolley-open');
+      if (lower === 'e') return go('express');
       break;
     case 'choose':
       if (k.startsWith('Arrow')) {
-        Game.selectDest(k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1);
+        Game.selectDest(dir);
         const row = $('#panel .dest.sel:enabled');
         if (row) UI.revealControl(row);
         return done();
       }
-      if (k === 'Enter' || k === ' ') { Game.choose(); return done(); }
-      if (lower === 'r') { act('reroll'); return done(); }
+      if (isConfirm) { Game.choose(); return done(); }
+      if (lower === 'r') return go('reroll');
       if (/^[1-9]$/.test(k) && +k <= t.dests.length) { if (now - ui.listAt >= gm) Game.choose(t.dests[+k - 1].node); return done(); }
       break;
     case 'question': {
       const q = st.question; const i = answerKey(lower);
       if (i >= 0 && !q.removed.includes(i)) {
         if ((/^[1-4]$/.test(k) || (lower === 'a' && allInQ === q)) && now - ui.revealGuardAt < gm) return done();
-        act('answer', i); return done();
+        return go('answer', i);
       }
-      if (lower === 'f') { act('lifeline'); return done(); }
+      if (lower === 'f') return go('lifeline');
       break;
     }
     case 'feedback': case 'postcard': case 'orderResult': case 'jury': case 'summit': case 'stuck': case 'skipped':
-      if (k === 'Enter' || k === ' ') { act('proceed'); return done(); }
-      if (lower === 's' && t.phase === 'summit') { act('summit-redraw'); return done(); }
+      if (isConfirm) return go('proceed');
+      if (lower === 's' && t.phase === 'summit') return go('summit-redraw');
       break;
-    case 'vent': if (lower === 'y') { act('vent', '1'); return done(); } if (lower === 'n') { act('vent', '0'); return done(); } break;
+    case 'vent': if (lower === 'y') return go('vent', '1'); if (lower === 'n') return go('vent', '0'); break;
     case 'wager':
-      if (k.startsWith('Arrow')) { stepControl($m(), k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1); return done(); }
-      if (/^[0-9]$/.test(k) && +k <= Game.usualWagerCap(p)) { act('wager', k); return done(); }
+      if (k.startsWith('Arrow')) { stepControl($m(), dir); return done(); }
+      if (/^[0-9]$/.test(k) && +k <= Game.usualWagerCap(p)) return go('wager', k);
       if (lower === 'a' && Game.wagerCap(p) > Game.usualWagerCap(p)) { act('wager', String(Game.wagerCap(p))); allInQ = st.question; return done(); } // all in on a Grand Tour (S3-14)
       break;
     case 'order': if (/^[1-3]$/.test(k)) { if (pOk) act('order-pick', +k - 1); return done(); } break;
@@ -1468,7 +1488,7 @@ function setAndroid(on) {
 
 // ---------- test hooks ----------
 function publicState() {
-  const st = G.state; const t = st.trail;
+  const st = G.state, t = st.trail, v = R.view, ae = document.activeElement, to = v.travelOffer;
   return JSON.parse(JSON.stringify({
     scene: st.scene, mode: st.mode, settings: st.settings, asked: st.asked,
     trail: t ? { target: t.target, qdiff: Game.qdiffOf(t), timerStart: t.timerStart ?? null, timerMixed: t.timerMixed === true, timer: Game.trailTimer(t), round: t.round, turn: t.turn, phase: t.phase, roll: t.roll, rollSeq: t.rollSeq || 0, rerolled: t.rerolled, sel: t.sel,
@@ -1482,9 +1502,9 @@ function publicState() {
     say: G.say,
     ui: {
       held: G.paused, framePending: frameId !== null, waits: Game.waits(), aiPlan: Game.pendingPlan(), rng: G.rng.state,
-      motion: { poses: R.view.tok, particles: R.view.particles.length, particleCap: R.MAX_PARTICLES, rings: R.view.particles.filter(p => p.kind === 'ring').length,
-        animations: R.view.anims.length, moving: !!R.view.journey, dirty: !!R.view.dirty, rev: R.view.rev | 0, paintedRev: R.view.paintedRev | 0, cam: R.view.cam },
-      ceremony: !!ui.journalCeremony, dailyOffer: ui.dailyOffer ? { ...ui.dailyOffer } : null, gaugeKey: ui.gaugeKey || null, rings: R.view.ringAlpha, ringFirst: R.view.ringFirst, choiceScrim: R.view.choiceScrim || 0, frames: fpsFrames, draws: R.view.draws | 0, cacheBuilds: R.view.cacheBuilds, cacheWidth: R.view.cache ? R.view.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (ms() - ui.revealGuardAt))), listAt: ui.listAt, promptAt: ui.promptAt, tip: R.view.tip ? { id: R.view.tip.id, text: R.view.tip.text } : null, nudge: R.view.nudge ? R.view.nudge.id : null, fx: { ...R.view.fx }, bubble: R.view.bubble ? R.view.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, crash: !!ui.crash, travelPreview: R.view.travelOffer ? { kind: R.view.travelOffer.kind, from: R.view.travelOffer.from, options: R.view.travelOffer.options.slice(), selected: R.view.travelOffer.selected } : null, camera: R.view.mode, reduced: R.view.reduced, theme: document.body.dataset.theme, dusk: R.view.duskA, duskGliding: R.view.duskGliding, focus: document.activeElement ? (document.activeElement.dataset.key || document.activeElement.id || document.activeElement.tagName) : null },
+      motion: { poses: v.tok, particles: v.particles.length, particleCap: R.MAX_PARTICLES, rings: v.particles.filter(p => p.kind === 'ring').length,
+        animations: v.anims.length, moving: !!v.journey, dirty: !!v.dirty, rev: v.rev | 0, paintedRev: v.paintedRev | 0, cam: v.cam },
+      ceremony: !!ui.journalCeremony, dailyOffer: ui.dailyOffer ? { ...ui.dailyOffer } : null, gaugeKey: ui.gaugeKey || null, rings: v.ringAlpha, ringFirst: v.ringFirst, choiceScrim: v.choiceScrim || 0, frames: fpsFrames, draws: v.draws | 0, cacheBuilds: v.cacheBuilds, cacheWidth: v.cache ? v.cache.width : 0, pathBuilds: R.pathStats().builds, keyGuard: keyGuardLeft(), keyGuardMs: keyGuardMs(), revealAt: ui.revealAt, revealGuard: Math.max(0, Math.round(keyGuardMs() - (ms() - ui.revealGuardAt))), listAt: ui.listAt, promptAt: ui.promptAt, tip: v.tip ? { id: v.tip.id, text: v.tip.text } : null, nudge: v.nudge ? v.nudge.id : null, fx: { ...v.fx }, bubble: v.bubble ? v.bubble.text : null, modal: ui.modal, menu: ui.menuOpen, crash: !!ui.crash, travelPreview: to ? { kind: to.kind, from: to.from, options: to.options.slice(), selected: to.selected } : null, camera: v.mode, reduced: v.reduced, theme: document.body.dataset.theme, dusk: v.duskA, duskGliding: v.duskGliding, focus: ae ? (ae.dataset.key || ae.id || ae.tagName) : null },
     bank: BANK.length, storage: G.save.ok, audio: { ...audioStats },
     art: { enabled: ART.enabled, pending: ART.pending, failed: ART.failed.slice(), loaded: Object.keys(ART.imgs).filter((k) => ART.imgs[k].ok), states: Object.fromEntries(Object.entries(ART.imgs).map(([k, r]) => [k, r.state])) },
   }));
@@ -1553,12 +1573,15 @@ window.__game = {
       case 'adj': return ADJ[args[0]].slice();
       case 'aiSample': return Game.aiAccuracySample(args[0], args[1], args[2]);
       // board geometry for tests: node positions and radii (board units), and a node's position on screen (CSS px)
-      case 'geo': return { w: BOARD_W, h: BOARD_H, squash: BOARD_SQUASH, horizon: GEO_META && GEO_META.horizon || 0, tracks: GEO_META ? GEO_META.tracks || [] : [],
-        edges: GEO_META ? GEO_META.edges : [], nodes: NODES.map((n) => ({ x: n.x, y: n.y, r: R.spaceR(n), drawR: R.drawSpaceR(n), type: n.type })),
-        plates: (R.view.plateBoxes || []).map((b) => ({ ...b })),
-        plateRects: (R.view.plateBoxes || []).map((b) => { const mx = b.key === 'credits' ? 2 : 5, my = b.key === 'credits' ? 2 : 3; const [l, tp] = R.worldToScreen(b.x - b.w / 2 - mx, b.y - b.h / 2 - my); const [r, bt] = R.worldToScreen(b.x + b.w / 2 + mx, b.y + b.h / 2 + my); return { key: b.key, text: b.text, l, t: tp, r, b: bt }; }),
-        travelMarks: R.view.travelMarks ? { tickets: R.view.travelMarks.tickets.map((m) => ({ ...m })), checks: R.view.travelMarks.checks.map((m) => ({ ...m })), uncollected: (R.view.travelMarks.uncollected || []).map((m) => ({ ...m })), beacons: (R.view.travelMarks.beacons || []).map((m) => ({ ...m })) } : { tickets: [], checks: [], uncollected: [], beacons: [] },
-        steamSources: R.STEAM_SRC(), thermalVents: THERMAL_VENTS.slice(), coldSpringPair: COLD_SPRING_PAIR.slice(), hasTrack: !!R.view.hasTrack, trailGate: R.view.trailGate ? { ...R.view.trailGate } : null, tip: R.view.tipBox || null, bubble: R.view.bubbleBox || null, stacks: R.view.stackCues || [] };
+      case 'geo': {
+        const v = R.view, tm = v.travelMarks, cp = (a) => (a || []).map((m) => ({ ...m })), pb = v.plateBoxes || [];
+        return { w: BOARD_W, h: BOARD_H, squash: BOARD_SQUASH, horizon: GEO_META?.horizon || 0, tracks: GEO_META?.tracks || [],
+          edges: GEO_META?.edges, nodes: NODES.map((n) => ({ x: n.x, y: n.y, r: R.spaceR(n), drawR: R.drawSpaceR(n), type: n.type })),
+          plates: cp(pb),
+          plateRects: pb.map((b) => { const mx = b.key === 'credits' ? 2 : 5, my = b.key === 'credits' ? 2 : 3; const [l, tp] = R.worldToScreen(b.x - b.w / 2 - mx, b.y - b.h / 2 - my); const [r, bt] = R.worldToScreen(b.x + b.w / 2 + mx, b.y + b.h / 2 + my); return { key: b.key, text: b.text, l, t: tp, r, b: bt }; }),
+          travelMarks: { tickets: cp(tm?.tickets), checks: cp(tm?.checks), uncollected: cp(tm?.uncollected), beacons: cp(tm?.beacons) },
+          steamSources: R.STEAM_SRC(), thermalVents: THERMAL_VENTS.slice(), coldSpringPair: COLD_SPRING_PAIR.slice(), hasTrack: !!v.hasTrack, trailGate: v.trailGate ? { ...v.trailGate } : null, tip: v.tipBox || null, bubble: v.bubbleBox || null, stacks: v.stackCues || [] };
+      }
       case 'tokenLayout': return t ? R.tokenLayout(t).map((it) => ({ id: it.p.id, seat: it.seat, shape: it.p.shape, act: it.act, x: it.x, y: it.y, scale: it.scale, lift: it.lift, lean: it.lean, sq: it.sq, warpScale: it.warpScale, owner: it.owner, travelKind: it.travelKind, groupSize: it.groupSize })) : [];
       case 'particles': return R.view.particles.map((q) => ({ x: q.x, y: q.y, vx: q.vx, vy: q.vy, life: q.life, max: q.max, kind: q.kind, c: q.c, s: q.s, g: q.g }));
       case 'nudge': { const nu = R.view.nudge; return nu && NODES[nu.id] ? { id: nu.id, age: R.view.time - nu.at, ...R.nudgeRadius(NODES[nu.id], R.view.time - nu.at) } : null; }
