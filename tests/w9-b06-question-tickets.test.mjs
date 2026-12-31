@@ -102,9 +102,9 @@ export const tests = [
         t.equal(pre.balTag, 'SPAN', `${theme} pre: .qbal is read-only span inside .qhead`);
         t.equal(pre.balText, '3 tickets', `${theme} pre: .qhead visibly shows "3 tickets"`);
         t.equal(pre.balAria, '3 tickets available', `${theme} pre: .qbal aria-label announces available tickets`);
-        // Right-aligned on same single flex row with 0px height increase vs baseline (desktop 32/475, 320x568 20/255).
+        // Right-aligned on same single flex row with 0px height increase vs baseline (desktop 32/475, 320x568 20/259.5 unclipped after W6-S4-01 removed the 21px spurious More below bar).
         const maxHeadH = mobile ? 20.5 : 32.5;
-        const maxCardH = mobile ? 255.5 : 475.5;
+        const maxCardH = mobile ? 260.5 : 475.5;
         t.expect(pre.head && pre.head.height <= maxHeadH, `${theme} pre: .qhead stays single-row 0px increase (h=${pre.head?.height?.toFixed(1)} <= ${maxHeadH})`);
         t.expect(pre.card && pre.card.height <= maxCardH, `${theme} pre: .qcard 0px height increase (h=${pre.card?.height?.toFixed(1)} <= ${maxCardH})`);
         t.expect(pre.bal && pre.bal.right <= pre.head.right + 0.5 && pre.bal.left > pre.head.left + pre.head.width * 0.45,

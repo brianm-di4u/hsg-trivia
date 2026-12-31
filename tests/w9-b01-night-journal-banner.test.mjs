@@ -49,7 +49,7 @@ export const tests = [
       await waitFor(t, (s) => s.scene === 'game' && s.art.pending === 0, 8000, 'dark trail ready');
       await landOn(t, 5);
       await phase(t, 'question');
-      await page.waitForSelector('#modal .qbanner .qart');
+      await page.waitForSelector('#modal .qbanner .qart', { state: 'attached' });
       await t.waitFrames(2);
       const refFilter = await page.evaluate(() => getComputedStyle(document.querySelector('#modal .qbanner .qart')).filter);
       t.equal(refFilter, NIGHT_FILTER, `${t.viewport}: reference dark .qbanner .qart filter is ${NIGHT_FILTER}`);

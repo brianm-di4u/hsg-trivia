@@ -451,7 +451,7 @@ body[data-theme="dark"] :is(.mcard:not(.passport, .trolley-list), .page-card:not
 .qcard .qtools { margin-top: 8px; }
 .qcard .qtools .btn { line-height: 1.15; padding-inline: 6px; }
 :is(#modal.dock, .quiz-wrap) .qcard .qbanner {
-  display: block; height: max(112px, 7rem); margin: 6px 0 0; border-radius: 8px;
+  height: max(112px, 7rem); margin: 6px 0 0; border-radius: 8px;
 }
 .qcard .qcap { max-width: calc(100% - 20px); }
 .qcard .fb { margin: 0 0 10px; padding: 6px 8px; }
