@@ -1140,66 +1140,42 @@ export function frame(dt, st, held = false) {
 // honoring LEGACY-CD-WF3-02 and LEGACY-CD-WF3-04). Uses non-overlapping directional bands (1.0x pixel fill)
 // rather than a full-viewport per-pixel linearGradient shader so software 2x rendering stays smooth.
 function drawDuskGlide(ctx, liveGrade, bakedGrade) {
-  const delta = liveGrade - bakedGrade;
-  if (Math.abs(delta) < 0.004) return;
-  const [wx0, wy0] = screenToWorld(0, 0);
-  const [wx1, wy1] = screenToWorld(view.w, view.h);
-  const x0 = Math.max(0, Math.min(BW, wx0)), y0 = Math.max(0, Math.min(BH, wy0));
-  const x1 = Math.max(0, Math.min(BW, wx1)), y1 = Math.max(0, Math.min(BH, wy1));
+  const delta = liveGrade - bakedGrade, { max: X, min: N, abs: A } = Math;
+  if (A(delta) < 0.004) return;
+  const [wx0, wy0] = screenToWorld(0, 0), [wx1, wy1] = screenToWorld(view.w, view.h);
+  const x0 = cl(wx0, 0, BW), y0 = cl(wy0, 0, BH), x1 = cl(wx1, 0, BW), y1 = cl(wy1, 0, BH);
   if (x1 <= x0 || y1 <= y0) return;
-  const bands = 16;
-  const stepY = (y1 - y0) / bands;
+  const bands = 16, stepY = (y1 - y0) / bands;
   ctx.save();
   if (delta > 0) {
-    const d = Math.min(1, delta);
-    const golden = Math.max(0, 1 - Math.abs(2 * liveGrade - 1));
-    const nightMix = Math.max(0, Math.min(1, (liveGrade - 0.50) / 0.35));
-    const topStop = [14, 20, 52, 0.54 * d + 0.10 * golden * d];
-    const midStop = [20, 26, 56, 0.38 * d];
-    const botStop = [
-      48 + (24 - 48) * nightMix,
-      46 + (32 - 46) * nightMix,
-      62 + (64 - 62) * nightMix,
-      (0.16 * d) * (1 - nightMix) + (0.34 * d) * nightMix,
-    ];
+    const d = N(1, delta), golden = X(0, 1 - A(2 * liveGrade - 1)), nm = cl((liveGrade - 0.5) / 0.35, 0, 1);
+    const topS = [14, 20, 52, 0.54 * d + 0.1 * golden * d], midS = [20, 26, 56, 0.38 * d];
+    const botS = [48 - 24 * nm, 46 - 14 * nm, 62 + 2 * nm, d * (0.16 + 0.18 * nm)];
     for (let i = 0; i < bands; i++) {
-      const sy0 = y0 + i * stepY;
-      const sy1 = i === bands - 1 ? y1 : y0 + (i + 1) * stepY;
-      const u = Math.max(0, Math.min(1, ((sy0 + sy1) * 0.5) / BH));
-      ctx.fillStyle = u <= 0.55 ? mixRgba(topStop, midStop, u / 0.55) : mixRgba(midStop, botStop, (u - 0.55) / 0.45);
+      const sy0 = y0 + i * stepY, sy1 = i === 15 ? y1 : sy0 + stepY, u = cl((sy0 + sy1) * 0.5 / BH, 0, 1);
+      ctx.fillStyle = u <= 0.55 ? mixRgba(topS, midS, u / 0.55) : mixRgba(midS, botS, (u - 0.55) / 0.45);
       ctx.fillRect(x0, sy0, x1 - x0, sy1 - sy0);
     }
   } else {
-    const lift = Math.min(0.45, -delta);
-    const topStop = [232, 216, 184, 0.12 * lift];
-    const botStop = [255, 232, 176, 0.28 * lift];
+    const lift = N(0.45, -delta), topS = [232, 216, 184, 0.12 * lift], botS = [255, 232, 176, 0.28 * lift];
     for (let i = 0; i < bands; i++) {
-      const sy0 = y0 + i * stepY;
-      const sy1 = i === bands - 1 ? y1 : y0 + (i + 1) * stepY;
-      const u = Math.max(0, Math.min(1, ((sy0 + sy1) * 0.5) / BH));
-      ctx.fillStyle = mixRgba(topStop, botStop, u);
+      const sy0 = y0 + i * stepY, sy1 = i === 15 ? y1 : sy0 + stepY;
+      ctx.fillStyle = mixRgba(topS, botS, cl((sy0 + sy1) * 0.5 / BH, 0, 1));
       ctx.fillRect(x0, sy0, x1 - x0, sy1 - sy0);
     }
   }
   const tt = towerTopY();
   if (tt && liveGrade >= 0.4) {
-    const liveLantern = Math.min(1, (liveGrade - 0.35) / 0.65);
-    const bakedLantern = bakedGrade >= 0.4 ? Math.min(1, (bakedGrade - 0.35) / 0.65) : 0;
-    const addLantern = Math.max(0, liveLantern - bakedLantern);
-    if (addLantern > 0.02) {
+    const addL = X(0, N(1, (liveGrade - 0.35) / 0.65) - (bakedGrade >= 0.4 ? N(1, (bakedGrade - 0.35) / 0.65) : 0));
+    if (addL > 0.02) {
       const [tx, ty] = tt;
       if (tx + 78 >= x0 && tx - 78 <= x1 && ty + 78 >= y0 && ty - 78 <= y1) {
-        ctx.beginPath();
-        ctx.rect(x0, y0, x1 - x0, y1 - y0);
-        ctx.clip();
+        ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
         const lg = ctx.createRadialGradient(tx, ty, 3, tx, ty, 78);
-        lg.addColorStop(0, `rgba(255,214,132,${(0.24 * addLantern).toFixed(3)})`);
-        lg.addColorStop(0.45, `rgba(255,176,84,${(0.09 * addLantern).toFixed(3)})`);
+        lg.addColorStop(0, `rgba(255,214,132,${(0.24 * addL).toFixed(3)})`);
+        lg.addColorStop(0.45, `rgba(255,176,84,${(0.09 * addL).toFixed(3)})`);
         lg.addColorStop(1, 'rgba(255,176,84,0)');
-        ctx.fillStyle = lg;
-        ctx.beginPath();
-        ctx.arc(tx, ty, 78, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(tx, ty, 78, 0, Math.PI * 2); ctx.fill();
       }
     }
   }
@@ -1496,8 +1472,13 @@ function markSlot(x, y, rx, sz, bx, own = -1, star = false) {
   let bs, lo = Infinity;
   const v = view, M = Math, ov = (a, b, s, q) => M.max(0, M.min(a + s, q.r) - M.max(a - s, q.l)) * M.max(0, M.min(b + s, q.b) - M.max(b - s, q.t));
   const so = (a, b) => [a + (a >= x - 2 ? 7.2 : -7.2), b + (b <= y + 2 ? -7.2 : 7.2)];
+  const fr = own >= 0 && NODES[own] ? M.max(4, spaceR(NODES[own]) * baseScale() * v.cam.z * 0.85) : 0;
   const tr = (a, b, ex = 0) => {
     let k = a < sz || b < sz || a > v.w - sz || b > v.h - sz ? 1e5 : 0;
+    if (fr) {
+      const ux = a - x, uy = b - y, d = M.hypot(ux, uy), dn = M.hypot(ux / fr, uy / (fr * SQ));
+      if (dn <= 1.05 || d < sz + 1.5) k += (M.max(1.05 - dn, (sz + 1.5 - d) / sz) + 1) * 1e4;
+    }
     const sp = star ? so(a, b) : 0;
     if (sp && (sp[0] < 5 || sp[1] < 5 || sp[0] > v.w - 5 || sp[1] > v.h - 5)) k += 1e5;
     for (const q of bx) {
