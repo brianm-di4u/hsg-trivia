@@ -60,6 +60,7 @@ const pts = (n) => Number(n).toLocaleString('en-US');
 const timerWords = (s) => (s ? s + ' s timer' : 'no timer');
 // A best score with what it was made of, for the results: "1,820 (8 of 10, 30 s timer)" (S3-12).
 const bestWords = (n, m) => pts(n) + (m ? ` (${m.right} of ${m.total}, ${timerWords(m.timer)})` : '');
+const fastestWords = (m) => m ? `${m.table === 'solo' ? 'Solo' : 'vs ' + m.table.split('-').map((r) => (r === 'human' ? 'Human' : LEVEL_NAMES[r])).join(', ')}, ${Game.QDIFF[m.difficulty]?.label || m.difficulty}, ${m.timer === 'mixed' ? 'mixed timer' : timerWords(m.timer === 'off' ? 0 : +m.timer)}` : '';
 // A date for a person: "Nov 12" (the saved and shared forms stay 2026-11-12).
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const dayWords = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m && MONTHS[+m[2] - 1] ? `${MONTHS[+m[2] - 1]} ${+m[3]}` : String(iso || ''); };
@@ -150,60 +151,36 @@ function invalidateRegionFor(el) {
   if (!el) return;
   if (el.closest('#panel')) last.panel = '';
   else if (el.closest('#modal')) last.modal = '';
-  else {
-    const sc = el.closest('[id^="scene-"]');
-    if (sc) last[sc.id.slice(6)] = '';
-  }
+  else { const sc = el.closest('[id^="scene-"]'); if (sc) last[sc.id.slice(6)] = ''; }
 }
 function swapCanvas(im, cls, size, data) {
   const cv = document.createElement('canvas');
-  cv.className = cls; cv.width = cv.height = size * 2;
-  cv.style.width = cv.style.height = size + 'px';
-  Object.assign(cv.dataset, data);
-  attr(cv, 'aria-hidden', 'true');
-  im.replaceWith(cv);
-  return cv;
+  cv.className = cls; cv.width = cv.height = size * 2; cv.style.width = cv.style.height = size + 'px';
+  Object.assign(cv.dataset, data); attr(cv, 'aria-hidden', 'true'); im.replaceWith(cv); return cv;
 }
 function replaceImgWithFallback(im) {
-  const parent = im.parentElement;
-  if (!parent) return;
+  const parent = im.parentElement; if (!parent) return;
   invalidateRegionFor(parent);
   if (im.classList.contains('pawn')) {
-    const size = Math.max(12, Number(im.dataset.artSize) || Number(im.getAttribute('height')) || 22);
-    const cv = swapCanvas(im, 'tok', size, { shape: im.dataset.shape || TOKEN_SHAPES[0], tcolor: im.dataset.tcolor || TOKEN_COLORS[0] });
+    const cv = swapCanvas(im, 'tok', Math.max(12, Number(im.dataset.artSize) || Number(im.getAttribute('height')) || 22), { shape: im.dataset.shape || TOKEN_SHAPES[0], tcolor: im.dataset.tcolor || TOKEN_COLORS[0] });
     const shapeEl = parent.closest('.pass-who')?.querySelector('.pass-shape');
     if (shapeEl) shapeEl.textContent = shapeLabel({ shape: cv.dataset.shape });
-    paintCanvases(parent);
-    return;
+    return paintCanvases(parent);
   }
   if (im.classList.contains('stampimg')) {
-    const size = Math.max(24, Number(im.dataset.artSize) || Number(im.getAttribute('width')) || 92);
-    swapCanvas(im, 'stampc', size, { d: im.dataset.d || 'row', have: im.dataset.have || '1' });
-    paintCanvases(parent);
-    return;
+    swapCanvas(im, 'stampc', Math.max(24, Number(im.dataset.artSize) || Number(im.getAttribute('width')) || 92), { d: im.dataset.d || 'row', have: im.dataset.have || '1' });
+    return paintCanvases(parent);
   }
-  const qbanner = im.closest('.qbanner');
-  if (qbanner) { qbanner.closest('.qcard')?.classList.remove('has-art'); qbanner.remove(); return; }
-  const wrap = im.closest('.title-art, .mbanner, .win-art');
-  if (wrap) { wrap.remove(); return; }
-  const here = im.closest('.here');
-  if (here) { here.classList.add('no-art'); im.remove(); return; }
-  im.remove();
+  const qb = im.closest('.qbanner');
+  if (qb) { qb.closest('.qcard')?.classList.remove('has-art'); return qb.remove(); }
+  const wp = im.closest('.title-art, .mbanner, .win-art'); if (wp) return wp.remove();
+  im.closest('.here')?.classList.add('no-art'); im.remove();
 }
-function onDomArtSettle(name, ok) {
-  if (ok || typeof document === 'undefined') return;
-  for (const im of [...document.querySelectorAll(`img[data-art="${CSS.escape(name)}"]`)]) replaceImgWithFallback(im);
-}
-Assets.onLoad(onDomArtSettle);
-if (typeof document !== 'undefined') {
-  document.addEventListener('error', (e) => {
-    const im = e.target;
-    if (!(im instanceof HTMLImageElement) || !im.dataset.art) return;
-    const key = im.dataset.art;
-    Assets.fail(key);
-    if (im.isConnected) replaceImgWithFallback(im);
-  }, true);
-}
+Assets.onLoad((name, ok) => { if (!ok && typeof document !== 'undefined') for (const im of [...document.querySelectorAll(`img[data-art="${CSS.escape(name)}"]`)]) replaceImgWithFallback(im); });
+if (typeof document !== 'undefined') document.addEventListener('error', (e) => {
+  const im = e.target; if (!(im instanceof HTMLImageElement) || !im.dataset.art) return;
+  Assets.fail(im.dataset.art); if (im.isConnected) replaceImgWithFallback(im);
+}, true);
 
 // The DOM's small drawn icons, painted again after the browser lost and restored its canvases (main.js, render.js watchContext).
 export const repaintIcons = () => paintCanvases(document.body);
@@ -256,32 +233,22 @@ export function previewTravelStop(id, { say = false, pan = true } = {}) {
   return true;
 }
 
-export function resetGauge() {
-  ui.gaugeKey = null;
-  ui.gaugeDone = false;
-}
-export function settleGauge() {
-  ui.gaugeDone = true;
-  if (typeof document !== 'undefined') document.querySelector('#panel svg.gauge.spin')?.classList.remove('spin');
-}
-if (typeof document !== 'undefined') {
-  document.addEventListener('animationend', (e) => {
-    if (e.animationName !== 'needle') return;
-    const svg = e.target?.closest?.('svg.gauge[data-roll-key]');
-    if (!svg) return;
-    if (svg.dataset.rollKey === ui.gaugeKey) ui.gaugeDone = true;
-    svg.classList.remove('spin');
-  });
-}
-function patchSiblings(liveParent, liveAnchor, nextParent, nextAnchor) {
-  while (liveAnchor.previousSibling) liveAnchor.previousSibling.remove();
-  while (liveAnchor.nextSibling) liveAnchor.nextSibling.remove();
-  const before = document.createDocumentFragment();
-  while (nextParent.firstChild && nextParent.firstChild !== nextAnchor) before.appendChild(nextParent.firstChild);
-  liveParent.insertBefore(before, liveAnchor);
-  const after = document.createDocumentFragment();
-  while (nextAnchor.nextSibling) after.appendChild(nextAnchor.nextSibling);
-  liveParent.appendChild(after);
+export const resetGauge = () => { ui.gaugeKey = null; ui.gaugeDone = false; };
+export const settleGauge = () => { ui.gaugeDone = true; if (typeof document !== 'undefined') $('#panel svg.gauge.spin')?.classList.remove('spin'); };
+if (typeof document !== 'undefined') document.addEventListener('animationend', (e) => {
+  if (e.animationName !== 'needle') return;
+  const svg = e.target?.closest?.('svg.gauge[data-roll-key]'); if (!svg) return;
+  if (svg.dataset.rollKey === ui.gaugeKey) ui.gaugeDone = true;
+  svg.classList.remove('spin');
+});
+function patchSiblings(lp, la, np, na) {
+  while (la.previousSibling) la.previousSibling.remove();
+  while (la.nextSibling) la.nextSibling.remove();
+  const bf = document.createDocumentFragment(), af = document.createDocumentFragment();
+  while (np.firstChild && np.firstChild !== na) bf.appendChild(np.firstChild);
+  lp.insertBefore(bf, la);
+  while (na.nextSibling) af.appendChild(na.nextSibling);
+  lp.appendChild(af);
 }
 function write(el, html, key) {
   if (!el) return false;
@@ -315,29 +282,21 @@ function setLiveFlag(key, on, text) {
   const w = live.querySelector(`[data-${key}]`);
   if (!on) return void w?.remove();
   if (w) return;
-  const s = document.createElement('span');
-  s.dataset[key] = ''; s.textContent = text; live.prepend(s);
+  const s = document.createElement('span'); s.dataset[key] = ''; s.textContent = text; live.prepend(s);
 }
 export const announceStorageFailure = (on) => setLiveFlag('save', on, 'Progress is not being saved in this browser. ');
 export const announceNewerSave = (on) => setLiveFlag('newer', on, NEWER_SAVE_NOTE + ' ');
-let announceTimer = 0;
-const announceQueue = [];
+let announceTimer = 0; const announceQueue = [];
 export function announce(msg) {
-  const live = $('#live');
-  if (!live) return;
-  const text = String(msg);
-  const clear = () => { if (live.lastChild?.nodeType === Node.TEXT_NODE) live.lastChild.remove(); };
-  if (!announceTimer) clear();
-  if (announceQueue[announceQueue.length - 1] !== text) announceQueue.push(text);
+  const live = $('#live'); if (!live) return;
+  const text = String(msg), clr = () => { if (live.lastChild?.nodeType === Node.TEXT_NODE) live.lastChild.remove(); };
+  if (!announceTimer) clr();
+  if (announceQueue.at(-1) !== text) announceQueue.push(text);
   if (announceQueue.length > 8) announceQueue.shift();
   if (announceTimer) return;
   const flush = () => {
-    announceTimer = 0;
-    const next = announceQueue.shift();
-    if (next === undefined) return;
-    clear();
-    live.append(next);
-    if (announceQueue.length) announceTimer = setTimeout(flush, 30);
+    announceTimer = 0; const nx = announceQueue.shift(); if (nx === undefined) return;
+    clr(); live.append(nx); if (announceQueue.length) announceTimer = setTimeout(flush, 30);
   };
   announceTimer = setTimeout(flush, 30);
 }
@@ -1099,27 +1058,18 @@ function menuHTML() {
 const quizTitle = (qz) => (qz.kind === 'daily' ? `Daily Challenge · ${dayWords(qz.date)}` : qz.kind === 'era' ? `Era Express · ${esc((ERA_MODES.find((m) => m.id === qz.era) || {}).label || '')}` : 'Quick 10');
 const achLine = (id) => { const a = ACH[id], u = achUnlocks(a); return `Achievement: ${a.name}. ${a.text}${u ? ` Unlocked ${u}.` : ''}`; };
 function quizHistory(qz) {
-  const names = [];
-  const marks = Array.from({ length: qz.total }, (_, i) => {
-    const result = qz.results[i];
-    const current = i === qz.idx;
-    const state = result ? (result.correct ? 'correct' : 'wrong') : current ? 'current' : 'upcoming';
-    names.push(`${i + 1} ${state}${current && result ? ', current' : ''}`);
-    return `<span class="${state}${current ? ' cur' : ''}" aria-hidden="true">${result ? (result.correct ? '✔' : '✘') : ''}</span>`;
+  const names = [], marks = Array.from({ length: qz.total }, (_, i) => {
+    const r = qz.results[i], cur = i === qz.idx, st = r ? (r.correct ? 'correct' : 'wrong') : cur ? 'current' : 'upcoming';
+    names.push(`${i + 1} ${st}${cur && r ? ', current' : ''}`);
+    return `<span class="${st}${cur ? ' cur' : ''}" aria-hidden="true">${r ? (r.correct ? '✔' : '✘') : ''}</span>`;
   });
   return `<div class="dots" role="img" aria-label="Questions · ${names.join(' · ')}">${marks.join('')}</div>`;
 }
-
 function quizHTML() {
-  const qz = G.state.quiz; const q = G.state.question; if (!qz || !q) return '';
-  const tint = qz.kind === 'era' ? qz.era : 'any';
+  const qz = G.state.quiz, q = G.state.question; if (!qz || !q) return '';
   const top = `<div class="quiz-top"><span class="qt-title">${quizTitle(qz)}</span><span class="qt-prog" aria-label="Question ${qz.idx + 1} of ${qz.total}">${qz.idx + 1} / ${qz.total}</span><span class="qt-score">${pts(qz.score)} pts${qz.streak > 1 ? ` · streak ${qz.streak}` : ''}</span></div>`;
   const intro = `${qz.practice ? '<p class="practice">Practice (not counted)</p>' : ''}${quizHistory(qz)}${saveWarn()}`;
-  return `<div class="quiz-wrap" data-era="${tint}">
-    ${top}
-    ${questionCardHTML(q, { intro })}
-    ${q.chosen !== null ? `<div class="mfoot">${btn('quiz-next', qz.idx + 1 >= qz.total ? 'See results' : 'Next question', { cls: 'primary', hint: 'Enter', auto: true })}</div>` : `<div class="mfoot">${btn('quiz-quit', 'Quit', { cls: 'ghost small' })}</div>`}
-  </div>`;
+  return `<div class="quiz-wrap" data-era="${qz.kind === 'era' ? qz.era : 'any'}">${top}${questionCardHTML(q, { intro })}${q.chosen !== null ? `<div class="mfoot">${btn('quiz-next', qz.idx + 1 >= qz.total ? 'See results' : 'Next question', { cls: 'primary', hint: 'Enter', auto: true })}</div>` : `<div class="mfoot">${btn('quiz-quit', 'Quit', { cls: 'ghost small' })}</div>`}</div>`;
 }
 
 // A line for how a quiz went, on the postcard header of its results (S4-07).
@@ -1207,7 +1157,7 @@ function winRecordHTML() {
   if (!lr) return '';
   const lines = [];
   for (const b of lr.best || []) {
-    if (b.kind === 'fastest') lines.push(b.prev ? `New personal best: fastest ${TARGET_NAMES[b.target]} win, ${plural(b.rounds, 'round')} (was ${b.prev}).` : `First ${TARGET_NAMES[b.target]} win on record: ${plural(b.rounds, 'round')}.`);
+    if (b.kind === 'fastest') { const fw = fastestWords(b.meta), ctx = fw ? ` (${fw})` : ''; lines.push(b.prev ? `New personal best: fastest ${TARGET_NAMES[b.target]} win, ${plural(b.rounds, 'round')}${ctx} (was ${b.prev}).` : `First ${TARGET_NAMES[b.target]} win on record: ${plural(b.rounds, 'round')}${ctx}.`); }
     if (b.kind === 'star') lines.push(`New Summit star: ${TARGET_NAMES[b.target]} against ${LEVEL_NAMES[b.level]} travelers.`);
   }
   for (const id of lr.earned || []) lines.push(achLine(id));
@@ -1238,7 +1188,7 @@ function recordHTML() {
   const tl = [['Games', st.games], ['Wins', st.wins], ['Win rate', pct(st.wins, st.games)], ['Longest streak', st.bestStreak], ['Stamps earned', st.stamps], ['Summits reached', st.summits]]
     .map(([k, v]) => `<li><strong>${v}</strong><span>${k}</span></li>`).join('');
   const lv = LEVELS.map(l => `<tr><th scope="row">${LEVEL_NAMES[l]}</th><td>${st.byLevel[l][0]}</td><td>${st.byLevel[l][1] - st.byLevel[l][0]}</td><td>${pct(st.byLevel[l][0], st.byLevel[l][1])}</td></tr>`).join('');
-  const fs = TARGET_SIZES.map(n => `<li><span>${TARGET_NAMES[n]} <small>${n} stamps</small></span><strong>${st.fastest[n] ? plural(st.fastest[n], 'round') : '—'}</strong></li>`).join('');
+  const fs = TARGET_SIZES.map(n => { const r = st.fastest[n], fw = r ? fastestWords(st.fastestMeta?.[n]) : ''; return `<li><span>${TARGET_NAMES[n]} <small>${n} stamps</small></span><strong>${r ? `${plural(r, 'round')}${fw ? ` <small>${esc(fw)}</small>` : ''}` : '—'}</strong></li>`; }).join('');
   const sr = (n, l) => { const ok = st.stars[n + ':' + l]; return `<span class="star${ok ? ' on' : ''}" role="img" aria-label="${TARGET_NAMES[n]} against ${LEVEL_NAMES[l]}: ${ok ? 'earned' : 'not yet'}">${ok ? '★' : '☆'}</span>`; };
   const ss = TARGET_SIZES.map(n => `<tr><th scope="row">${TARGET_NAMES[n]}</th>${LEVELS.map(l => `<td>${sr(n, l)}</td>`).join('')}</tr>`).join('');
   const sc = [['all', 'All modes'], ['trail', 'Trail only']].map(([id, lb]) => {
@@ -1277,66 +1227,34 @@ function recordHTML() {
 // protected surfaces (Passport, Warp, Choose, Summit, Record/Journal, Quiz, menus)
 // and play one synchronized sound + live announcement on first display.
 let toastQueue = [], toastBusy = false, toastExiting = false, toastTimer = 0, toastDelayTimer = 0, toastNow = null, toastShownAt = 0;
-const ACH_SEEN_RETIRE_MS = 1200;
-
-function docHidden() {
-  return typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden');
-}
-function pageHidden() {
-  return !!(ui.pageHidden || docHidden());
-}
-function toastTurnEpoch(st = G.state) {
-  const t = st?.trail;
-  if (!t) return null;
-  return { trip: t, round: t.round | 0, turn: t.turn | 0, rollSeq: t.rollSeq | 0 };
-}
-function sameTurnEpoch(a, b) {
-  return !!(a && b && a.trip === b.trip && a.round === b.round && a.turn === b.turn && a.rollSeq === b.rollSeq);
-}
-function isWrongFeedback(st = G.state) {
-  return st?.scene === 'game' && st.trail?.phase === 'feedback' && st.question?.correct === false;
-}
-function isGameplayInterrupt(st = G.state) {
-  const ph = st?.trail?.phase;
-  return st?.scene === 'game' && (TOAST_BLOCK_PH.includes(ph) || ph === 'moving' || ph === 'over' || isWrongFeedback(st));
-}
-function toastProtected() {
-  return pageHidden() || G.paused || toastOverlayBlocked();
-}
+const ACH_SEEN_RETIRE_MS = 1200, clrDelay = () => { clearTimeout(toastDelayTimer); toastDelayTimer = 0; }, clrToast = () => { clearTimeout(toastTimer); toastTimer = 0; }, isDep = (x) => x?.kind === 'departure' || x?.k === 'Departure';
+const docHidden = () => typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden');
+const pageHidden = () => !!(ui.pageHidden || docHidden());
+const toastTurnEpoch = (st = G.state) => (st?.trail ? { trip: st.trail, round: st.trail.round | 0, turn: st.trail.turn | 0, rollSeq: st.trail.rollSeq | 0 } : null);
+const sameTurnEpoch = (a, b) => !!(a && b && a.trip === b.trip && a.round === b.round && a.turn === b.turn && a.rollSeq === b.rollSeq);
+const isWrongFeedback = (st = G.state) => st?.scene === 'game' && st.trail?.phase === 'feedback' && st.question?.correct === false;
+const isGameplayInterrupt = (st = G.state) => { const ph = st?.trail?.phase; return st?.scene === 'game' && (TOAST_BLOCK_PH.includes(ph) || ph === 'moving' || ph === 'over' || isWrongFeedback(st)); };
+const toastProtected = () => pageHidden() || G.paused || toastOverlayBlocked();
 const TOAST_BLOCK_PH = ['summit', 'warp', 'pass', 'choose', 'order', 'orderResult', 'wager', 'jury', 'vent', 'question'];
 function toastOverlayBlocked() {
   const st = G.state, sc = st.scene;
-  return !!(docHidden() || ui.blocked || ui.crash || ui.saveConflict || ui.confirm || ui.menuOpen
-    || ['passport', 'trolley', 'routes'].includes(ui.modal)
-    || ['quiz', 'record', 'settings', 'help'].includes(sc)
-    || (sc === 'game' && TOAST_BLOCK_PH.includes(st.trail?.phase))
-    || isWrongFeedback(st));
+  return !!(docHidden() || ui.blocked || ui.crash || ui.saveConflict || ui.confirm || ui.menuOpen || ['passport', 'trolley', 'routes'].includes(ui.modal) || ['quiz', 'record', 'settings', 'help'].includes(sc) || (sc === 'game' && TOAST_BLOCK_PH.includes(st.trail?.phase)) || isWrongFeedback(st));
 }
 function pruneStaleAchievements() {
   if (!toastQueue.length) return;
-  const st = G.state, t = st?.trail, ep = toastTurnEpoch(st);
-  const wrongFb = isWrongFeedback(st);
-  const gameplayInt = isGameplayInterrupt(st);
-  toastQueue = toastQueue.filter((item) => {
-    if (item.kind !== 'achievement' || item.finish) return true;
-    if (item.originTrip && t && item.originTrip !== t) return false;
-    if (item.announced) {
-      if ((item.seenMs || 0) >= ACH_SEEN_RETIRE_MS) return false;
-      if (gameplayInt) return false;
-      if (item.suspendEpoch && (!ep || !sameTurnEpoch(item.suspendEpoch, ep))) return false;
-      return true;
-    }
-    if (item.originTrip && ep) {
-      if (wrongFb && (ep.rollSeq !== item.originRollSeq || st.question?.purpose === 'summit')) return false;
-      if (item.originRollSeq != null && ep.rollSeq > item.originRollSeq) return false;
-      if (item.originRound != null && ep.round > item.originRound + 1) return false;
+  const st = G.state, t = st?.trail, ep = toastTurnEpoch(st), wrongFb = isWrongFeedback(st), gi = isGameplayInterrupt(st);
+  toastQueue = toastQueue.filter((it) => {
+    if (it.kind !== 'achievement' || it.finish) return true;
+    if (it.originTrip && t && it.originTrip !== t) return false;
+    if (it.announced) return (it.seenMs || 0) < ACH_SEEN_RETIRE_MS && !gi && (!it.suspendEpoch || (ep && sameTurnEpoch(it.suspendEpoch, ep)));
+    if (it.originTrip && ep) {
+      if (wrongFb && (ep.rollSeq !== it.originRollSeq || st.question?.purpose === 'summit')) return false;
+      if ((it.originRollSeq != null && ep.rollSeq > it.originRollSeq) || (it.originRound != null && ep.round > it.originRound + 1)) return false;
     }
     return true;
   });
 }
-function departureAllowed() {
-  return !pageHidden() && !G.paused && G.state.scene === 'game' && G.state.trail?.phase === 'roll' && !ui.modal && !ui.menuOpen && !blockingSheet();
-}
+const departureAllowed = () => !pageHidden() && !G.paused && G.state.scene === 'game' && G.state.trail?.phase === 'roll' && !ui.modal && !ui.menuOpen && !blockingSheet();
 function setToastSpace(px) {
   if (typeof document === 'undefined' || !document.body) return;
   const v = px > 0 ? `${Math.ceil(px)}px` : '0px';
@@ -1354,26 +1272,22 @@ function clearToastEl() {
   setToastSpace(0);
 }
 function resetToast(clearEl = false) {
-  clearTimeout(toastTimer); toastTimer = 0;
+  clrToast();
   if (clearEl) clearToastEl();
-  toastBusy = false; toastExiting = false; toastNow = null;
+  toastBusy = toastExiting = false; toastNow = null;
 }
 function suspendAch(now, requireRem = false) {
-  const elapsed = toastNow.paused ? 0 : Math.max(0, now - toastShownAt);
-  const seenMs = (toastNow.seenMs || 0) + elapsed;
-  const rem = (toastNow.ms || 4200) - elapsed;
-  const can = toastNow.finish || (seenMs < ACH_SEEN_RETIRE_MS && rem > 400 && !isGameplayInterrupt());
-  if (can && (!requireRem || rem > 400)) {
+  const el = toastNow.paused ? 0 : Math.max(0, now - toastShownAt), seenMs = (toastNow.seenMs || 0) + el, rem = (toastNow.ms || 4200) - el;
+  if ((toastNow.finish || (seenMs < ACH_SEEN_RETIRE_MS && rem > 400 && !isGameplayInterrupt())) && (!requireRem || rem > 400)) {
     toastQueue.unshift({ ...toastNow, seenMs, ms: Math.max(1200, rem), paused: false, delayLeft: 0, readyAt: 0, suspendEpoch: toastTurnEpoch() });
   }
 }
 function scheduleToastHide(el, ms) {
-  clearTimeout(toastTimer); toastTimer = 0;
+  clrToast();
   toastTimer = setTimeout(() => {
-    toastExiting = true;
-    el.classList.remove('on');
+    toastExiting = true; el.classList.remove('on');
     const finish = () => {
-      toastBusy = false; toastExiting = false; toastNow = null;
+      toastBusy = toastExiting = false; toastNow = null;
       if (!toastQueue.length) { el.removeAttribute('data-kind'); el.replaceChildren(); setToastSpace(0); }
       nextToast();
       if (!toastBusy) setToastSpace(0);
@@ -1384,134 +1298,79 @@ function scheduleToastHide(el, ms) {
 }
 export function toastAchievements(ids, { delayMs = 0, finish = false } = {}) {
   const ep = toastTurnEpoch();
-  const list = ids
-    .map((id) => (ACH[id] ? { id, ...ACH[id] } : null))
+  const list = ids.map((id) => (ACH[id] ? { id, ...ACH[id] } : null))
     .filter((a) => a && toastNow?.id !== a.id && !toastQueue.some((q) => q.id === a.id))
     .map((a) => {
       const unlock = achUnlocks(a);
-      return {
-        kind: 'achievement', id: a.id, k: 'Achievement', name: a.name,
-        text: unlock ? `${unlock} · ${a.text}` : a.text, unlock, desc: a.text,
-        ms: 4200, announced: false, seenMs: 0, delayLeft: Math.max(0, delayMs), readyAt: 0,
-        finish: !!finish,
-        originTrip: ep?.trip || null,
-        originRollSeq: ep ? ep.rollSeq : null,
-        originRound: ep ? ep.round : null,
-        suspendEpoch: null,
-      };
+      return { kind: 'achievement', id: a.id, k: 'Achievement', name: a.name, text: unlock ? `${unlock} · ${a.text}` : a.text, unlock, desc: a.text, ms: 4200, announced: false, seenMs: 0, delayLeft: Math.max(0, delayMs), readyAt: 0, finish: !!finish, originTrip: ep?.trip || null, originRollSeq: ep ? ep.rollSeq : null, originRound: ep ? ep.round : null, suspendEpoch: null };
     });
   if (!list.length) return;
-  toastQueue.push(...list);
-  nextToast();
+  toastQueue.push(...list); nextToast();
 }
 export function clearFinishToasts() {
-  const had = toastQueue.some((item) => item.finish);
-  if (had) {
-    toastQueue = toastQueue.filter((item) => !item.finish);
-    if (toastDelayTimer) { clearTimeout(toastDelayTimer); toastDelayTimer = 0; }
-  }
+  const had = toastQueue.some((it) => it.finish);
+  if (had) { toastQueue = toastQueue.filter((it) => !it.finish); clrDelay(); }
   if (toastNow?.finish) resetToast(true);
   if (had || !toastBusy) nextToast();
 }
 function nextToast() {
   pruneStaleAchievements();
   const el = $('#toast'); if (!el || toastBusy || !toastQueue.length) return;
-  clearTimeout(toastDelayTimer); toastDelayTimer = 0;
-  let idx = toastQueue.findIndex((item) => item.kind === 'notice');
+  clrDelay();
+  let idx = toastQueue.findIndex((it) => it.kind === 'notice');
   if (idx < 0) {
     if (toastProtected()) return;
-    idx = 0;
-    const now = pnow();
-    if (toastQueue[idx].delayLeft > 0) {
-      toastQueue[idx].readyAt = now + toastQueue[idx].delayLeft;
-      toastQueue[idx].delayLeft = 0;
-    }
-    const wait = (toastQueue[idx].readyAt || 0) - now;
-    if (wait > 10) {
-      toastDelayTimer = setTimeout(() => { toastDelayTimer = 0; nextToast(); }, wait);
-      return;
-    }
+    idx = 0; const now = pnow(), head = toastQueue[0];
+    if (head.delayLeft > 0) { head.readyAt = now + head.delayLeft; head.delayLeft = 0; }
+    const wait = (head.readyAt || 0) - now;
+    if (wait > 10) { toastDelayTimer = setTimeout(() => { toastDelayTimer = 0; nextToast(); }, wait); return; }
   }
   const [a] = toastQueue.splice(idx, 1);
   if (a.kind === 'departure' && !departureAllowed()) { nextToast(); return; }
   toastBusy = true; toastExiting = false; toastNow = a; toastShownAt = pnow();
   el.dataset.kind = a.kind || 'notice';
-  const body = a.unlock && a.desc
-    ? `<span class="toast-body"><span class="toast-unlock">${esc(a.unlock)}</span><span class="toast-desc"> · ${esc(a.desc)}</span></span>`
-    : a.text ? `<span class="toast-body">${esc(a.text)}</span>` : '';
+  const body = a.unlock && a.desc ? `<span class="toast-body"><span class="toast-unlock">${esc(a.unlock)}</span><span class="toast-desc"> · ${esc(a.desc)}</span></span>` : a.text ? `<span class="toast-body">${esc(a.text)}</span>` : '';
   el.innerHTML = `<div class="toast-i">${a.k ? `<span class="toast-k">${esc(a.k)}</span>` : ''}<strong>${esc(a.name)}</strong>${body}</div>`;
-  el.classList.add('on');
-  syncToastHeight();
-  if (a.kind === 'achievement' && !a.announced) {
-    a.announced = true;
-    sfx('achieve');
-    announce(`Achievement earned: ${a.name}.${a.unlock ? ` Unlocked ${a.unlock}.` : ''}`);
-  }
-  if (a.kind === 'notice' && pageHidden()) {
-    a.paused = true;
-    return;
-  }
+  el.classList.add('on'); syncToastHeight();
+  if (a.kind === 'achievement' && !a.announced) { a.announced = true; sfx('achieve'); announce(`Achievement earned: ${a.name}.${a.unlock ? ` Unlocked ${a.unlock}.` : ''}`); }
+  if (a.kind === 'notice' && pageHidden()) { a.paused = true; return; }
   scheduleToastHide(el, a.ms || 4200);
 }
 // A one-line notice (the Android Back guard's "Go back again to leave…", save warning) goes up at once;
 // an interrupted achievement resumes on the same turn only if briefly glimpsed (< 1200 ms) without repeating its sound or announcement.
 export function notice(text, ms = 3200) {
-  clearTimeout(toastDelayTimer); toastDelayTimer = 0;
+  clrDelay();
   if (toastNow && toastNow.kind === 'achievement' && !toastExiting) suspendAch(pnow());
   else if (toastNow && toastNow.kind === 'departure' && !toastExiting && departureAllowed()) toastQueue.unshift(toastNow);
   resetToast();
   toastQueue.unshift({ kind: 'notice', k: '', name: text, text: '', ms, notice: true });
-  announce(text);
-  nextToast();
+  announce(text); nextToast();
 }
 // The departure card (S4-07): a short banner as a new trip begins. It takes no focus and no taps, and retires on Roll or any sheet/scene change.
 export const DEPARTURE_MS = 2600;
 function retireDeparture() {
-  if (toastQueue.length) toastQueue = toastQueue.filter((item) => item.kind !== 'departure' && item.k !== 'Departure');
-  if (toastNow?.kind !== 'departure' && toastNow?.k !== 'Departure') return;
-  resetToast(true);
-  nextToast();
+  if (toastQueue.length) toastQueue = toastQueue.filter((it) => !isDep(it));
+  if (!isDep(toastNow)) return;
+  resetToast(true); nextToast();
 }
 export function syncToast() {
   if (!departureAllowed()) retireDeparture();
   pruneStaleAchievements();
-  if (toastNow && toastNow.kind === 'achievement' && !toastNow.finish && toastNow.originTrip && G.state?.trail && toastNow.originTrip !== G.state.trail) resetToast(true);
+  if (toastNow?.kind === 'achievement' && !toastNow.finish && toastNow.originTrip && G.state?.trail && toastNow.originTrip !== G.state.trail) resetToast(true);
   if (toastProtected()) {
-    if (toastDelayTimer) { clearTimeout(toastDelayTimer); toastDelayTimer = 0; }
-    const now = pnow();
-    for (const item of toastQueue) {
-      if (item.readyAt > 0) {
-        item.delayLeft = Math.max(0, item.readyAt - now);
-        item.readyAt = 0;
-      }
-    }
-    if (toastBusy && toastExiting) {
-      resetToast(true);
-    } else if (toastNow && toastNow.kind === 'achievement') {
-      if (toastOverlayBlocked()) {
-        suspendAch(now, true);
-        resetToast(true);
-        nextToast();
-      } else if (!toastNow.paused) {
-        clearTimeout(toastTimer); toastTimer = 0;
-        const elapsed = Math.max(0, now - toastShownAt);
-        toastNow.seenMs = (toastNow.seenMs || 0) + elapsed;
-        toastNow.ms = Math.max(1200, (toastNow.ms || 4200) - elapsed);
-        toastNow.paused = true;
-      }
-    } else if (toastNow && toastNow.kind === 'notice' && pageHidden() && !toastNow.paused) {
-      clearTimeout(toastTimer); toastTimer = 0;
-      toastNow.ms = Math.max(800, (toastNow.ms || 3200) - (now - toastShownAt));
-      toastNow.paused = true;
-    } else if (toastBusy) {
-      syncToastHeight();
-    }
+    clrDelay(); const now = pnow();
+    for (const it of toastQueue) if (it.readyAt > 0) { it.delayLeft = Math.max(0, it.readyAt - now); it.readyAt = 0; }
+    if (toastBusy && toastExiting) resetToast(true);
+    else if (toastNow?.kind === 'achievement') {
+      if (toastOverlayBlocked()) { suspendAch(now, true); resetToast(true); nextToast(); }
+      else if (!toastNow.paused) { clrToast(); const el = Math.max(0, now - toastShownAt); toastNow.seenMs = (toastNow.seenMs || 0) + el; toastNow.ms = Math.max(1200, (toastNow.ms || 4200) - el); toastNow.paused = true; }
+    } else if (toastNow?.kind === 'notice' && pageHidden() && !toastNow.paused) {
+      clrToast(); toastNow.ms = Math.max(800, (toastNow.ms || 3200) - (now - toastShownAt)); toastNow.paused = true;
+    } else if (toastBusy) syncToastHeight();
     return;
   }
   if (toastBusy && toastNow?.paused) {
-    const el = $('#toast');
-    toastNow.paused = false;
-    toastShownAt = pnow();
+    const el = $('#toast'); toastNow.paused = false; toastShownAt = pnow();
     if (el) scheduleToastHide(el, toastNow.ms || 3200);
   }
   if (!toastBusy && toastQueue.length) nextToast();
@@ -1519,7 +1378,7 @@ export function syncToast() {
 }
 export function departure(t) {
   if (!t || !departureAllowed()) return;
-  toastQueue = toastQueue.filter((item) => item.kind !== 'departure' && item.k !== 'Departure');
+  toastQueue = toastQueue.filter((it) => !isDep(it));
   if (toastNow && toastNow.kind !== 'notice') resetToast();
   toastQueue.unshift({ kind: 'departure', k: 'Departure', name: 'All aboard at Arlington Lawn', text: `Collect ${t.target} stamps, then climb the Mountain Tower.`, ms: DEPARTURE_MS });
   nextToast();

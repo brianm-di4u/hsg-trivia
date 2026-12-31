@@ -51,6 +51,9 @@ export const freshRecord = () => ({ stats: zero(), ach: {}, profile: { title: nu
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const cnt = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(CAP, Math.floor(v))) : 0);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const QDIFFS = ['relaxed', 'adaptive', 'expert'], TIMERS = ['off', '10', '20', '30', 'mixed'];
+const TABLE_RE = /^(?:solo|(?:human|easy|medium|hard)(?:-(?:human|easy|medium|hard)){0,4})$/;
+const cleanFastMeta = (m) => (isObj(m) && QDIFFS.includes(m.difficulty) && typeof m.table === 'string' && TABLE_RE.test(m.table) && TIMERS.includes(m.timer) ? { difficulty: m.difficulty, table: m.table, timer: m.timer } : null);
 export function cleanCategories(cats) {
   const out = {};
   if (isObj(cats)) for (const [k, a] of Object.entries(cats).slice(0, 40)) {
@@ -66,6 +69,7 @@ export function cleanRecord(raw) {
   out.stats.cat = cleanCategories(s.cat);
   if (Object.hasOwn(r, 'quizCat')) out.quizCat = cleanCategories(r.quizCat);
   if (isObj(s.fastest)) for (const n of TARGET_SIZES) if (cnt(s.fastest[n]) > 0) out.stats.fastest[n] = cnt(s.fastest[n]);
+  if (isObj(s.fastestMeta)) for (const n of TARGET_SIZES) if (out.stats.fastest[n]) { const m = cleanFastMeta(s.fastestMeta[n]); if (m) (out.stats.fastestMeta ||= {})[n] = m; }
   if (isObj(s.stars)) for (const n of TARGET_SIZES) for (const l of LEVELS) if (s.stars[n + ':' + l] === true) out.stats.stars[n + ':' + l] = true;
   if (isObj(r.ach)) for (const a of ACHIEVEMENTS) if (typeof r.ach[a.id] === 'string' && DAY.test(r.ach[a.id])) out.ach[a.id] = r.ach[a.id];
   if (isObj(r.journal)) for (const k of JOURNAL_KEYS) if (typeof r.journal[k] === 'string' && (DAY.test(r.journal[k]) || r.journal[k] === JOURNAL_BEFORE)) out.journal[k] = r.journal[k];
@@ -138,7 +142,13 @@ export function applyIntent(data, intent) {
     if (intent.won) {
       bump('wins'); earn('first-summit');
       const target = TARGET_SIZES.includes(intent.target) ? intent.target : 6, rounds = Math.max(1, cnt(intent.rounds));
-      if (!st.fastest[target] || rounds < st.fastest[target]) { best.push({ kind: 'fastest', target, rounds, prev: st.fastest[target] || null }); st.fastest[target] = rounds; }
+      if (!st.fastest[target] || rounds < st.fastest[target]) {
+        const meta = cleanFastMeta(intent);
+        best.push({ kind: 'fastest', target, rounds, prev: st.fastest[target] || null, ...(meta ? { meta } : {}) });
+        st.fastest[target] = rounds;
+        if (meta) (st.fastestMeta ||= {})[target] = meta;
+        else if (st.fastestMeta) delete st.fastestMeta[target];
+      }
       if (target === 8) earn('grand-tour');
       if (levels.includes('hard')) earn('hard-win');
       // A Summit star for each stamp target and the hardest computer traveler beaten at that table.
