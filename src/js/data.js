@@ -89,6 +89,10 @@ export function pickQuestion(rng, asked, { category, eras, difficulty, strict = 
     const i = rng.int(c.length + extra);
     const q = i < c.length ? c[i] : about[i % about.length]; asked.push(q.id); return q;
   };
+  const forget = (list, keepEx) => {
+    const ids = new Set(list.map((q) => q.id));
+    for (let i = asked.length - 1; i >= 0; i--) if (ids.has(asked[i]) && !(keepEx && excluded?.has(asked[i]))) asked.splice(i, 1);
+  };
   if (recycleTier && !strict && difficulty) {
     for (const d of order) {
       const slice = base.filter((q) => q.difficulty === d);
@@ -97,16 +101,12 @@ export function pickQuestion(rng, asked, { category, eras, difficulty, strict = 
       if (!fresh.length) {
         const avail = excluded ? slice.filter((q) => !excluded.has(q.id)) : slice.slice();
         if (!avail.length) continue;
-        const ids = new Set(slice.map((q) => q.id));
-        for (let i = asked.length - 1; i >= 0; i--) {
-          if (ids.has(asked[i]) && (!excluded || !excluded.has(asked[i]))) asked.splice(i, 1);
-        }
+        forget(slice, 1);
         fresh = avail;
       }
       return pickFrom(fresh, d);
     }
-    const ids = new Set(base.map((q) => q.id));
-    for (let i = asked.length - 1; i >= 0; i--) if (ids.has(asked[i])) asked.splice(i, 1);
+    forget(base);
     for (const d of order) {
       const atDiff = base.filter((q) => q.difficulty === d);
       if (atDiff.length) return pickFrom(atDiff, d);
@@ -116,13 +116,10 @@ export function pickQuestion(rng, asked, { category, eras, difficulty, strict = 
   let fresh = base.filter((q) => !used.has(q.id) && (!excluded || !excluded.has(q.id)));
   if (!fresh.length) {
     // Pool exhausted: forget prior-run ids for this pool only, keeping active-run exclusions intact.
-    const ids = new Set(base.map((q) => q.id));
-    for (let i = asked.length - 1; i >= 0; i--) {
-      if (ids.has(asked[i]) && (!excluded || !excluded.has(asked[i]))) asked.splice(i, 1);
-    }
+    forget(base, 1);
     fresh = excluded ? base.filter((q) => !excluded.has(q.id)) : base.slice();
     if (!fresh.length) {
-      for (let i = asked.length - 1; i >= 0; i--) if (ids.has(asked[i])) asked.splice(i, 1);
+      forget(base);
       fresh = base.slice();
     }
   }
@@ -154,7 +151,7 @@ export const ORDER_MIN_GAP = 5;
 // W1-S5-06: exclude event descriptions that disclose an explicit year before the player orders them.
 export const hasOrderYear = (ev) => /\b(?:1[5-9]\d{2}|20\d{2})s?\b|'\d{2}s\b|\b\d{4}[–-]\d{2,4}\b/i.test(typeof ev === 'string' ? ev : ev?.e || '');
 // W6-S1-01: exclude dangling research-table stubs from Time Warp and Postcards without editing TIMELINE.
-const STUB_EV_RE = /^(?:Expedition |Hunter |Population |Census:|Photo of |Larger Victorian|Two minor|Camp at |Six bathhouses|Claims rejected|Rector |(?:Story|Hammond) sells |Court of Claims |Attorney general |Congress (?:voids|ends) )|(?:Rector|Belding) claim|land for Rector|no claimant|\b\d{2}-\d{2}\b|;.*;|>\s*\d|~\d+[–-]\d+|Superior Bathhouse Brewery|First Running of the Tubs|electric cave/i;
+const STUB_EV_RE = /^(?:Expedition |Hunter |Population |Census:|Photo of |Larger Victorian|Two minor|Camp at |Six bathhouses|Claims rejected|Rector |(?:Story|Hammond) sells |Court of Claims |Attorney general |Congress (?:voids|ends) )|(?:Rector|Belding) claim|land for Rector|no claimant|\b\d{2}-\d{2}\b|\b\d{4}-(?:0[1-9]|1[0-2])\b|;.*;|>\s*\d|~\d+[–-]\d+|Superior Bathhouse Brewery|First Running of the Tubs|electric cave|Arkansas Activities Association|shot clock/i;
 export const isStandaloneTimelineEvent = (ev) => !STUB_EV_RE.test(typeof ev === 'string' ? ev : ev?.e || '');
 const dupY = (l) => { const m = new Map(), d = new Set(); for (const e of l) m.has(e.e) ? m.get(e.e) !== e.y && d.add(e.e) : m.set(e.e, e.y); return d; };
 const DUP_EV = dupY(EVENTS);

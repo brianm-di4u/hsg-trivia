@@ -205,4 +205,98 @@ export const tests = [
       }
     },
   },
+
+  node('W12-B03 (W6-S1-02 / CD-WF6-40 / CD-WF6-46) timeline_excludes_iso_ym_and_statewide_shot_clock: excludes events/328, events/331, and events/335 across isStandaloneTimelineEvent, 500 pickPostcard, and 500 pickOrdering draws while keeping events/130 (~573-ft), modern >= 60 undated, and untouched JSON', () => {
+    assert.equal(sha256('data/questions.json'), '5f17acd0702823a551aafe7edd772ea8052150325c401279aaa9573f130b455d', 'data/questions.json untouched');
+    assert.equal(sha256('data/timeline-lite.json'), 'dcf4a4abb1c34087f08a5339fcc0b2cdb438d4f774602e84addd84d00add94c4', 'data/timeline-lite.json untouched');
+    assert.equal(sha256('research/trivia-bank.json'), 'de5d70a3036f0b13714c0ca9adffe3920b132cf27a250be32bb815fb84cfc357', 'research/trivia-bank.json untouched');
+
+    const r = inNode(`
+      const D = await imp('data.js');
+      const { makeRng } = await imp('util.js');
+      const badIdx = [328, 331, 335];
+      const badRows = badIdx.map((i) => ({
+        i,
+        y: D.EVENTS[i].y,
+        era: D.EVENTS[i].era,
+        e: D.EVENTS[i].e,
+        keptObj: D.isStandaloneTimelineEvent(D.EVENTS[i]),
+        keptStr: D.isStandaloneTimelineEvent(D.EVENTS[i].e),
+      }));
+      const badKeys = new Set(badIdx.map((i) => D.EVENTS[i].y + '|' + D.EVENTS[i].e));
+
+      const keptRows = [130, 179, 214].map((i) => ({
+        i,
+        y: D.EVENTS[i].y,
+        e: D.EVENTS[i].e,
+        keptObj: D.isStandaloneTimelineEvent(D.EVENTS[i]),
+      }));
+
+      const synthRejected = [
+        'Committee votes on parcel sale (withdrew 2022-07)',
+        'State board revises charter (updated 2024-03)',
+        'Arkansas Activities Association changes postseason seeding',
+        'High school shot clock rule adopted statewide',
+      ].map((e) => ({ e, kept: D.isStandaloneTimelineEvent(e) }));
+
+      const eraCounts = {};
+      const eraUndated = {};
+      for (const era of D.ERAS) { eraCounts[era.id] = 0; eraUndated[era.id] = 0; }
+      for (const ev of D.EVENTS) {
+        if (!D.isStandaloneTimelineEvent(ev)) continue;
+        eraCounts[ev.era]++;
+        if (!D.hasOrderYear(ev)) eraUndated[ev.era]++;
+      }
+
+      const pcHits = [];
+      const pcRng = makeRng(1203);
+      for (let i = 0; i < 500; i++) {
+        const pc = D.pickPostcard(pcRng);
+        if (badKeys.has(pc.y + '|' + pc.e)) pcHits.push({ draw: i, y: pc.y, e: pc.e });
+      }
+
+      const orderHits = [];
+      const oRng = makeRng(1204);
+      for (let i = 0; i < 500; i++) {
+        for (const ev of D.pickOrdering(oRng, 3)) {
+          if (badKeys.has(ev.y + '|' + ev.e)) orderHits.push({ draw: i, y: ev.y, e: ev.e });
+        }
+      }
+      for (let s = 1; s <= 100; s++) {
+        for (const ev of D.pickOrdering(makeRng(s), 3, { maxTries: 0 })) {
+          if (badKeys.has(ev.y + '|' + ev.e)) orderHits.push({ fb: s, y: ev.y, e: ev.e });
+        }
+      }
+
+      console.log(JSON.stringify({
+        totalEvents: D.EVENTS.length,
+        badRows,
+        keptRows,
+        synthRejected,
+        eraCounts,
+        eraUndated,
+        pcHits,
+        orderHits,
+      }));
+    `);
+
+    assert.equal(r.totalEvents, 348, 'all 348 timeline entries preserved in EVENTS');
+    for (const row of r.badRows) {
+      assert.equal(row.keptObj, false, `events/${row.i} (${row.e}) excluded as object`);
+      assert.equal(row.keptStr, false, `events/${row.i} (${row.e}) excluded as string`);
+    }
+    for (const row of r.keptRows) {
+      assert.equal(row.keptObj, true, `legitimate events/${row.i} (${row.e}) preserved`);
+    }
+    for (const s of r.synthRejected) {
+      assert.equal(s.kept, false, `synthetic out-of-voice entry excluded: ${s.e}`);
+    }
+    assert.deepEqual(r.pcHits, [], '0 hits for events/328, 331, 335 across 500 pickPostcard draws: ' + JSON.stringify(r.pcHits.slice(0, 5)));
+    assert.deepEqual(r.orderHits, [], '0 hits for events/328, 331, 335 across 500 pickOrdering + 100 fallback draws: ' + JSON.stringify(r.orderHits.slice(0, 5)));
+    for (const era of ['frontier', 'gilded-spa', 'roaring', 'midcentury', 'revival', 'modern']) {
+      assert.ok(r.eraCounts[era] >= 20, `${era} retains >= 20 clean entries (got ${r.eraCounts[era]})`);
+      assert.ok(r.eraUndated[era] >= 20, `${era} retains >= 20 clean undated entries (got ${r.eraUndated[era]})`);
+    }
+    assert.ok(r.eraUndated.modern >= 60, `modern retains >= 60 clean undated entries (got ${r.eraUndated.modern})`);
+  }),
 ];
