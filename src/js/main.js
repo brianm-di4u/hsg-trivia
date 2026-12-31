@@ -815,7 +815,7 @@ function wireInput() {
   document.addEventListener('focusin', (e) => {
     // Tab and clicks also preview a stop. Leave the focused DOM node in place
     // until native activation completes (including pointerup on touch).
-    const list = $modalEl().querySelector('.map-list');
+    const list = $m().querySelector('.map-list');
     if (list) {
       if (e.target.matches('[data-act=trolley], [data-act=warp], [data-act=preview-stop]')) {
         const id = Number(e.target.dataset.arg);
@@ -1023,7 +1023,7 @@ let cancelBoardPress = () => {};
 // re-roll, answer a focused button) is ignored for KEY_GUARD_MS after the last one in a game or quiz, so the second tap of a double tap cannot
 // re-roll for a ticket, pick the first destination or answer the question that has just appeared.
 const KEY_GUARD_MS = 250;
-let lastActKey = -1e9;
+let lastActKey = -1e9, allInQ = null;
 const keyGuardMs = () => (typeof window.__TEST_KEY_GUARD_MS === 'number' ? window.__TEST_KEY_GUARD_MS : KEY_GUARD_MS); // (a test widens the moment so that a slow machine cannot separate two presses)
 const keyGuardLeft = () => Math.max(0, Math.round(keyGuardMs() - (performance.now() - lastActKey)));
 function onKey(e) {
@@ -1101,20 +1101,20 @@ function onKey(e) {
   if (k === 'Escape') { if (ui.modal || ui.menuOpen) act('close-modal'); else act('menu'); return done(); }
   if (ui.menuOpen) return;
   if (!ui.modal && k.startsWith('Arrow') && ['vent', 'order', 'warp', 'summit'].includes(st.trail?.phase)
-    && Game.cur().kind === 'human' && $modalEl().contains(ae) && ae.matches('button')) {
-    stepControl($modalEl(), /Left|Up/.test(k) ? -1 : 1);
+    && Game.cur().kind === 'human' && $m().contains(ae) && ae.matches('button')) {
+    stepControl($m(), /Left|Up/.test(k) ? -1 : 1);
     return done();
   }
   if (ui.modal === 'routes') {
     const t = st.trail;
     if (lower === 'z') { act('zoom'); return done(); }
-    if (k.startsWith('Arrow')) stepControl($modalEl(), /Left|Up/.test(k) ? -1 : 1);
+    if (k.startsWith('Arrow')) stepControl($m(), /Left|Up/.test(k) ? -1 : 1);
     if (/^[1-9]$/.test(k) && pOk) act('route', t.phase === 'warp' ? t.pending.options[+k - 1] : t.dests[+k - 1]?.node);
     return done();
   }
   if (ui.modal === 'trolley') {
     if (lower === 'z') { act('zoom'); return done(); }
-    if (k.startsWith('Arrow')) { stepControl($modalEl(), /Left|Up/.test(k) ? -1 : 1); return done(); }
+    if (k.startsWith('Arrow')) { stepControl($m(), /Left|Up/.test(k) ? -1 : 1); return done(); }
     const n = +k; const opts = Game.trolleyOptions(); if (n >= 1 && n <= opts.length) { if (pOk) act('trolley', opts[n - 1]); return done(); }
     return;
   }
@@ -1146,7 +1146,10 @@ function onKey(e) {
       break;
     case 'question': {
       const q = st.question; const i = answerKey(lower);
-      if (i >= 0 && !q.removed.includes(i)) { act('answer', i); return done(); }
+      if (i >= 0 && !q.removed.includes(i)) {
+        if ((/^[1-4]$/.test(k) || (lower === 'a' && allInQ === q)) && now - ui.revealGuardAt < gm) return done();
+        act('answer', i); return done();
+      }
       if (lower === 'f') { act('lifeline'); return done(); }
       break;
     }
@@ -1156,9 +1159,9 @@ function onKey(e) {
       break;
     case 'vent': if (lower === 'y') { act('vent', '1'); return done(); } if (lower === 'n') { act('vent', '0'); return done(); } break;
     case 'wager':
-      if (k.startsWith('Arrow')) { stepControl($modalEl(), k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1); return done(); }
+      if (k.startsWith('Arrow')) { stepControl($m(), k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1); return done(); }
       if (/^[0-9]$/.test(k) && +k <= Game.usualWagerCap(p)) { act('wager', k); return done(); }
-      if (lower === 'a' && Game.wagerCap(p) > Game.usualWagerCap(p)) { act('wager', String(Game.wagerCap(p))); return done(); } // all in on a Grand Tour (S3-14)
+      if (lower === 'a' && Game.wagerCap(p) > Game.usualWagerCap(p)) { act('wager', String(Game.wagerCap(p))); allInQ = st.question; return done(); } // all in on a Grand Tour (S3-14)
       break;
     case 'order': if (/^[1-3]$/.test(k)) { if (pOk) act('order-pick', +k - 1); return done(); } break;
     case 'warp': if (/^[1-9]$/.test(k) && +k <= t.pending.options.length) { if (pOk) act('warp', t.pending.options[+k - 1]); return done(); } break;
@@ -1196,7 +1199,7 @@ function padPress(i) {
   const over = ui.modal || ui.menuOpen || ui.confirm || ui.saveConflict || ui.crash;
   const asking = !over && q && q.chosen === null && (st.scene === 'quiz' || (st.scene === 'game' && st.trail && st.trail.phase === 'question'));
   if (!asking || padSteppedQ !== q) padSteppedQ = null;
-  const qRoot = asking ? (!$modalEl().hidden ? $modalEl() : $('#scene-quiz')) : null;
+  const qRoot = asking ? (!$m().hidden ? $m() : $('#scene-quiz')) : null;
   const ae = document.activeElement;
   const focusedQBtn = !!(asking && ae && (ae.tagName === 'BUTTON' || ae.tagName === 'A') && !ae.disabled && qRoot?.contains(ae) && !ae.closest('#topbar') && !ae.closest('[inert]'));
   const nonAnsQ = focusedQBtn && !ae.matches('[data-act="answer"]');
@@ -1209,8 +1212,8 @@ function padPress(i) {
   if (asking && i === 0 && focusedQBtn && (padSteppedQ === q || nonAnsQ)) return ae.click();
   if (asking && i <= 3) return onKey({ key: 'abcd'[i], preventDefault() {} });
   const menuLike = over || (st.scene !== 'game' && st.scene !== 'quiz');
-  if (i >= 12 && i <= 15 && (menuLike || st.scene === 'quiz' || !$modalEl().hidden || (st.scene === 'game' && st.trail?.phase !== 'choose'))) {
-    const root = !$modalEl().hidden ? $modalEl() : $(st.scene === 'game' ? '#panel' : '#scene-' + st.scene);
+  if (i >= 12 && i <= 15 && (menuLike || st.scene === 'quiz' || !$m().hidden || (st.scene === 'game' && st.trail?.phase !== 'choose'))) {
+    const root = !$m().hidden ? $m() : $(st.scene === 'game' ? '#panel' : '#scene-' + st.scene);
     const field = document.activeElement;
     if (i >= 14 && root?.contains(field) && field.matches('select:enabled, input[type=range]:enabled')) {
       adjustControl(field, i === 14 ? -1 : 1);
@@ -1229,7 +1232,7 @@ function padPress(i) {
   }
   if (PAD_KEYS[i]) onKey({ key: PAD_KEYS[i], preventDefault() {} });
 }
-const $modalEl = () => $('#modal');
+const $m = () => $('#modal');
 function pollPad() {
   let pads; try { pads = typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : null; } catch (e) { return; }
   if (!pads) return;
