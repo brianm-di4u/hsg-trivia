@@ -1785,7 +1785,7 @@ activeGaugeSeq=null;
 cueBase+=ac.currentTime+(o.at||0);
 try{PRESETS[name](o);}finally{trim=1;cueBase=base;activeCue=prevCue;activeGroup=prevGroup;activeGaugeSeq=prevGauge;activeCueSet=prevCueSet;}
 };
-const DUCKS={correct:6,wrong:6,timeout:6,win:8,stamp:5};
+const DUCKS={correct:6,wrong:6,timeout:6,win:8,consolation:6,stamp:5};
 const MIN_GAP={hop:40},DEFAULT_GAP=80,lastAt={};
 function sfx(name,o={},current){
 if(hiddenNow()||hostHold||!opts.on||!opts.effects||!PRESETS[name])return;
@@ -1800,7 +1800,7 @@ if(!replace&&at-(lastAt[key]===undefined?-1:lastAt[key])<(MIN_GAP[name]||DEFAULT
 lastAt[key]=at;
 if(name==='gauge')cancelGauge();
 const out=name==='steam'&&opts.softSteam?{...rest,soft:true}:rest;
-try{play(name,out,group||null);audioStats.played++;audioStats.log.push({name,...out});if(audioStats.log.length>40)audioStats.log.shift();if(DUCKS[name]&&kit)kit.music.duck(DUCKS[name],name==='win'?(out.tier>=2?2600:1600):700,out.at||0,group||(name==='win'?'result':null));}catch(e){}
+try{play(name,out,group||null);audioStats.played++;audioStats.log.push({name,...out});if(audioStats.log.length>40)audioStats.log.shift();if(DUCKS[name]&&kit)kit.music.duck(DUCKS[name],name==='win'?(out.tier>=2?2600:1600):name==='consolation'?RESULT_CADENCE_MS.consolation:700,out.at||0,group||(name==='win'||name==='consolation'?'result':null));}catch(e){}
 }
 const SOUND_NAMES=Object.keys(PRESETS);
 const audioList=()=>({music:Object.keys(SCORES),ambience:Object.keys(SCENES),cues:SOUND_NAMES});
@@ -1891,7 +1891,7 @@ k.music.play(SCORES[fromScore],{fade:0.02,at:0});
 k.amb.play(SCENES[fromAmb],{fade:0.02,at:0});
 k.scheduleUntil(winAt);
 k.music.play(null,{at:winAt,fade:RESULT_OUTGOING_FADE});
-if(kind==='consolation')cue('consolation',winAt);
+if(kind==='consolation'){cue('consolation',winAt);k.music.duck(DUCKS.consolation,RESULT_CADENCE_MS.consolation,winAt,'result');}
 else{cue('win',winAt,{tier});k.music.duck(DUCKS.win,tier>=2?2600:1600,winAt,'result');}
 if(titleAt<seconds){
 k.music.play(SCORES.title,{at:titleAt,fade:1.8});

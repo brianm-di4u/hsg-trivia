@@ -589,7 +589,7 @@ const play = (name, o, group = null, gaugeSet = liveGauge, cueSet = liveCues) =>
   try { PRESETS[name](o); } finally { trim = 1; cueBase = base; activeCue = prevCue; activeGroup = prevGroup; activeGaugeSeq = prevGauge; activeCueSet = prevCueSet; }
 };
 // The big cues the music steps back for.
-const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, stamp: 5 };
+const DUCKS = { correct: 6, wrong: 6, timeout: 6, win: 8, consolation: 6, stamp: 5 };
 
 // A cue is not struck again within a short gap of its own last start: at the Fast AI speed the same long cue (a 0.9 s steam sweep, the
 // arpeggio) would otherwise be laid on top of itself. A walk's hops come quicker than that, so they have a shorter gap.
@@ -608,7 +608,7 @@ export function sfx(name, o = {}, current) {
   lastAt[key] = at;
   if (name === 'gauge') cancelGauge();
   const out = name === 'steam' && opts.softSteam ? { ...rest, soft: true } : rest;
-  try { play(name, out, group || null); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : 700, out.at || 0, group || (name === 'win' ? 'result' : null)); } catch (e) { /* audio must never break the game */ }
+  try { play(name, out, group || null); audioStats.played++; audioStats.log.push({ name, ...out }); if (audioStats.log.length > 40) audioStats.log.shift(); if (DUCKS[name] && kit) kit.music.duck(DUCKS[name], name === 'win' ? (out.tier >= 2 ? 2600 : 1600) : name === 'consolation' ? RESULT_CADENCE_MS.consolation : 700, out.at || 0, group || (name === 'win' || name === 'consolation' ? 'result' : null)); } catch (e) { /* audio must never break the game */ }
 }
 export const SOUND_NAMES = Object.keys(PRESETS);
 
@@ -710,7 +710,7 @@ export function audioRender(name, seconds = 30, wantWav = false, volume = DEFAUL
       k.amb.play(SCENES[fromAmb], { fade: 0.02, at: 0 });
       k.scheduleUntil(winAt);
       k.music.play(null, { at: winAt, fade: RESULT_OUTGOING_FADE });
-      if (kind === 'consolation') cue('consolation', winAt);
+      if (kind === 'consolation') { cue('consolation', winAt); k.music.duck(DUCKS.consolation, RESULT_CADENCE_MS.consolation, winAt, 'result'); }
       else { cue('win', winAt, { tier }); k.music.duck(DUCKS.win, tier >= 2 ? 2600 : 1600, winAt, 'result'); }
       if (titleAt < seconds) {
         k.music.play(SCORES.title, { at: titleAt, fade: 1.8 });
