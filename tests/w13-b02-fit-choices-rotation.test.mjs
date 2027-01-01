@@ -379,4 +379,162 @@ export const tests = [
       await t.game('backGuard', { android: false });
     },
   },
+  {
+    name: 'W6-S5-01 hidden-tab zero-rAF guard (LEGACY-CD-WF3-08 / W3-S5-06): immediate hide, hidden resize/insets, resize-then-hide, and unmount fDrop-then-hide leave 0 active rAF while hidden and refit cleanly on visible',
+    viewports: ['mobile'],
+    initScript: () => {
+      if (window.__w13Raf) return;
+      const M = (window.__w13Raf = { active: new Set(), hiddenRegs: 0 });
+      const oRaf = window.requestAnimationFrame.bind(window);
+      const oCaf = window.cancelAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => {
+        if (document.hidden || document.visibilityState === 'hidden') M.hiddenRegs++;
+        const id = oRaf((ts) => { M.active.delete(id); cb(ts); });
+        M.active.add(id);
+        return id;
+      };
+      window.cancelAnimationFrame = (id) => { M.active.delete(id); return oCaf(id); };
+    },
+    async run(t) {
+      const page = t.page;
+      const setHidden = (v) => page.evaluate((val) => {
+        Object.defineProperties(document, {
+          visibilityState: { configurable: true, value: val ? 'hidden' : 'visible' },
+          hidden: { configurable: true, value: val },
+        });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, v);
+      const rafSnap = () => page.evaluate(() => ({
+        active: window.__w13Raf.active.size,
+        hiddenRegs: window.__w13Raf.hiddenRegs,
+        framePending: __game.getState().ui.framePending,
+        scene: __game.getState().scene,
+      }));
+
+      // --- Part 1: Immediate hide right after opening a Trail question (5 consecutive trials) ---
+      await soloGame(t, {
+        seed: 7,
+        settings: { seenCoach: true, timer: 10, motion: 'full', sound: false, textScale: 1 },
+      });
+      for (let trial = 0; trial < 5; trial++) {
+        await t.game('setState', { trail: { phase: 'roll', players: [{ node: 4 }] }, question: null });
+        await t.game('act', 'roll', 1);
+        await phase(t, 'choose');
+        await t.game('act', 'choose', 5);
+        await t.game('act', 'finishAnim');
+        await phase(t, 'question');
+        await setHidden(true);
+        const hid = await rafSnap();
+        t.equal(hid.framePending, false, `immediate hide trial ${trial}: framePending false while hidden`);
+        t.equal(hid.active, 0, `immediate hide trial ${trial}: 0 active rAF callbacks while hidden`);
+        await setHidden(false);
+        const vis = await rafSnap();
+        t.equal(vis.framePending, true, `immediate hide trial ${trial}: framePending true on visible`);
+        t.equal(vis.active, 1, `immediate hide trial ${trial}: exactly 1 active rAF on visible`);
+        await t.game('act', 'answer', 'correct');
+        await phase(t, 'feedback');
+        await t.game('act', 'continue');
+        await phase(t, 'roll');
+      }
+
+      // --- Part 2: Hidden window.resize / visualViewport.resize / inset settlement -> 0 rAF while hidden, clean refit on visible ---
+      await page.setViewportSize({ width: 320, height: 568 });
+      await t.game('backGuard', { android: true });
+      await applyCutout(page, LANDSCAPE_INSETS);
+      await t.game('setState', {
+        settings: { motion: 'reduced', sound: false, timer: 0, textScale: 1.3, theme: 'light', seenCoach: true },
+      });
+      await t.game('newGame', { mode: 'quick', seed: 243 });
+      await waitFor(t, (s) => s.scene === 'quiz' && !!s.question, 4000, 'quick 10 open for hidden resize');
+      await t.game('setState', { question: entry(Q_YEARS) });
+      await settle(page, 2);
+
+      const pinched = await readCard(page, '#scene-quiz');
+      t.equal(pinched.pairs, false, 'hidden resize setup: pinched at 320px with sal=42/sar=42 drops .pairs');
+
+      await setHidden(true);
+      await page.evaluate(() => { window.__w13Raf.hiddenRegs = 0; });
+      const hidBeforeResize = await rafSnap();
+      t.equal(hidBeforeResize.active, 0, 'hidden resize: 0 active rAF after hide');
+
+      // Change safe-area insets and fire window + visualViewport resize while tab is hidden.
+      await applyCutout(page, PORTRAIT_INSETS);
+      await page.evaluate(() => new Promise((resolve) => {
+        window.dispatchEvent(new Event('resize'));
+        if (window.visualViewport) window.visualViewport.dispatchEvent(new Event('resize'));
+        setTimeout(resolve, 25);
+      }));
+      const hidAfterResize = await rafSnap();
+      t.equal(hidAfterResize.framePending, false, 'hidden resize: framePending remains false');
+      t.equal(hidAfterResize.active, 0, 'hidden resize: 0 active rAF after hidden window/visualViewport resize & inset change');
+      t.equal(hidAfterResize.hiddenRegs, 0, 'hidden resize: 0 rAF callbacks registered while hidden');
+
+      await setHidden(false);
+      const visAfterHiddenResize = await rafSnap();
+      const restoredHidden = await readCard(page, '#scene-quiz');
+      t.equal(visAfterHiddenResize.active, 1, 'hidden resize -> visible: exactly 1 active rAF on resume');
+      t.equal(restoredHidden.pairs, true, 'hidden resize -> visible: .pairs cleanly restored on visible return');
+      t.expect(restoredHidden.ans.every((a) => a.rect && a.rect.width <= 125) && restoredHidden.ans[3].rect.bottom <= restoredHidden.quit.top - 1,
+        `hidden resize -> visible: choice geometry clear of sticky quiz-quit (ans3.bottom=${restoredHidden.ans[3]?.rect?.bottom?.toFixed(1)}, quit.top=${restoredHidden.quit?.top?.toFixed(1)})`);
+
+      // --- Part 3: Visible resize-then-hide before rAF fires -> 0 active rAF on hide, clean refit on visible ---
+      await applyCutout(page, LANDSCAPE_INSETS);
+      await settle(page, 2);
+      const pinched2 = await readCard(page, '#scene-quiz');
+      t.equal(pinched2.pairs, false, 'resize-then-hide setup: pinched drops .pairs');
+
+      const resizeThenHide = await page.evaluate((insets) => {
+        window.dispatchEvent(new Event('resize'));
+        const s = document.documentElement.style;
+        s.setProperty('--sat', `${insets.top}px`);
+        s.setProperty('--sab', `${insets.bottom}px`);
+        s.setProperty('--sal', `${insets.left}px`);
+        s.setProperty('--sar', `${insets.right}px`);
+        Object.defineProperties(document, {
+          visibilityState: { configurable: true, value: 'hidden' },
+          hidden: { configurable: true, value: true },
+        });
+        document.dispatchEvent(new Event('visibilitychange'));
+        return {
+          active: window.__w13Raf.active.size,
+          framePending: __game.getState().ui.framePending,
+        };
+      }, PORTRAIT_INSETS);
+      t.equal(resizeThenHide.framePending, false, 'resize-then-hide: framePending false on hide');
+      t.equal(resizeThenHide.active, 0, 'resize-then-hide: pending fRaf cancelled on hide (0 active rAF)');
+
+      await setHidden(false);
+      const visAfterRth = await rafSnap();
+      const restoredRth = await readCard(page, '#scene-quiz');
+      t.equal(visAfterRth.active, 1, 'resize-then-hide -> visible: exactly 1 active rAF on resume');
+      t.equal(restoredRth.pairs, true, 'resize-then-hide -> visible: deferred refit runs cleanly on visible return');
+
+      // --- Part 4: Unmount fDrop()-then-hide cancels pending fRaf immediately ---
+      const unmountThenHide = await page.evaluate(() => {
+        window.dispatchEvent(new Event('resize'));
+        __game.act('ui', 'goto', 'title');
+        const activeAfterDrop = window.__w13Raf.active.size;
+        const sceneAfterDrop = __game.getState().scene;
+        Object.defineProperties(document, {
+          visibilityState: { configurable: true, value: 'hidden' },
+          hidden: { configurable: true, value: true },
+        });
+        document.dispatchEvent(new Event('visibilitychange'));
+        return {
+          sceneAfterDrop,
+          activeAfterDrop,
+          activeAfterHide: window.__w13Raf.active.size,
+          framePending: __game.getState().ui.framePending,
+        };
+      });
+      t.equal(unmountThenHide.sceneAfterDrop, 'title', 'fDrop-then-hide: unmounted question card back to title');
+      t.expect(unmountThenHide.activeAfterDrop <= 1, `fDrop-then-hide: fDrop cancels pending fRaf before hide (got ${unmountThenHide.activeAfterDrop})`);
+      t.equal(unmountThenHide.framePending, false, 'fDrop-then-hide: framePending false after hide');
+      t.equal(unmountThenHide.activeAfterHide, 0, 'fDrop-then-hide: 0 active rAF after unmount + hide');
+
+      await setHidden(false);
+      await applyCutout(page, { top: 0, bottom: 0, left: 0, right: 0 });
+      await t.game('backGuard', { android: false });
+    },
+  },
 ];

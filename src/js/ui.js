@@ -490,22 +490,26 @@ if (typeof document !== 'undefined') document.addEventListener('scroll', (e) => 
   if (e.target instanceof Element && e.target.matches(`#panel,.qcard,.sheet,.vane-copy,.dests,${PAGE_SCROLL_SEL}`)) syncScrollCue(e.target);
 }, { capture: true, passive: true });
 
-let fRo, fCard, fRaf = 0, fKey = '';
+let fRo, fCard, fRaf = 0, fNeed = 0, fKey = '';
 const fSig = (g, c) => `${g?.clientWidth | 0}x${c?.clientHeight | 0}:${document.documentElement.style.fontSize}`;
-const fDrop = () => { fRo?.disconnect(); fCard = null; fKey = ''; };
+const fStop = () => { if (fRaf) { cancelAnimationFrame(fRaf); fRaf = 0; } };
+const fDrop = () => { fStop(); fNeed = 0; fRo?.disconnect(); fCard = null; fKey = ''; };
+const fCheck = () => { const g = typeof document !== 'undefined' && $('.qcard .answers'), c = g?.closest('.qcard'); return c && fSig(g, c) !== fKey; };
 
 // Measure the labels in the actual typeface and available columns. A word
 // that cannot fit intact, or a third line, puts the whole set in one column.
 export function fitChoices(defer) {
   if (defer) {
-    if (!fRaf && globalThis.requestAnimationFrame) fRaf = requestAnimationFrame(() => { fRaf = 0; const g = $('.qcard .answers'), c = g?.closest('.qcard'); if (c && fSig(g, c) !== fKey) fitChoices(); });
+    if (!fCard && !$('.qcard .answers')) return;
+    if (pageHidden()) { fNeed = 1; return; }
+    if (!fRaf && globalThis.requestAnimationFrame) fRaf = requestAnimationFrame(() => { fRaf = 0; if (pageHidden()) fNeed = 1; else if (fCheck()) fitChoices(); });
     return;
   }
-  if (fRaf) { cancelAnimationFrame(fRaf); fRaf = 0; }
+  fStop(); fNeed = 0;
   const g = $('.qcard .answers'), c0 = g?.closest('.qcard'), cs = getComputedStyle;
   if (globalThis.ResizeObserver) {
     if (!c0) fDrop();
-    else if (c0 !== fCard) { (fRo ||= new ResizeObserver(() => fitChoices(1))).disconnect(); fRo.observe(c0); fRo.observe(g); fCard = c0; }
+    else if (c0 !== fCard) { (fRo ||= new ResizeObserver(() => { if (fCheck()) fitChoices(1); })).disconnect(); fRo.observe(c0); fRo.observe(g); fCard = c0; }
   }
   if (g?.clientWidth) {
     g.classList.add('pairs');
@@ -1449,6 +1453,7 @@ export function coachAction(kind) {
 export function syncLifecycle(paused, hidden, blocked = false) {
   ui.pageHidden = !!hidden; ui.blocked = !!blocked;
   if ((paused || hidden) && ui.coachAt) { ui.coachElapsed += Math.max(0, Date.now() - ui.coachAt); ui.coachAt = 0; }
+  if (hidden) { if (fRaf) fNeed = 1; fStop(); } else if (fNeed || fCheck()) { fNeed = 0; fitChoices(); }
   syncToast();
 }
 
