@@ -1,9 +1,10 @@
 // WF-7 Wave 5 Batch W5-B06 regression test for W6-S4-07 (merged W6-S5-08):
 // On 320x568 portrait mobile with safe-area insets (top 28, bottom 24) and Text size 130%:
-// 1. Quick 10 question 1 exposes a clear bottom scroll-shadow + "More below ↓" cue above .mfoot
-//    (and/or peeks Choice D above .mfoot) while scrollTop + clientHeight < scrollHeight,
-//    clears the cue once scrolled to the bottom so Choice D is fully in view, and keeps every
-//    interactive control >= 44px in both Day and Night themes.
+// 1. Quick 10 with an intentionally overflowing multi-line question (hs-0168; Wave 16 W6-S5-03
+//    intentionally compacted concise 130% cards like hs-0169 so they fit above .mfoot without
+//    overflow) exposes a clear bottom scroll-shadow + "More below ↓" cue above .mfoot while
+//    scrollTop + clientHeight < scrollHeight, clears the cue once scrolled to the bottom so
+//    Choice D is fully in view, and keeps every interactive control >= 44px in both Day and Night themes.
 // 2. Mobile Passport similarly displays the bottom scroll-overflow cue above its sticky Close bar
 //    while rows extend below the fold and clears it once scrolled to the bottom.
 import fs from 'node:fs';
@@ -11,6 +12,17 @@ import path from 'node:path';
 import { soloGame, waitFor } from './helpers.mjs';
 
 const PROOF_DIR = process.env.W5_B06_PROOF_DIR || '';
+const BANK = JSON.parse(fs.readFileSync(new URL('../data/questions.json', import.meta.url), 'utf8')).questions;
+const Q_OVERFLOW = BANK.find((q) => q.id === 'hs-0168'); // 109-char prompt + multi-line choices that still overflow 320x568 @ 130%
+
+const entry = (b, extra = {}) => ({
+  id: b.id, text: b.question, category: b.category,
+  choices: [b.wrong[0], b.answer, ...b.wrong.slice(1)],
+  correctIndex: 1, explanation: b.explanation, source: b.source,
+  confidence: b.confidence, era: b.era, difficulty: b.difficulty,
+  chosen: null, removed: [],
+  ...extra,
+});
 
 async function maybeShot(t, name) {
   if (!PROOF_DIR) return;
@@ -38,6 +50,7 @@ export const tests = [
         await setupPortrait320(t, theme);
         await t.game('newGame', { mode: 'quick', seed: 243 });
         await waitFor(t, (s) => s.scene === 'quiz' && !!s.question, 3000, `${theme} quick quiz`);
+        await t.game('setState', { question: entry(Q_OVERFLOW, { purpose: 'quiz', timeMax: 30, timeLeft: 30 }) });
         await t.waitForStable(2000);
 
         const topRead = await t.page.evaluate(() => {
