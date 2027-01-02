@@ -328,21 +328,18 @@ export function passportLocked() {
 }
 const CENTERED_PHASES = new Set(['wager', 'order', 'orderResult', 'vent', 'postcard', 'jury', 'summit']);
 function isolateSheet() {
-  const on = blockingSheet();
-  const ph = G.state.scene === 'game' ? G.state.trail?.phase : null;
-  const centered = G.state.scene === 'game' && (ui.menuOpen || ui.modal === 'passport' || (!ui.modal && CENTERED_PHASES.has(ph)));
-  const dockCard = G.state.scene === 'game' && !ui.menuOpen && (ui.modal === 'trolley' || ui.modal === 'routes' || (!ui.modal && (ph === 'question' || ph === 'feedback' || ph === 'warp')));
-  const stageInert = on || centered;
-  const panelInert = on || centered || dockCard;
-  const stageEl = $('#stage'), panelEl = $('#panel');
-  if (stageEl.inert !== stageInert) stageEl.inert = stageInert;
-  if (panelEl.inert !== panelInert) panelEl.inert = panelInert;
-  for (const id of ['#topbar', '#scenes']) {
-    const el = $(id);
-    if (el.inert !== on) el.inert = on;
+  const st = G.state, on = blockingSheet(), g = st.scene === 'game', ph = g ? st.trail?.phase : null;
+  const centered = g && (ui.menuOpen || ui.modal === 'passport' || (!ui.modal && CENTERED_PHASES.has(ph)));
+  const dockCard = g && !ui.menuOpen && (ui.modal === 'trolley' || ui.modal === 'routes' || (!ui.modal && (ph === 'question' || ph === 'feedback' || ph === 'warp')));
+  const stageInert = on || centered, panelInert = stageInert || dockCard;
+  for (const [id, v] of [['#stage', stageInert], ['#panel', panelInert], ['#topbar', on], ['#scenes', on]]) {
+    const el = $(id); if (el.inert !== v) el.inert = v;
   }
   if (G.view && G.view.stageCovered !== stageInert) { G.view.stageCovered = stageInert; G.hooks.markDirty?.(); }
   $('#modal').classList.toggle('blocking', on);
+  const q = st.question, mask = !!(on && st.scene === 'quiz' && q?.chosen === null && q.timeMax > 0), qz = $('#scene-quiz');
+  document.body.classList.toggle('quiz-masked', mask);
+  if (mask) attr(qz, 'aria-hidden', 'true'); else qz?.removeAttribute('aria-hidden');
 }
 export function update() {
   G.hooks.syncPause?.();
