@@ -538,7 +538,7 @@ export function answer(choice) {
       break;
     }
     case 'jury':
-      if (!q.correct) { p.skip = true; out.push(ai ? `${p.name} sits out next turn` : 'Sit out your next turn'); } else out.push('Case dismissed!');
+      if (!q.correct) { p.skip = true; out.push(ai ? `${p.name} sits out next turn` : 'Sit out your next turn'); } else { p.tickets += 1; out.push('Case dismissed! +1 ticket'); }
       break;
     case 'summit':
       if (q.correct) {

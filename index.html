@@ -2456,7 +2456,7 @@ out.push(ls?`Lost ${ls} ticket${ls === 1 ? '' : 's'}`:w?'No ticket lost':'No wag
 break;
 }
 case'jury':
-if(!q.correct){p.skip=true;out.push(ai?`${p.name} sits out next turn`:'Sit out your next turn');}else out.push('Case dismissed!');
+if(!q.correct){p.skip=true;out.push(ai?`${p.name} sits out next turn`:'Sit out your next turn');}else{p.tickets+=1;out.push('Case dismissed! +1 ticket');}
 break;
 case'summit':
 if(q.correct){
@@ -5241,8 +5241,20 @@ const out={quick:object(v)?cleanMeta1(v.quick):null,era:{}};
 if(object(v)&&object(v.era))for(const k of Object.keys(v.era)){const m=cleanMeta1(v.era[k]);if(m&&k.length<=20)out.era[k]=m;}
 return out;
 };
+const tKey=(t)=>(t===0?'off':t===10||t===20||t===30?''+t:'');
+const cleanBestByTimer=(v)=>{
+const out={};
+if(object(v))for(const k of['off','10','20','30']){
+const b=v[k];if(!object(b))continue;
+const era={};
+if(object(b.era))for(const id of Object.keys(b.era))if(id.length<=20&&int(b.era[id],1,1e6))era[id]=b.era[id];
+const quick=int(b.quick,1,1e6)?b.quick:0;
+if(quick||Object.keys(era).length)out[k]={quick,era};
+}
+return out;
+};
 const ordered=(v)=>Array.isArray(v)?v.map(ordered):object(v)?Object.fromEntries(Object.keys(v).sort().map((k)=>[k,ordered(v[k])])):v;
-const signature=(v)=>JSON.stringify(ordered(v));
+const sig=(v)=>JSON.stringify(ordered(v));
 const group=(data)=>Object.fromEntries(['trail','asked','rng','trailGeneration'].filter((k)=>own(data,k)).map((k)=>[k,clone(data[k])]));
 const PHASES=new Set(['pass','roll','choose','moving','landed','stuck','skipped','question','feedback','vent','wager','order','orderResult','warp','postcard','jury','summit','over']);
 const int=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi;
@@ -5317,7 +5329,7 @@ return{question:null};
 if(t.phase!=='question'||!validOpenQuestion(q))return null;
 const bank=rules.getQ(q.id);
 if(!bank||q.category!==bank.category||q.choices[q.correctIndex]!==bank.answer||
-signature(q.choices.slice().sort())!==signature([bank.answer,...bank.wrong.slice(0,3)].sort()))return null;
+sig(q.choices.slice().sort())!==sig([bank.answer,...bank.wrong.slice(0,3)].sort()))return null;
 const extra={};
 switch(q.purpose){
 case'summit':
@@ -5414,9 +5426,9 @@ return object(data)&&Number.isInteger(data.v)&&data.v>1;
 };
 function createSaveStore({storage=()=>window.localStorage,newGeneration=generation,onConflict=()=>{},onNewer=()=>{}}={}){
 let trailBase=null,conflictNotified=false,quarantinedRaw=null;
-const store={data:defaults(),ok:true,fresh:true,newer:false,trailDiscarded:false,saveQuarantined:false,pending:{reservation:null,trail:null,settings:{},quiz:[],progress:[],profile:[]}};
+const S={data:defaults(),ok:true,fresh:true,newer:false,trailDiscarded:false,saveQuarantined:false,walletRecovered:false,pending:{reservation:null,trail:null,settings:{},quiz:[],progress:[],profile:[]}};
 const cleanEvents=(list)=>(Array.isArray(list)?list.filter((it)=>object(it)&&it.kind==='event').map((it)=>clone(it)):[]);
-const eventKey=(it)=>(typeof it.actionId==='string'&&it.actionId?'id:'+it.actionId:'sig:'+signature(it));
+const eventKey=(it)=>(typeof it.actionId==='string'&&it.actionId?'id:'+it.actionId:'sig:'+sig(it));
 const mergeEvents=(prev,next)=>{
 const out=cleanEvents(prev);
 const seen=new Set(out.map(eventKey));
@@ -5431,30 +5443,30 @@ return out;
 let observed;
 function inspect(){
 const raw=storage().getItem(KEY);
-if(!store.newer&&isNewerSave(raw)){store.newer=true;onNewer();}
+if(!S.newer&&isNewerSave(raw)){S.newer=true;onNewer();}
 return raw;
 }
 function quarantine(){
 try{
-if(!store.newer&&inspect()===observed&&!store.newer)storage().setItem(KEY+'.bad',observed);
+if(!S.newer&&inspect()===observed&&!S.newer)storage().setItem(KEY+'.bad',observed);
 }catch{}
 }
 const read=()=>{
-if(store.newer)return clone(store.data);
+if(S.newer)return clone(S.data);
 const raw=observed=inspect();
-if(store.newer)return clone(store.data);
+if(S.newer)return clone(S.data);
 if(raw===null)return defaults();
 let data=null;
 try{data=JSON.parse(raw);}catch{}
 if(!object(data)||data.v!==1||['settings','best','daily'].some((k)=>own(data,k)&&!object(data[k]))){
-if(!store.saveQuarantined||quarantinedRaw!==raw){store.saveQuarantined=true;quarantinedRaw=raw;quarantine();}
+if(!S.saveQuarantined||quarantinedRaw!==raw){S.saveQuarantined=true;quarantinedRaw=raw;quarantine();}
 return defaults();
 }
 const out={...defaults(),...data};
 if(validTrail(out.trail)){
 for(const p of out.trail.players)if(p.tickets<0){
 p.tickets=0;
-store.walletRecovered=true;
+S.walletRecovered=true;
 }
 }
 out.settings={...out.settings};
@@ -5462,142 +5474,143 @@ out.best={...out.best,era:{...(out.best.era||{})}};
 out.daily={...out.daily,results:{...(out.daily.results||{})}};
 const{results,last,started}=out.daily;
 if((last!=null&&!validDay(last))||Object.keys(results).some(d=>!validDay(d)||!object(results[d]))){
-store.dailyRecovered=true;
+S.dailyRecovered=true;
 refreshStreak(out.daily,completedDays(results));
 }
-if(started&&Object.keys(started).some(d=>!validDay(d)))store.dailyRecovered=true;
+if(started&&Object.keys(started).some(d=>!validDay(d)))S.dailyRecovered=true;
 if(own(data.daily||{},'started'))out.daily.started=cleanStarted(data.daily.started);
 if(own(data,'bestMeta'))out.bestMeta=cleanBestMeta(data.bestMeta);
+if(own(data,'bestByTimer'))out.bestByTimer=cleanBestByTimer(data.bestByTimer);
 if(own(data,'seen'))out.seen=cleanSeen(data.seen);
 Object.assign(out,cleanRecord(data));
 return out;
 };
-const unavailable=()=>{store.ok=false;return{ok:false,reason:'storage-unavailable'};};
-const conflict=(current)=>{
-store.data=clone(current);
+const unav=()=>{S.ok=false;return{ok:false,reason:'storage-unavailable'};};
+const conflict=(cur)=>{
+S.data=clone(cur);
 if(!conflictNotified){conflictNotified=true;onConflict();}
 return{ok:false,reason:'trail-conflict'};
 };
 const write=(next)=>{
-if(store.fresh)next={...next,settings:{...FRESH_PROFILE_SETTINGS,...next.settings}};
+if(S.fresh)next={...next,settings:{...FRESH_PROFILE_SETTINGS,...next.settings}};
 try{
-if(!store.newer){
+if(!S.newer){
 const raw=inspect();
-if(!store.newer&&raw!==observed){store.ok=false;return false;}
-if(!store.newer)storage().setItem(KEY,JSON.stringify(next));
+if(!S.newer&&raw!==observed){S.ok=false;return false;}
+if(!S.newer)storage().setItem(KEY,JSON.stringify(next));
 }
-store.data=clone(next);store.ok=true;store.fresh=false;store.saveQuarantined=false;quarantinedRaw=null;return true;
+S.data=clone(next);S.ok=true;S.fresh=false;S.saveQuarantined=false;quarantinedRaw=null;return true;
 }
-catch{store.ok=false;return false;}
+catch{S.ok=false;return false;}
 };
-const readOrNull=()=>{try{return read();}catch{store.ok=false;return null;}};
-store.load=()=>{
-store.dailyRecovered=false;store.saveQuarantined=false;quarantinedRaw=null;
-const current=readOrNull();
-store.fresh=observed==null;
-if(!current)return unavailable();
-store.data=clone(current);trailBase=group(current);conflictNotified=false;
-store.pending={reservation:null,trail:null,settings:{},quiz:[],progress:[],profile:[]};
-store.trailDiscarded=!store.newer&&!!current.trail&&!validTrail(current.trail);
-if(store.trailDiscarded)quarantine();
+const rd=()=>{try{return read();}catch{S.ok=false;return null;}};
+S.load=()=>{
+S.dailyRecovered=false;S.saveQuarantined=false;S.walletRecovered=false;quarantinedRaw=null;
+const cur=rd();
+S.fresh=observed==null;
+if(!cur)return unav();
+S.data=clone(cur);trailBase=group(cur);conflictNotified=false;
+S.pending={reservation:null,trail:null,settings:{},quiz:[],progress:[],profile:[]};
+S.trailDiscarded=!S.newer&&!!cur.trail&&!validTrail(cur.trail);
+if(S.trailDiscarded)quarantine();
 return{ok:true};
 };
-store.updateSettings=(changes)=>{
+S.updateSettings=(changes)=>{
 const intent=Object.fromEntries(Object.entries(changes).filter(([k])=>SETTINGS.has(k)));
-Object.assign(store.pending.settings,clone(intent));
-const current=readOrNull();if(!current)return unavailable();
-const next={...current,settings:{...current.settings,...store.pending.settings}};
-if(!write(next))return unavailable();
-store.pending.settings={};
+Object.assign(S.pending.settings,clone(intent));
+const cur=rd();if(!cur)return unav();
+const next={...cur,settings:{...cur.settings,...S.pending.settings}};
+if(!write(next))return unav();
+S.pending.settings={};
 return{ok:true};
 };
-store.retryTrailReservation=()=>{
-const pending=store.pending.reservation;
+S.retryTrailReservation=()=>{
+const pending=S.pending.reservation;
 if(!pending)return{ok:true};
-const current=readOrNull();
-if(!current||pending.expected===null)return unavailable();
-if(signature(group(current))!==signature(pending.expected))return conflict(current);
-const next={...current,trailGeneration:pending.token};
-if(!write(next))return unavailable();
-trailBase=group(next);conflictNotified=false;store.pending.reservation=null;
+const cur=rd();
+if(!cur||pending.expected===null)return unav();
+if(sig(group(cur))!==sig(pending.expected))return conflict(cur);
+const next={...cur,trailGeneration:pending.token};
+if(!write(next))return unav();
+trailBase=group(next);conflictNotified=false;S.pending.reservation=null;
 return{ok:true};
 };
-store.inspectTrail=()=>{
-const current=readOrNull();
-return{expected:current?group(current):null,newer:store.newer,
-trip:clone((current||store.data).trail)};
+S.inspectTrail=()=>{
+const cur=rd();
+return{expected:cur?group(cur):null,newer:S.newer,
+trip:clone((cur||S.data).trail)};
 };
-store.reserveTrail=(offer)=>{
-const current=readOrNull();
-if(offer&&(offer.newer!==store.newer||(current&&signature(group(current))!==signature(offer.expected)))){
+S.reserveTrail=(offer)=>{
+const cur=rd();
+if(offer&&(offer.newer!==S.newer||(cur&&sig(group(cur))!==sig(offer.expected)))){
 return{ok:false,reason:'changed-trip'};
 }
-const expected=offer?offer.expected:current?group(current):trailBase&&clone(trailBase);
-store.pending.reservation={expected,token:newGeneration()};
-store.pending.trail=null;
-store.pending.progress=[];
+const expected=offer?offer.expected:cur?group(cur):trailBase&&clone(trailBase);
+S.pending.reservation={expected,token:newGeneration()};
+S.pending.trail=null;
+S.pending.progress=[];
 conflictNotified=false;
-if(!current)return unavailable();
-return store.retryTrailReservation();
+if(!cur)return unav();
+return S.retryTrailReservation();
 };
-store.trailGroup=()=>(trailBase?clone(trailBase):null);
-store.expectedTrailGroup=()=>(store.pending.reservation?clone(store.pending.reservation.expected)
-:store.pending.trail?clone(store.pending.trail.expected)
+S.trailGroup=()=>(trailBase?clone(trailBase):null);
+S.expectedTrailGroup=()=>(S.pending.reservation?clone(S.pending.reservation.expected)
+:S.pending.trail?clone(S.pending.trail.expected)
 :trailBase?clone(trailBase):null);
-store.commitTrail=({trail,asked,rng,finish,events,expected,recovery=false})=>{
-if(finish&&!trailBase?.trail&&!store.pending.reservation)return{ok:false,reason:'no-active-trip'};
+S.commitTrail=({trail,asked,rng,finish,events,expected,recovery=false})=>{
+if(finish&&!trailBase?.trail&&!S.pending.reservation)return{ok:false,reason:'no-active-trip'};
 const hasExpected=expected!==undefined;
 if(recovery&&(!hasExpected||!expected))return{ok:false,reason:'uncertain-recovery'};
 const wantExpected=hasExpected?(expected?clone(expected):null)
-:store.pending.trail?.expected?clone(store.pending.trail.expected)
+:S.pending.trail?.expected?clone(S.pending.trail.expected)
 :trailBase&&clone(trailBase);
-if(!wantExpected&&!store.pending.reservation)return{ok:false,reason:recovery?'uncertain-recovery':'reservation-pending'};
-const terminalToken=trail===null?(store.pending.trail?.terminalToken||newGeneration()):null;
-const priorEvents=store.pending.trail&&wantExpected&&store.pending.trail.expected
-&&signature(store.pending.trail.expected)===signature(wantExpected)
-?store.pending.trail.payload?.events
+if(!wantExpected&&!S.pending.reservation)return{ok:false,reason:recovery?'uncertain-recovery':'reservation-pending'};
+const terminalToken=trail===null?(S.pending.trail?.terminalToken||newGeneration()):null;
+const priorEvents=S.pending.trail&&wantExpected&&S.pending.trail.expected
+&&sig(S.pending.trail.expected)===sig(wantExpected)
+?S.pending.trail.payload?.events
 :null;
 const mergedEvents=mergeEvents(priorEvents,events);
 const nextPayload=clone({trail,asked,rng,finish,...(mergedEvents.length?{events:mergedEvents}:{})});
-if(store.pending.reservation){
-if(hasExpected&&(!store.pending.reservation.expected||signature(store.pending.reservation.expected)!==signature(expected))){
-if(recovery)store.pending.trail=null;
+if(S.pending.reservation){
+if(hasExpected&&(!S.pending.reservation.expected||sig(S.pending.reservation.expected)!==sig(expected))){
+if(recovery)S.pending.trail=null;
 return{ok:false,reason:'trail-conflict'};
 }
-store.pending.trail={payload:nextPayload,expected:wantExpected,terminalToken,...(recovery?{recovery:true}:{})};
-const reserved=store.retryTrailReservation();
+S.pending.trail={payload:nextPayload,expected:wantExpected,terminalToken,...(recovery?{recovery:true}:{})};
+const reserved=S.retryTrailReservation();
 if(!reserved.ok){
 if(reserved.reason!=='storage-unavailable'){
-if(recovery)store.pending.trail=null;
-else if(store.pending.trail?.payload)delete store.pending.trail.payload.events;
-store.pending.progress=[];
+if(recovery)S.pending.trail=null;
+else if(S.pending.trail?.payload)delete S.pending.trail.payload.events;
+S.pending.progress=[];
 }
 return reserved;
 }
-store.pending.trail.expected=clone(trailBase);
+S.pending.trail.expected=clone(trailBase);
 }else{
 if(trailBase===null)return{ok:false,reason:'reservation-pending'};
-if(signature(wantExpected)!==signature(trailBase)){
-if(finish||recovery)store.pending.trail=null;
-else if(store.pending.trail?.payload)delete store.pending.trail.payload.events;
-store.pending.progress=[];
+if(sig(wantExpected)!==sig(trailBase)){
+if(finish||recovery)S.pending.trail=null;
+else if(S.pending.trail?.payload)delete S.pending.trail.payload.events;
+S.pending.progress=[];
 return{ok:false,reason:'trail-conflict'};
 }
-store.pending.trail={payload:nextPayload,expected:wantExpected,terminalToken,...(recovery?{recovery:true}:{})};
+S.pending.trail={payload:nextPayload,expected:wantExpected,terminalToken,...(recovery?{recovery:true}:{})};
 }
-const want=store.pending.trail.expected;
-const current=readOrNull();if(!current)return unavailable();
-if(store.newer&&recovery){
-store.pending.trail=null;
+const want=S.pending.trail.expected;
+const cur=rd();if(!cur)return unav();
+if(S.newer&&recovery){
+S.pending.trail=null;
 return{ok:false,reason:'newer-save'};
 }
-if(signature(group(current))!==signature(want)){
-if(finish||recovery)store.pending.trail=null;
-else if(store.pending.trail?.payload)delete store.pending.trail.payload.events;
-store.pending.progress=[];
-return conflict(current);
+if(sig(group(cur))!==sig(want)){
+if(finish||recovery)S.pending.trail=null;
+else if(S.pending.trail?.payload)delete S.pending.trail.payload.events;
+S.pending.progress=[];
+return conflict(cur);
 }
-const next={...current,trail:clone(trail),asked:clone(asked),rng};
+const next={...cur,trail:clone(trail),asked:clone(asked),rng};
 if(terminalToken)next.trailGeneration=terminalToken;
 const earned=[],best=[],journal=[];
 for(const ev of mergedEvents){
@@ -5612,70 +5625,76 @@ earned.push(...r.earned);
 best.push(...r.best);
 if(r.journal?.length)journal.push(...r.journal);
 }
-if(!write(next))return unavailable();
-if(recovery&&store.newer){
-store.pending.trail=null;
+if(!write(next))return unav();
+if(recovery&&S.newer){
+S.pending.trail=null;
 return{ok:false,reason:'newer-save'};
 }
-trailBase=group(next);store.pending.trail=null;store.trailDiscarded=false;
+trailBase=group(next);S.pending.trail=null;S.trailDiscarded=false;S.walletRecovered=false;
 return{ok:true,earned,best,journal};
 };
-store.discardTrail=()=>{
-if(store.newer)return false;
-store.trailDiscarded=true;
+S.discardTrail=()=>{
+if(S.newer)return false;
+S.trailDiscarded=true;S.walletRecovered=false;
 quarantine();
 return true;
 };
-store.adoptTrail=()=>{
-const wasNewer=store.newer;
-const current=readOrNull();if(!current)return null;
-if(store.newer&&!wasNewer){store.data.trail=null;return null;}
-store.data=clone(current);
-if(!current.trail)return null;
-trailBase=group(current);conflictNotified=false;store.pending.reservation=null;store.pending.trail=null;store.pending.progress=[];
-return clone(group(current));
+S.adoptTrail=()=>{
+const wasNewer=S.newer;
+const cur=rd();if(!cur)return null;
+if(S.newer&&!wasNewer){S.data.trail=null;return null;}
+S.data=clone(cur);
+if(!cur.trail)return null;
+trailBase=group(cur);conflictNotified=false;S.pending.reservation=null;S.pending.trail=null;S.pending.progress=[];
+return clone(group(cur));
 };
 const claims=new Map();
-store.dailyUsed=date=>claims.has(date)||dailyTaken(store.data.daily,date);
-store.commitQuiz=(intent)=>{
-store.pending.quiz.push(clone(intent));
-const current=readOrNull();if(!current)return unavailable();
-const next=clone(current);
+S.dailyUsed=date=>claims.has(date)||dailyTaken(S.data.daily,date);
+S.commitQuiz=(intent)=>{
+S.pending.quiz.push(clone(intent));
+const cur=rd();if(!cur)return unav();
+const next=clone(cur);
 const earned=[];
 let dailyConflict=false;
-for(const q of store.pending.quiz){
+for(const q of S.pending.quiz){
 if(q.kind==='daily'){
 const claim=claims.get(q.date);
 if(!validDay(q.date)||own(next.daily.results,q.date)||
 (claim?next.daily.claims?.[q.date]!==claim||!next.daily.started?.[q.date]
 :q.cats||dailyTaken(next.daily,q.date))){
-if(q===store.pending.quiz.at(-1))dailyConflict=true;
+if(q===S.pending.quiz.at(-1))dailyConflict=true;
 continue;
 }
 next.daily.results[q.date]={score:q.score,right:q.right,marks:q.marks};
 refreshStreak(next.daily,completedDays(next.daily.results));
 }
-const meta=int(q.right,0,99)&&int(q.total,1,99)&&int(q.timer,0,600)?{right:q.right,total:q.total,timer:q.timer}:null;
-if(q.kind==='quick'){if(q.score>(next.best.quick||0)){next.best.quick=q.score;if(meta)next.bestMeta={...cleanBestMeta(next.bestMeta),quick:meta};}}
-if(q.kind==='era'){if(q.score>(next.best.era[q.era]||0)){next.best.era[q.era]=q.score;if(meta){const bm=cleanBestMeta(next.bestMeta);bm.era[q.era]=meta;next.bestMeta=bm;}}}
+const m=cleanMeta1(q),tk=tKey(q.timer),e=q.era;
+if(q.kind==='quick'&&q.score>(next.best.quick||0)){next.best.quick=q.score;if(m)next.bestMeta={...cleanBestMeta(next.bestMeta),quick:m};}
+if(q.kind==='era'&&q.score>(next.best.era[e]||0)){next.best.era[e]=q.score;if(m){const bm=cleanBestMeta(next.bestMeta);bm.era[e]=m;next.bestMeta=bm;}}
+if(tk&&(q.kind==='quick'||(q.kind==='era'&&e&&e.length<=20))&&int(q.score,1,1e6)){
+const bt=cleanBestByTimer(next.bestByTimer),b=bt[tk]||(bt[tk]={quick:0,era:{}}),bm=next.bestMeta;
+if(q.kind==='quick')b.quick=Math.max(b.quick,bm?.quick&&tKey(bm.quick.timer)===tk?next.best.quick|0:0,q.score);
+else b.era[e]=Math.max(b.era[e]||0,bm?.era?.[e]&&tKey(bm.era[e].timer)===tk?next.best.era[e]|0:0,q.score);
+next.bestByTimer=bt;
+}
 if(q.cats)earned.push(...applyIntent(next,{kind:'quiz',mode:q.kind,right:q.right,total:q.total,
 cats:q.cats,today:q.today,dailyStreak:next.daily.streak}).earned);
 }
-if(dailyConflict&&store.pending.quiz.length===1)store.data.daily=current.daily;
-else if(!write(next))return{...unavailable(),dailyConflict};
-store.pending.quiz=[];
+if(dailyConflict&&S.pending.quiz.length===1)S.data.daily=cur.daily;
+else if(!write(next))return{...unav(),dailyConflict};
+S.pending.quiz=[];
 return{ok:true,earned,dailyConflict};
 };
-store.quizCats=()=>{
-const out=cleanCategories(store.data.quizCat);
-const results=store.data.daily?.results||{};
+S.quizCats=()=>{
+const out=cleanCategories(S.data.quizCat);
+const results=S.data.daily?.results||{};
 const seenDaily=new Set();
-for(const q of store.pending.quiz){
+for(const q of S.pending.quiz){
 if(!q?.cats)continue;
 if(q.kind==='daily'){
 const claim=claims.get(q.date);
 if(!validDay(q.date)||own(results,q.date)||seenDaily.has(q.date))continue;
-if(claim&&(store.data.daily?.claims?.[q.date]!==claim||!store.data.daily?.started?.[q.date]))continue;
+if(claim&&(S.data.daily?.claims?.[q.date]!==claim||!S.data.daily?.started?.[q.date]))continue;
 seenDaily.add(q.date);
 }
 for(const[cat,pair]of Object.entries(cleanCategories(q.cats))){
@@ -5685,84 +5704,84 @@ out[cat]=[Math.min(1e6,prev[0]+pair[0]),Math.min(1e6,prev[1]+pair[1])];
 }
 return out;
 };
-store.commitDailyStart=(date)=>{
+S.commitDailyStart=(date)=>{
 const practice={ok:true,status:'practice',reserved:false};
-if(!validDay(date)||store.dailyUsed(date))return practice;
-const current=readOrNull();
-if(current&&dailyTaken(current.daily,date)){
-store.data.daily=current.daily;
+if(!validDay(date)||S.dailyUsed(date))return practice;
+const cur=rd();
+if(cur&&dailyTaken(cur.daily,date)){
+S.data.daily=cur.daily;
 return practice;
 }
 const local=()=>{
 claims.set(date,null);
-store.data.daily.started=cleanStarted({...store.data.daily.started,[date]:true});
-return{...unavailable(),status:'visit',reserved:true};
+S.data.daily.started=cleanStarted({...S.data.daily.started,[date]:true});
+return{...unav(),status:'visit',reserved:true};
 };
-if(!current)return local();
-const next=clone(current);
+if(!cur)return local();
+const next=clone(cur);
 next.daily.started=cleanStarted({...next.daily.started,[date]:true});
 const token=newGeneration();
 next.daily.claims=Object.fromEntries(Object.keys(next.daily.started)
-.filter(d=>typeof current.daily.claims?.[d]==='string').map(d=>[d,current.daily.claims[d]]));
+.filter(d=>typeof cur.daily.claims?.[d]==='string').map(d=>[d,cur.daily.claims[d]]));
 if(next.daily.started[date])next.daily.claims[date]=token;
 if(!write(next)){
-const latest=readOrNull();
+const latest=rd();
 if(dailyTaken(latest?.daily,date)){
-store.data.daily=latest.daily;
+S.data.daily=latest.daily;
 return practice;
 }
 return local();
 }
 claims.set(date,token);
-return{ok:true,status:store.newer?'visit':'reserved',reserved:true};
+return{ok:true,status:S.newer?'visit':'reserved',reserved:true};
 };
-store.commitSeen=(ids)=>{
-const current=readOrNull();if(!current)return unavailable();
-if(!write({...current,seen:cleanSeen(ids)}))return unavailable();
+S.commitSeen=(ids)=>{
+const cur=rd();if(!cur)return unav();
+if(!write({...cur,seen:cleanSeen(ids)}))return unav();
 return{ok:true};
 };
-store.commitProgress=(intent)=>{
+S.commitProgress=(intent)=>{
 if(intent?.kind==='profile'){
-store.pending.profile.push(clone(intent));
-const current=readOrNull();if(!current)return unavailable();
-const next=clone(current);const earned=[],best=[];
-for(const it of store.pending.profile){const r=applyIntent(next,it);earned.push(...r.earned);best.push(...r.best);}
-if(!write(next))return unavailable();
-store.pending.profile=[];
+S.pending.profile.push(clone(intent));
+const cur=rd();if(!cur)return unav();
+const next=clone(cur);const earned=[],best=[];
+for(const it of S.pending.profile){const r=applyIntent(next,it);earned.push(...r.earned);best.push(...r.best);}
+if(!write(next))return unav();
+S.pending.profile=[];
 return{ok:true,earned,best};
 }
 const{expected,...rest}=intent||{};
-const wantExpected=expected!==undefined?(expected?clone(expected):null):store.expectedTrailGroup();
+const wantExpected=expected!==undefined?(expected?clone(expected):null):S.expectedTrailGroup();
 if(!wantExpected)return{ok:false,reason:'reservation-pending'};
-const wantSig=signature(wantExpected);
+const wantSig=sig(wantExpected);
 const entry={intent:clone(rest),expected:wantExpected};
-if(!entry.intent.actionId||!store.pending.progress.some((e)=>e.intent?.actionId===entry.intent.actionId&&signature(e.expected)===wantSig)){
-store.pending.progress.push(entry);
+if(!entry.intent.actionId||!S.pending.progress.some((e)=>e.intent?.actionId===entry.intent.actionId&&sig(e.expected)===wantSig)){
+S.pending.progress.push(entry);
 }
-const current=readOrNull();if(!current)return unavailable();
-const curSig=signature(group(current));
+const cur=rd();if(!cur)return unav();
+const curSig=sig(group(cur));
 if(curSig!==wantSig){
-store.pending.progress=store.pending.progress.filter((e)=>signature(e.expected)===curSig);
-return conflict(current);
+S.pending.progress=S.pending.progress.filter((e)=>sig(e.expected)===curSig);
+return conflict(cur);
 }
-store.pending.progress=store.pending.progress.filter((e)=>signature(e.expected)===curSig);
-const next=clone(current);const earned=[],best=[];
-for(const e of store.pending.progress){const r=applyIntent(next,e.intent);earned.push(...r.earned);best.push(...r.best);}
-if(!write(next))return unavailable();
-store.pending.progress=[];
+S.pending.progress=S.pending.progress.filter((e)=>sig(e.expected)===curSig);
+const next=clone(cur);const earned=[],best=[];
+for(const e of S.pending.progress){const r=applyIntent(next,e.intent);earned.push(...r.earned);best.push(...r.best);}
+if(!write(next))return unav();
+S.pending.progress=[];
 return{ok:true,earned,best};
 };
-store.settleJournal=(today)=>{
-const current=readOrNull();if(!current)return unavailable();
-const next=clone(current);
+S.settleJournal=(today)=>{
+const cur=rd();if(!cur)return unav();
+const next=clone(cur);
 if(!settleJournal(next,today))return{ok:true,changed:false};
-if(!write(next))return unavailable();
+if(!write(next))return unav();
 return{ok:true,changed:true};
 };
-return store;
+return S;
 }
 
-return { SEEN_MAX, cleanBestMeta, validTrail, canonicalCosmetics, validOpenQuestion, FRESH_PROFILE_SETTINGS, liveStreak, DAILY_CALENDAR_DAYS, dailyHistory, dailyTaken, isNewerSave, repairTrailCosmetics, restoreDecision, createSaveStore };
+return { SEEN_MAX, cleanBestMeta, cleanBestByTimer, validTrail, canonicalCosmetics, validOpenQuestion, FRESH_PROFILE_SETTINGS, liveStreak, DAILY_CALENDAR_DAYS, dailyHistory, dailyTaken, isNewerSave, repairTrailCosmetics, restoreDecision, createSaveStore };
 })();
 
 // ── js/scores.js
@@ -5946,13 +5965,14 @@ const Assets=__m10;
 const{liveStreak,dailyHistory}=__m13;
 const{scores}=__m14;
 const{ACHIEVEMENTS,ACH,JOURNAL_BEFORE,COVERS,TITLES,LEVELS,LEVEL_NAMES,TARGET_SIZES,TARGET_NAMES,coverOf,coverUnlocked,titleName}=__m12;
+const AH='aria-hidden="true"';
 const $=(s)=>document.querySelector(s),pnow=()=>performance.now(),box=(e)=>e?.getBoundingClientRect(),attr=(e,k,v)=>e?.setAttribute(k,v);
 const last={};
 const ui={input:(typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches)?'touch':'mouse',coachStep:0,coachBits:0,coachCur:-1,coachAt:0,coachElapsed:0,coachSeen:false,coachSaid:'',pageHidden:false,blocked:false,finishCoach(){},modal:null,ppWho:null,setup:null,menuOpen:false,confirm:null,saveConflict:false,crash:false,recoveryNote:null,focusNext:null,modalAt:0,revealAt:0,revealGuardAt:-1e9,revealQ:null,listAt:0,listSig:'',promptAt:-1e9,promptSig:'',panelTaskSig:'',gaugeKey:null,gaugeDone:false,travelPreview:null,travelSig:'',journalFacts:{},badgeNotes:{},reviewOpen:{},reviewQuiz:null,allModes:false,recordBack:'title',recordReturn:null,setupBack:'title',setupReturn:null,dailyOffer:null,recordDate:null};
 function readyArtSrc(name){
 return Assets.has(name)?`assets/${name}.webp`:null;
 }
-const ico=(icon,color,ink,size=28,cls='',landmark=false)=>`<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}"${landmark ? ' data-landmark="1"' : ''} aria-hidden="true"></canvas>`;
+const ico=(icon,color,ink,size=28,cls='',landmark=false)=>`<canvas class="ico ${cls}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-icon="${icon}" data-color="${color || ''}" data-ink="${ink}"${landmark ? ' data-landmark="1"' : ''} ${AH}></canvas>`;
 const tokenShape=(p)=>{
 if(TOKEN_SHAPES.includes(p?.shape))return p.shape;
 return TOKEN_SHAPES[(Number.isInteger(p?.id)&&p.id>=0?p.id:0)%TOKEN_SHAPES.length];
@@ -5969,11 +5989,11 @@ const color=typeof p?.color==='string'&&/^#[0-9a-fA-F]{6}$/.test(p.color)?p.colo
 const key='pawn-'+shape;
 const src=readyArtSrc(key);
 return(src
-?`<img class="tok pawn" data-art="${key}" data-shape="${shape}" data-tcolor="${color}" data-art-size="${size}" src="${src}" alt="" width="${Math.round(size * 0.87)}" height="${size}" aria-hidden="true">`
-:`<canvas class="tok" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-shape="${shape}" data-tcolor="${color}" aria-hidden="true"></canvas>`);
+?`<img class="tok pawn" data-art="${key}" data-shape="${shape}" data-tcolor="${color}" data-art-size="${size}" src="${src}" alt="" width="${Math.round(size * 0.87)}" height="${size}" ${AH}>`
+:`<canvas class="tok" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px" data-shape="${shape}" data-tcolor="${color}" ${AH}></canvas>`);
 };
 const btn=(act,label,{arg='',cls='',key='',hint='',dis=false,auto=false,attrs=''}={})=>
-`<button class="btn ${cls}" data-act="${act}" data-arg="${esc(arg)}" data-key="${esc(key || act + ':' + arg)}"${dis ? ' disabled' : ''}${auto ? ' data-autofocus' : ''}${attrs ? ' ' + attrs : ''}>${label}${hint ? `<span class="kbd" aria-hidden="true">${hint}</span>` : ''}</button>`;
+`<button class="btn ${cls}" data-act="${act}" data-arg="${esc(arg)}" data-key="${esc(key || act + ':' + arg)}"${dis ? ' disabled' : ''}${auto ? ' data-autofocus' : ''}${attrs ? ' ' + attrs : ''}>${label}${hint ? `<span class="kbd" ${AH}>${hint}</span>` : ''}</button>`;
 const stop=(on,i,any)=>(on||(!any&&i===0)?0:-1);
 const TICKET='<svg class="ticket" viewBox="0 0 24 16" aria-hidden="true"><path d="M2 2h20v4a2 2 0 0 0 0 4v4H2v-4a2 2 0 0 0 0-4z" fill="currentColor"/><path d="M15 3v10" stroke="var(--color-surface)" stroke-width="1.4" stroke-dasharray="1.6 1.4"/></svg>';
 const NEWER_SAVE_NOTE='This visit is not being saved, because the saved game comes from a newer version of Valley of Vapors.';
@@ -6036,8 +6056,8 @@ const STAMP_ROT={row:-9,bridge:6,central:-4,oaklawn:8,lakes:-7,ballfields:5,holl
 const stampImg=(d,have,size=92)=>{
 const key='stamp-'+d.key;
 const src=readyArtSrc(key);
-return src?`<img class="stampimg" data-art="${key}" data-d="${d.key}" data-have="${have ? 1 : 0}" data-art-size="${size}" src="${src}" alt="" width="${size}" height="${size}" style="--rot:${STAMP_ROT[d.key] || 0}deg" aria-hidden="true">`
-:`<canvas class="stampc" width="${size * 2}" height="${size * 2}" data-d="${d.key}" data-have="${have ? 1 : 0}" style="width:${size}px;height:${size}px" aria-hidden="true"></canvas>`;
+return src?`<img class="stampimg" data-art="${key}" data-d="${d.key}" data-have="${have ? 1 : 0}" data-art-size="${size}" src="${src}" alt="" width="${size}" height="${size}" style="--rot:${STAMP_ROT[d.key] || 0}deg" ${AH}>`
+:`<canvas class="stampc" width="${size * 2}" height="${size * 2}" data-d="${d.key}" data-have="${have ? 1 : 0}" style="width:${size}px;height:${size}px" ${AH}></canvas>`;
 };
 function paintCanvases(root){
 root.querySelectorAll('img[data-art]').forEach((im)=>{
@@ -6449,7 +6469,7 @@ const practice=!!(daily||taken);
 ui.dailyOffer={date:offerDate,practice};
 const hero=readyArtSrc('land-row');
 return`<div class="page-card title-card">`
-+(hero?`<div class="title-art"><img data-art="land-row" src="${hero}" alt="" aria-hidden="true"></div>`:'')
++(hero?`<div class="title-art"><img data-art="land-row" src="${hero}" alt="" ${AH}></div>`:'')
 +`<p class="eyebrow">Hot Springs, Arkansas</p><h1 class="logo">Valley of Vapors<span>Trivia Trail</span></h1>`
 +`<p class="tag">Answer your way across the Spa City, fill your passport with landmark stamps, then race up to the Mountain Tower for the Summit question.</p>`
 +`<div class="menu">`
@@ -6472,7 +6492,7 @@ const rows=seats.map((s,i)=>{
 const tr=s.kind==='ai'&&Game.personaTrait(names[i]),cur=s.kind==='human'?'human':'ai:'+s.level;
 return`<li class="seat">${tokenIco({ id: i, shape: TOKEN_SHAPES[i], color: TOKEN_COLORS[i] }, 26)}<label class="sr-only" for="seat-name-${i}">Seat ${i + 1} name (${shapeLabel({ shape: TOKEN_SHAPES[i] })} token)</label><input id="seat-name-${i}" data-key="name${i}" data-seat="${i}" class="seat-name" maxlength="16" placeholder="${esc(names[i])}" value="${esc(s.name)}"><label class="sr-only" for="seat-kind-${i}">Seat ${i + 1} player type</label><select id="seat-kind-${i}" data-key="kind${i}" data-seatkind="${i}">${[['human', 'Human'], ['ai:easy', 'AI · Easy'], ['ai:medium', 'AI · Medium'], ['ai:hard', 'AI · Hard']].map(([v, l]) => `<option value="${v}"${cur === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${seats.length > 1 ? btn('seat-remove', '<span aria-hidden="true">✕</span><span class="sr-only">Remove seat ' + (i + 1) + '</span>', { arg: String(i), cls: 'icon' }) : ''}${tr ? `<span class="trait">${esc(tr)}</span>` : ''}</li>`;
 }).join('');
-return`<div class="page-card setup-card"><h2>Plan your trip</h2><h3>Travelers <small>(${seats.length} of 6)</small></h3><ol class="seats">${rows}</ol>${seats.length < 6 ? btn('seat-add', '+ Add a traveler', { cls: 'ghost' }) : ''}<p class="goal-line"><strong>Goal:</strong> win district stamps at the gold-ring landmarks (the dots under each traveler’s name fill in), then climb to the Mountain Tower and answer the Summit question.</p><h3>Stamps to collect</h3><div class="seg" role="radiogroup" aria-label="Stamps to collect">${Game.TARGETS.map((x, i) => `<button class="seg-b${target === x.n ? ' on' : ''}" role="radio" aria-checked="${target === x.n}" tabindex="${stop(target === x.n, i, Game.TARGETS.some((y) => y.n === target))}" data-act="target" data-arg="${x.n}" data-key="target${x.n}">${x.label}<small>${x.n} stamps</small><small>about ${Math.max(1, Math.round(Game.tripMinutes(seats, x.n, G.state.settings.aiSpeed)))} min</small></button>`).join('')}</div><h3>Questions</h3><div class="seg" role="radiogroup" aria-label="Question difficulty">${Object.keys(Game.QDIFF).map((id, i) => `<button class="seg-b${qdiff === id ? ' on' : ''}" role="radio" aria-checked="${qdiff === id}" tabindex="${stop(qdiff === id, i, !!Game.QDIFF[qdiff])}" data-act="qdiff" data-arg="${id}" data-key="qdiff-${id}">${Game.QDIFF[id].label}</button>`).join('')}</div><p class="hint" id="qdiff-hint">${QDIFF_HINT[qdiff] || QDIFF_HINT.adaptive}</p><p class="hint">Answer timer: <strong>${G.state.settings.timer ? G.state.settings.timer + ' s' : 'Off'}</strong> · change it in Settings. Hot-seat: pass the device when the screen says so.</p><div class="row"><div class="setup-bar-meta"><span class="setup-plan">${target} stamps · ${esc(qd.label)}</span><span class="scroll-more" aria-hidden="true">More below ↓</span></div>${btn('goto', 'Back', { arg: ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title', cls: 'ghost' })}${btn('start-trail', 'Start the trip', { cls: 'primary' })}</div></div>`;
+return`<div class="page-card setup-card"><h2>Plan your trip</h2><h3>Travelers <small>(${seats.length} of 6)</small></h3><ol class="seats">${rows}</ol>${seats.length < 6 ? btn('seat-add', '+ Add a traveler', { cls: 'ghost' }) : ''}<p class="goal-line"><strong>Goal:</strong> win district stamps at the gold-ring landmarks (the dots under each traveler’s name fill in), then climb to the Mountain Tower and answer the Summit question.</p><h3>Stamps to collect</h3><div class="seg" role="radiogroup" aria-label="Stamps to collect">${Game.TARGETS.map((x, i) => `<button class="seg-b${target === x.n ? ' on' : ''}" role="radio" aria-checked="${target === x.n}" tabindex="${stop(target === x.n, i, Game.TARGETS.some((y) => y.n === target))}" data-act="target" data-arg="${x.n}" data-key="target${x.n}">${x.label}<small>${x.n} stamps</small><small>about ${Math.max(1, Math.round(Game.tripMinutes(seats, x.n, G.state.settings.aiSpeed)))} min</small></button>`).join('')}</div><h3>Questions</h3><div class="seg" role="radiogroup" aria-label="Question difficulty">${Object.keys(Game.QDIFF).map((id, i) => `<button class="seg-b${qdiff === id ? ' on' : ''}" role="radio" aria-checked="${qdiff === id}" tabindex="${stop(qdiff === id, i, !!Game.QDIFF[qdiff])}" data-act="qdiff" data-arg="${id}" data-key="qdiff-${id}">${Game.QDIFF[id].label}</button>`).join('')}</div><p class="hint" id="qdiff-hint">${QDIFF_HINT[qdiff] || QDIFF_HINT.adaptive}</p><p class="hint">Answer timer: <strong>${G.state.settings.timer ? G.state.settings.timer + ' s' : 'Off'}</strong> · change it in Settings. Hot-seat: pass the device when the screen says so.</p><div class="row"><div class="setup-bar-meta"><span class="setup-plan">${target} stamps · ${esc(qd.label)}</span><span class="scroll-more" ${AH}>More below ↓</span></div>${btn('goto', 'Back', { arg: ui.setupBack === 'results' && G.state.quiz?.done ? 'results' : 'title', cls: 'ghost' })}${btn('start-trail', 'Start the trip', { cls: 'primary' })}</div></div>`;
 }
 function rollKey(t){
 return t.rollSeq?String(t.rollSeq):`${t.round}:${t.turn}:${t.roll}:${t.rerolled ? 1 : 0}`;
@@ -6485,7 +6505,7 @@ const marks=[1,2,3,4,5,6].map((i)=>{
 const a=(ang(i)-90)*Math.PI /180;
 return`<text x="${(30 + Math.cos(a) * 17).toFixed(1)}" y="${(31.6 + Math.sin(a) * 17).toFixed(1)}"${i === t.roll ? ' class="on"' : ''}>${i}</text>`;
 }).join('');
-return`<svg class="gauge${!red && !ui.gaugeDone ? ' spin' : ''}" data-roll-key="${esc(key)}" data-roll="${t.roll}" data-reroll="${t.rerolled ? 1 : 0}" viewBox="0 0 60 60" style="--a:${ang(t.roll)}deg;--dur:${(t.roll + 2) * 80}ms" aria-hidden="true"><circle cx="30" cy="30" r="28" class="g-rim"/><circle cx="30" cy="30" r="24.5" class="g-face"/><path class="g-arc" d="M11.6 48.4 A26 26 0 1 1 48.4 48.4"/>${marks}<g class="g-needle"><path d="M30 32 L30 10"/><circle cx="30" cy="30" r="3.4"/></g></svg>`;
+return`<svg class="gauge${!red && !ui.gaugeDone ? ' spin' : ''}" data-roll-key="${esc(key)}" data-roll="${t.roll}" data-reroll="${t.rerolled ? 1 : 0}" viewBox="0 0 60 60" style="--a:${ang(t.roll)}deg;--dur:${(t.roll + 2) * 80}ms" ${AH}><circle cx="30" cy="30" r="28" class="g-rim"/><circle cx="30" cy="30" r="24.5" class="g-face"/><path class="g-arc" d="M11.6 48.4 A26 26 0 1 1 48.4 48.4"/>${marks}<g class="g-needle"><path d="M30 32 L30 10"/><circle cx="30" cy="30" r="3.4"/></g></svg>`;
 }
 function stampPips(p,target=null){
 const podium=target===null;
@@ -6633,7 +6653,7 @@ return`<li><button class="dest${i === t.sel ? ' sel' : ''}${lm ? ' lm' : ''}" da
 if(!ai&&pc)placed=true;
 const nextBtn=!ai&&t.dests.length>1&&(G.view?.mode==='follow'||ui.input==='touch')
 ?btn('preview-dest','Next route',{cls:'ghost small next-route',attrs:`aria-label="Preview next route on map (${t.sel + 1} of ${t.dests.length})"`}):'';
-action=`<p class="status rolled">${gaugeHTML(t)}<span>${who} ${t.rerolled ? 're-rolled' : 'rolled'} <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span>${nextBtn}</p><ol class="dests" aria-label="Destinations">${list}</ol><p class="dests-cue" aria-hidden="true">More below ↓</p>${!ai ? pc : ''}`;
+action=`<p class="status rolled">${gaugeHTML(t)}<span>${who} ${t.rerolled ? 're-rolled' : 'rolled'} <span class="die" aria-label="${t.roll}">${t.roll}</span> ${ai ? 'and is choosing…' : '— pick where to stop:'}</span>${nextBtn}</p><ol class="dests" aria-label="Destinations">${list}</ol><p class="dests-cue" ${AH}>More below ↓</p>${!ai ? pc : ''}`;
 below=`${!ai && !t.rerolled ? btn('reroll', `Let the steam settle · re-roll · ${plural(Game.rerollCost(p), 'ticket')}`, { cls: 'ghost small', hint: 'R', dis: p.tickets < Game.rerollCost(p) }) : ''}${chooseStampPlanHTML(t, p)}`;
 break;
 }
@@ -6667,11 +6687,11 @@ const el=Game.eligible(p);
 const here=NODES[p.node],hd=here.district&&DISTRICT[here.district],hkey=hd?'land-'+hd.key:here.district==='mountain'?'land-tower':'land-row';
 const hsrc=t.phase==='summit'&&hkey==='land-tower'&&!ui.menuOpen&&!ui.modal?null:readyArtSrc(hkey);
 const hname=hd?hd.name:here.district==='mountain'?'Hot Springs Mountain':'Downtown';
-const hc=`<figure class="here${hsrc ? '' : ' no-art'}">${hsrc ? `<img data-art="${hkey}" src="${hsrc}" alt="" aria-hidden="true">` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
+const hc=`<figure class="here${hsrc ? '' : ' no-art'}">${hsrc ? `<img data-art="${hkey}" src="${hsrc}" alt="" ${AH}>` : ''}<figcaption><strong>${esc(here.name)}</strong><span>${esc(hname)}${hd && here.type === 'landmark' ? ' · ' + esc(hd.blurb) : ''}</span></figcaption></figure>`;
 const sn=mates.length?` · <span class="shared-count">${plural(mates.length, 'other')} here<span class="sr-only"> (sharing ${esc(here.name)} with ${mates.map(m => `${esc(m.name)}, ${shapeLabel(m)}`).join('; ')})</span></span>`:'';
 const pp=passportLocked(),ch=t.phase==='choose',ll=t.log[0]||'';
 const dr=ch&&!ai&&t.roll!=null&&ll===`${p.name} ${t.rerolled ? 're-rolled' : 'rolled'} a ${t.roll}.`;
-return`${ch ? '<div class="panel-fold">' : ''}<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sn}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>${saveWarn()}${dr ? '' : `<p class="lastline" aria-hidden="true">${esc(ll)}</p>`}<div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>${ch ? '</div>' : ''}${below}${placed ? '' : pc}<p class="objective">${esc(objective(t))}</p>${hc}<ol class="players" aria-label="Travelers">${players}</ol><div class="tools">${btn('passport', 'Passport', { cls: 'ghost small', hint: 'P', dis: pp, attrs: pp ? 'aria-disabled="true" title="Passport is closed during active questions and Time Warp"' : '' })}${btn('menu', 'Menu', { cls: 'ghost small', hint: 'Esc' })}${t.players.some(q => q.kind === 'ai') ? btn('ai-speed', `AI speed: ${AI_SPEED_LABEL[G.state.settings.aiSpeed] || 'Brisk'}`, { cls: 'ghost small' }) : ''}</div><p class="hint map-hint">${ui.input === 'touch' ? 'Tap any map space to inspect · hold a stop to preview' : 'Hover any map space to inspect'} · drag to pan in Close-up.</p><ul class="log" aria-label="Recent events">${t.log.slice(0, 4).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
+return`${ch ? '<div class="panel-fold">' : ''}<div class="turn" style="--pc:${p.color}">${tokenIco(p, 44)}<div><div class="tname">${esc(p.name)}’s turn<span class="sr-only"> (${shapeLabel(p)})</span></div><div class="tsub">Round ${t.round} · ${stampCount(p)}/${t.target} stamps · ${plural(p.tickets, 'ticket')}${sn}${el ? ' · <strong class="ok">Trail open!</strong>' : ''}</div></div></div>${saveWarn()}${dr ? '' : `<p class="lastline" ${AH}>${esc(ll)}</p>`}<div class="action">${action}${ai && t.phase !== 'over' ? '<p class="hint skip-hint">Tap or press a key to skip ahead.</p>' : ''}</div>${ch ? '</div>' : ''}${below}${placed ? '' : pc}<p class="objective">${esc(objective(t))}</p>${hc}<ol class="players" aria-label="Travelers">${players}</ol><div class="tools">${btn('passport', 'Passport', { cls: 'ghost small', hint: 'P', dis: pp, attrs: pp ? 'aria-disabled="true" title="Passport is closed during active questions and Time Warp"' : '' })}${btn('menu', 'Menu', { cls: 'ghost small', hint: 'Esc' })}${t.players.some(q => q.kind === 'ai') ? btn('ai-speed', `AI speed: ${AI_SPEED_LABEL[G.state.settings.aiSpeed] || 'Brisk'}`, { cls: 'ghost small' }) : ''}</div><p class="hint map-hint">${ui.input === 'touch' ? 'Tap any map space to inspect · hold a stop to preview' : 'Hover any map space to inspect'} · drag to pan in Close-up.</p><ul class="log" aria-label="Recent events">${t.log.slice(0, 4).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
 }
 const VERDICTS={right:['Correct!','That’s right!','Well done!','Right on the mark!','Spot on!'],wrong:['Not quite.','Not this time.','Not that one.','Next one’s yours.','Close, but no.']};
 const verdict=(q,ai)=>{if(q.chosen===-1)return'Time’s up!';const v=VERDICTS[q.correct?'right':'wrong'][hash32('verdict:'+q.id)%VERDICTS.right.length];return ai&&v==='Next one’s yours.'?'Missed it.':v;};
@@ -6716,7 +6736,7 @@ return`<button class="${cl}" data-act="answer" data-arg="${i}" data-key="ans${i}
 }).join('');
 const d=DIST_OF[q.category],a=cardArt(q),{showPeriod:sp,showBanner:sb}=preAnswerMetadataGuard(q,a),bsrc=sb&&a?.src?a.src:null;
 const px=q.purpose==='quiz'?'solo-':'',oc=q.outcome||[];
-const sl=an&&d&&oc.some(o=>o.startsWith('Stamp earned'))?`<div class="slam" aria-hidden="true">${stampImg(d, true, 104)}</div>`:'';
+const sl=an&&d&&oc.some(o=>o.startsWith('Stamp earned'))?`<div class="slam" ${AH}>${stampImg(d, true, 104)}</div>`:'';
 const gn=an&&q.correct?oc.find(o=>/^\+\d|^Won \d/.test(o)):null;
 const lp=oc.find(o=>o.startsWith('The Final Lap')||o.startsWith('Mountain Trail open'));
 const rw=oc.filter(o=>o!==lp).map(o=>o===gn?`<span class="flyup">${esc(o)}</span>`:esc(o)).join(' · ');
@@ -6726,9 +6746,9 @@ const rs=an&&q.removed.length?`<p class="retired">Ruled out by the hint: ${q.rem
 const tx=plural(tk,'ticket'),us=q.removed.length>0,cs=Game.lifelineCost(q);
 const bl=!an&&al?`<span class="qbal" aria-label="${tx} available">${TICKET}${tx}</span>`:'';
 const ll=(q.purpose==='summit'?'Summit hint':us?'50/50':'Ask the bellhop · 50/50')+(us?` used · ${tx} left`:` · ${plural(cs, 'ticket')}`);
-const tm=q.timeMax&&!an?`<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" aria-hidden="true">${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>`:'';
+const tm=q.timeMax&&!an?`<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" ${AH}>${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>`:'';
 const pr=sp?`<span class="qperiod">Question period: ${esc(eraTag(q.era) || eraName(q.era))}</span>`:'Period shown after answer';
-return`<div tabindex="0" role="region" aria-labelledby="${px}mtitle" class="qcard${bsrc ? ' has-art' : ''}${fr ? ' reveal' : ''}${sl ? ' slammed' : ''}${an && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">${fb}${tm}${intro}<div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${px}mtitle">${esc(q.category)}</div></div>${bl}${an ? '' : bg}</div>${an ? '' : bn}${pl ? `<p class="purpose">${pl}</p>` : ''}<h2 class="qtext" id="${px}qtext">${esc(q.text)}</h2><div class="answers">${ans}</div>${!an && al ? `<div class="qtools">${btn('lifeline', ll, { cls: 'ghost small', hint: us ? '' : 'F', dis: us || tk < cs })}</div>` : ''}${rs}${notes}<div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${pr}</div>${bsrc ? `<div class="qbanner"><img class="qart" data-art="${a.key}" src="${bsrc}" alt="" aria-hidden="true"><span class="qcap">Illustration · ${esc(a.name)}</span></div>` : ''}</div>`;
+return`<div tabindex="0" role="region" aria-labelledby="${px}mtitle" class="qcard${bsrc ? ' has-art' : ''}${fr ? ' reveal' : ''}${sl ? ' slammed' : ''}${an && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">${fb}${tm}${intro}<div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${px}mtitle">${esc(q.category)}</div></div>${bl}${an ? '' : bg}</div>${an ? '' : bn}${pl ? `<p class="purpose">${pl}</p>` : ''}<h2 class="qtext" id="${px}qtext">${esc(q.text)}</h2><div class="answers">${ans}</div>${!an && al ? `<div class="qtools">${btn('lifeline', ll, { cls: 'ghost small', hint: us ? '' : 'F', dis: us || tk < cs })}</div>` : ''}${rs}${notes}<div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${pr}</div>${bsrc ? `<div class="qbanner"><img class="qart" data-art="${a.key}" src="${bsrc}" alt="" ${AH}><span class="qcap">Illustration · ${esc(a.name)}</span></div>` : ''}</div>`;
 }
 function modalHTML(){
 const t=Game.T();if(!t)return'';
@@ -6758,7 +6778,7 @@ district:()=>`<span class="chip-pay">+${plural(ECON.DISTRICT_PAY[q.difficulty], 
 landmark:()=>q.hadStamp?`${esc(n.name)} · ${ai ? `${pn} already holds this stamp — playing` : 'you already hold this stamp — answer'} for 2 tickets`:lm('Landmark'),
 expressLandmark:()=>lm('Express landmark'),warpLandmark:()=>lm('Time-warp landmark'),
 wager:()=>'<strong>Post Time</strong> · '+(q.housePurse?'house purse: +1 ticket if right · 0 risked':`wager: ${plural(q.wager || 0, 'ticket')}${q.chosen === null ? ` reserved · ${Game.freeTickets(p, q)} free` : ''}${q.difficulty === 'hard' ? ' · hard question pays double' : ''}`),
-jury:()=>`<strong>Grand Jury</strong> · ${ai ? `a miss makes ${pn} sit out next turn` : 'miss it and you sit out your next turn'}`,
+jury:()=>`<strong>Grand Jury</strong> · right pays +1 ticket; ${ai ? `a miss makes ${pn} sit out next turn` : 'miss it and you sit out your next turn'}`,
 summit:()=>ai?`<strong>Summit question</strong> · ${pn} wins if right`:'<strong>Summit question</strong> · answer correctly to win the game!',
 steepClimb:()=>`<strong>Short Cut steep climb</strong> · hard question: right ${p.node === 63 ? 'strides 1 space uphill' : 'earns +1 ticket'}; miss holds position`,
 spurPrep:()=>`<strong>Summit prep</strong> · ${esc(n.name)} · right earns +1 ticket; miss holds position`,
@@ -6788,7 +6808,7 @@ const dn=t.phase==='orderResult',ev=pd.events,rt=[0,1,2].sort((a,b)=>ev[a].y-ev[
 const wo=Game.warpOptions(p),ot=wo.every(id=>NODES[id].type!=='landmark'),ht=wo.some(id=>NODES[id].type!=='landmark');
 const it=ev.map((e,i)=>{
 const at=pd.picks.indexOf(i);
-return`<button class="ev${at >= 0 ? ' picked' : ''}" data-act="order-pick" data-arg="${i}" data-key="ev${i}"${dn ? '' : ` aria-pressed="${at >= 0}"`}${dn || ai || pd.picks.length >= 3 ? ' disabled' : ''}${!dn && !i ? ' data-autofocus' : ''}><span class="evn" aria-hidden="true">${at >= 0 ? at + 1 : '·'}</span>${at >= 0 ? `<span class="sr-only">Pick ${at + 1}. </span>` : ''}<span class="evt">${fmtEv(e.e)}${dn ? ` <strong class="yr">${e.y}</strong>` : ''}</span><span class="kbd" aria-hidden="true">${i + 1}</span></button>`;
+return`<button class="ev${at >= 0 ? ' picked' : ''}" data-act="order-pick" data-arg="${i}" data-key="ev${i}"${dn ? '' : ` aria-pressed="${at >= 0}"`}${dn || ai || pd.picks.length >= 3 ? ' disabled' : ''}${!dn && !i ? ' data-autofocus' : ''}><span class="evn" ${AH}>${at >= 0 ? at + 1 : '·'}</span>${at >= 0 ? `<span class="sr-only">Pick ${at + 1}. </span>` : ''}<span class="evt">${fmtEv(e.e)}${dn ? ` <strong class="yr">${e.y}</strong>` : ''}</span><span class="kbd" ${AH}>${i + 1}</span></button>`;
 }).join('');
 const al=ui.input==='keys'?'Press 1–3 to order':`${tapWord()} the events`;
 const rw=ot?`warp to ${TH}`:ht?`warp to ${TH} or a missing landmark`:'warp to a missing landmark for its question';
@@ -6817,14 +6837,14 @@ return`<div class="mcard map-list warp-list">${mh('warp', '#5B4A8B', '#FFFFFF', 
 }
 case'postcard':{
 const e=pd.ev,er=ERA[e.era];
-return`<div class="mcard postcard"><div class="pc-stamp" aria-hidden="true">${e.y}</div><p class="pc-greet" id="mtitle">Greetings from Hot Springs</p><p class="pc-year">${e.y} · ${esc(er ? er.name : '')}</p><p class="pc-text">${fmtEv(e.e)}</p><p class="src">Source: ${esc(e.s)}</p><p class="outcome">+1 ticket</p><div class="mfoot">${cont()}</div></div>`;
+return`<div class="mcard postcard"><div class="pc-stamp" ${AH}>${e.y}</div><p class="pc-greet" id="mtitle">Greetings from Hot Springs</p><p class="pc-year">${e.y} · ${esc(er ? er.name : '')}</p><p class="pc-text">${fmtEv(e.e)}</p><p class="src">Source: ${esc(e.s)}</p><p class="outcome">+1 ticket</p><div class="mfoot">${cont()}</div></div>`;
 }
-case'jury':return`<div class="mcard">${mh('jury', '#9A2A1C', '#FFFFFF', 'Grand Jury!')}<p id="jury-rule">${ai ? `${pn} has been called before the grand jury. A right <strong>${esc(Game.JURY_CAT)}</strong> answer dismisses the case, or ${pn} sits out next turn.` : `You’ve been called before the grand jury. Answer a <strong>${esc(Game.JURY_CAT)}</strong> question, or sit out your next turn.`}</p><p class="src" id="jury-line">In 1946 a federal judge threw out almost a quarter of the poll tax receipts used in the primary, after GI reform candidates sued.</p><div class="mfoot">${cont('Face the jury')}</div></div>`;
+case'jury':return`<div class="mcard">${mh('jury', '#9A2A1C', '#FFFFFF', 'Grand Jury!')}<p id="jury-rule">${ai ? `${pn} has been called before the grand jury. A right <strong>${esc(Game.JURY_CAT)}</strong> answer pays +1 ticket, or ${pn} sits out next turn.` : `You’ve been called before the grand jury. Answer a <strong>${esc(Game.JURY_CAT)}</strong> question for +1 ticket, or sit out your next turn.`}</p><p class="src" id="jury-line">In 1946 a federal judge threw out almost a quarter of the poll tax receipts used in the primary, after GI reform candidates sued.</p><div class="mfoot">${cont('Face the jury')}</div></div>`;
 case'summit':{
 const c=CAT[pd.cat],tw=readyArtSrc('land-tower'),dm=`${plural(hops(TRAILHEAD, TOWER, true), 'movement point')} to the Tower`;
 const sh=ai?`${pn} wins with a hard question in this category. On a miss, ${pn} returns to ${TH} (${dm}), losing up to one ticket, and keeps all stamps.`:`Win with a hard question in this category. Miss and you return to ${TH} (${dm}), losing up to one ticket. You keep your stamps.`;
 const rd=!ai&&Game.canRedraw()?btn('summit-redraw','Spin the vane again · once',{cls:'ghost small',hint:'S'}):'';
-return`<div class="mcard center summit"><div class="vane-copy" tabindex="0" role="region" aria-labelledby="mtitle">${mh('tower', '#8C877C', '#FFFFFF', 'The Summit question')}<p class="vane-lead">Atop the 216-ft Mountain Tower, the weather vane points to:</p><p class="vane${(pd.redraws | 0) > 0 ? ' vane-flip' : ''}">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">${sh}</p>${tw ? `<div class="mbanner"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}</div><div class="mfoot">${rd}${cont('Take the question')}</div></div>`;
+return`<div class="mcard center summit"><div class="vane-copy" tabindex="0" role="region" aria-labelledby="mtitle">${mh('tower', '#8C877C', '#FFFFFF', 'The Summit question')}<p class="vane-lead">Atop the 216-ft Mountain Tower, the weather vane points to:</p><p class="vane${(pd.redraws | 0) > 0 ? ' vane-flip' : ''}">${ico(c.icon, c.color, c.ink, 48)}<strong>${esc(c.id)}</strong></p><p class="hint">${sh}</p>${tw ? `<div class="mbanner"><img data-art="land-tower" src="${tw}" alt="" ${AH}></div>` : ''}</div><div class="mfoot">${rd}${cont('Take the question')}</div></div>`;
 }
 default:return'';
 }
@@ -6836,7 +6856,7 @@ return`<button type="button" class="btn ghost small jfacts-btn" data-act="journa
 +(open?`<ol class="jfacts" id="${id}" aria-label="${esc(x.name)}: ${plural(n, 'fact')}">${x.facts.map((f) => `<li>${esc(f.text)}<span class="src">Source: ${esc(f.source)}</span></li>`).join('')}</ol>`:'');
 }
 const wearBtn=(k,id,l,on)=>`<button class="btn ghost small${on ? ' worn' : ''}" aria-pressed="${on}" data-act="wear" data-arg="${k}:${id}" data-key="wear-${k}-${id || 'none'}">${esc(l)}</button>`;
-const coverOpt=(c,h)=>`<span class="cover-opt"><i class="cover-sw" style="background:linear-gradient(180deg,${c.from},${c.to})" aria-hidden="true"></i>${h}</span>`;
+const coverOpt=(c,h)=>`<span class="cover-opt"><i class="cover-sw" style="background:linear-gradient(180deg,${c.from},${c.to})" ${AH}></i>${h}</span>`;
 function passportHTML(){
 const t=Game.T(),w=ui.ppWho!=null&&t.players[ui.ppWho]?ui.ppWho:t.turn,p=t.players[w];
 const r=G.save.data,h=p.kind==='human',pn=esc(p.name);
@@ -6864,14 +6884,14 @@ const ht=!Game.eligible(p)?''
 ?`Climbing to the Mountain Tower — ${plural(hops(p.node, TOWER, true), 'movement point')} left (Short Cut costs 2 per space, Peak Trail costs 1; extra movement stops at the Tower).`
 :`${h ? 'Your' : `${pn}’s`} trail to the Mountain Tower is open — ${plural(hops(p.node, TOWER, true), 'movement point')} left (${plural(hops(p.node, TRAILHEAD, true), 'space')} to the Grand Promenade trailhead behind Bathhouse Row).`;
 const pj=pg?`<p class="pp-journal">Read ${plural(pg, 'earned page')} below or in the <strong>Passport journal</strong> under <strong>Trail Record</strong> on the title screen.</p>`:'';
-return`<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" aria-hidden="true"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${pn}’s passport</h2><span class="pp-sub">${wn ? esc(wn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>${tb}<p class="pp-stats">${sTxt} · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round(100 * p.correct / p.answered) : 0}% right</p>${pj}${sb}<ul class="stamps">${st}</ul><p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${ht}</p><div class="mfoot">${btn('close-modal', 'Close', { cls: 'primary', hint: 'Esc', auto: true })}</div></div>`;
+return`<div class="mcard passport"><div class="pp-cover" style="--cv-from:${cv.from};--cv-to:${cv.to};--cv-ink:${cv.ink}"><span class="pp-seal" ${AH}><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${AH}><path d="M7 2.8c-1.5 1.4 1.5 2.6 0 4.4M12 2c-1.5 1.5 1.5 2.9 0 4.9M17 2.8c-1.5 1.4 1.5 2.6 0 4.4"/><path d="M3 12h18c0 4.6-4 8-9 8s-9-3.4-9-8z"/></svg></span><h2 id="mtitle">${pn}’s passport</h2><span class="pp-sub">${wn ? esc(wn) + ' · ' : ''}Valley of Vapors · Hot Springs</span></div>${tb}<p class="pp-stats">${sTxt} · ${plural(p.tickets, 'ticket')} · ${p.answered ? Math.round(100 * p.correct / p.answered) : 0}% right</p>${pj}${sb}<ul class="stamps">${st}</ul><p class="hint">Stamps come from answering correctly on a district’s gold-ringed landmark. ${ht}</p><div class="mfoot">${btn('close-modal', 'Close', { cls: 'primary', hint: 'Esc', auto: true })}</div></div>`;
 }
 function trolleyHTML(){
 const p=Game.cur(),el=Game.eligible(p),opts=Game.trolleyOptions(p),si=opts.includes(ui.travelPreview)?ui.travelPreview:opts[0];
 const list=opts.map((id,i)=>{
 const n=NODES[id],on=id===si,dist=n.district?DISTRICT[n.district].name:'Downtown',nr=!el?Game.nearestStampFrom(id,p):null;
 const goal=nr?`${plural(nr.spaces, 'space')} to ${NODES[nr.id].name}`:`${plural(hops(id, TOWER, true), 'movement point')} to Tower`;
-return`<div class="travel-row${on ? ' sel' : ''}"><button class="btn listb" data-act="trolley" data-arg="${id}" data-key="trolley:${id}" aria-current="${on}"${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${ico('trolley', '', 'currentColor', 22)}<span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${esc(goal)}</span><span class="dsub"><small>${esc(dist)}</small> · ${plural(ECON.TROLLEY_COST, 'ticket')} · ends turn</span></span><span class="kbd" aria-hidden="true">${i + 1}</span></button>${prevBtn(id, n, on)}</div>`;
+return`<div class="travel-row${on ? ' sel' : ''}"><button class="btn listb" data-act="trolley" data-arg="${id}" data-key="trolley:${id}" aria-current="${on}"${on ? ' data-autofocus' : ''}><span class="num">${i + 1}</span>${ico('trolley', '', 'currentColor', 22)}<span class="dtext"><span class="dname">${esc(n.name)}</span><span class="dsub">${esc(goal)}</span><span class="dsub"><small>${esc(dist)}</small> · ${plural(ECON.TROLLEY_COST, 'ticket')} · ends turn</span></span><span class="kbd" ${AH}>${i + 1}</span></button>${prevBtn(id, n, on)}</div>`;
 }).join('');
 return`<div class="mcard map-list trolley-list"><div class="mhead">${ico('trolley', '#1F2F5C', '#FFFFFF', 44)}<h2 id="mtitle">Ride the trolley</h2></div><p>${actStop()} a stop to ride (2 tickets · ends turn), or use Map to preview it.</p><div class="list">${list}</div><div class="mfoot">${btn('close-modal', 'Cancel', { cls: 'ghost', hint: 'Esc' })}</div></div>`;
 }
@@ -6915,7 +6935,7 @@ function quizHistory(qz){
 const names=[],marks=Array.from({length:qz.total},(_,i)=>{
 const r=qz.results[i],cur=i===qz.idx,st=r?(r.correct?'correct':'wrong'):cur?'current':'upcoming';
 names.push(`${i + 1} ${st}${cur && r ? ', current' : ''}`);
-return`<span class="${st}${cur ? ' cur' : ''}" aria-hidden="true">${r ? (r.correct ? '✔' : '✘') : ''}</span>`;
+return`<span class="${st}${cur ? ' cur' : ''}" ${AH}>${r ? (r.correct ? '✔' : '✘') : ''}</span>`;
 });
 return`<div class="dots" role="img" aria-label="Questions · ${names.join(' · ')}">${marks.join('')}</div>`;
 }
@@ -6933,12 +6953,14 @@ return ids.length?`<div class="win-record results-earned"><h3>Trail record</h3><
 function resultsHTML(){
 const qz=G.state.quiz;if(!qz)return'';
 if(ui.reviewQuiz!==qz){ui.reviewQuiz=qz;ui.reviewOpen={};}
-const rt=qz.results.filter((r)=>r.correct).length,{best:b,bestMeta:bm,daily:dr}=G.save.data;
+const rt=qz.results.filter((r)=>r.correct).length,{best:b,bestMeta:bm,bestByTimer:bt,daily:dr}=G.save.data;
 const k=qz.kind,qk=k==='quick',ea=k==='era',dl=k==='daily',sv=!!dr?.results?.[qz.date];
 const best=qk?b.quick:ea?b.era?.[qz.era]:null,bm0=qk?bm?.quick:ea?bm?.era?.[qz.era]:null;
+const tb=bt?.[qz.timer?''+qz.timer:'off'],sb=qk?tb?.quick:ea?tb?.era?.[qz.era]:0;
+const sLine=sb&&(!bm0||bm0.timer!==qz.timer||sb!==best)?` · ${timerWords(qz.timer)} best ${pts(sb)}`:'';
 const ds=sv?liveStreak(dr,qz.date)||1:dr?.last===qz.date?1:liveStreak(dr,qz.date)+1;
 const rows=qz.results.map((r,i)=>{const x=BANK.find((y)=>y.id===r.id);return x?reviewRowHTML(r,i,x,!!ui.reviewOpen[i]):'';}).join('');
-return`<div class="page-card results-card"><p class="eyebrow">${quizTitle(qz)}${qz.practice ? ' · Practice' : ''}</p><div class="rc-head"><span class="pc-stamp" aria-hidden="true">${rt}/${qz.total}</span><p class="pc-greet">Greetings from Hot Springs</p><p class="rc-tier">${esc(quizTier(rt, qz.total))}</p></div><h2>${rt} of ${qz.total} right</h2><p class="score">${pts(qz.score)} points (${rt} of ${qz.total} right, ${timerWords(qz.timer)}) · best streak ${qz.bestStreak}${best ? ` · personal best ${bestWords(best, bm0)}` : ''}</p>${qz.practice ? '<p class="practice">Practice (not counted): today’s Daily was already taken, so this run changes no result and no streak.</p>' : ''}${dl && !qz.practice ? `<p>Daily streak: <strong>${ds}</strong>${sv ? '' : ' (not saved)'}</p><label for="share" class="sr-only">Share text</label><textarea id="share" readonly rows="3" data-key="share">${esc(Quiz.shareText(qz))}</textarea>${btn('copy-share', 'Copy result')}<p class="hint" id="share-note" aria-hidden="true"></p>` : ''}${saveWarn()}<div class="row results-actions">${dl ? '' : btn(ea ? 'era-start' : 'quick', 'Play again', { arg: qz.era || '', cls: 'primary', auto: true })}${btn('goto', 'Play Trail Game', { arg: 'setup', cls: dl ? 'primary' : '', auto: dl })}${shareScore(qz)}${btn('goto', 'Trail Record', { arg: 'record', cls: 'ghost' })}${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}</div>${quizEarnedHTML(qz)}<ol class="review">${rows}</ol></div>`;
+return`<div class="page-card results-card"><p class="eyebrow">${quizTitle(qz)}${qz.practice ? ' · Practice' : ''}</p><div class="rc-head"><span class="pc-stamp" ${AH}>${rt}/${qz.total}</span><p class="pc-greet">Greetings from Hot Springs</p><p class="rc-tier">${esc(quizTier(rt, qz.total))}</p></div><h2>${rt} of ${qz.total} right</h2><p class="score">${pts(qz.score)} points (${rt} of ${qz.total} right, ${timerWords(qz.timer)}) · best streak ${qz.bestStreak}${best ? ` · personal best ${bestWords(best, bm0)}` : ''}${sLine}</p>${qz.practice ? '<p class="practice">Practice (not counted): today’s Daily was already taken, so this run changes no result and no streak.</p>' : ''}${dl && !qz.practice ? `<p>Daily streak: <strong>${ds}</strong>${sv ? '' : ' (not saved)'}</p><label for="share" class="sr-only">Share text</label><textarea id="share" readonly rows="3" data-key="share">${esc(Quiz.shareText(qz))}</textarea>${btn('copy-share', 'Copy result')}<p class="hint" id="share-note" ${AH}></p>` : ''}${saveWarn()}<div class="row results-actions">${dl ? '' : btn(ea ? 'era-start' : 'quick', 'Play again', { arg: qz.era || '', cls: 'primary', auto: true })}${btn('goto', 'Play Trail Game', { arg: 'setup', cls: dl ? 'primary' : '', auto: dl })}${shareScore(qz)}${btn('goto', 'Trail Record', { arg: 'record', cls: 'ghost' })}${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}</div>${quizEarnedHTML(qz)}<ol class="review">${rows}</ol></div>`;
 }
 function eraHTML(){
 const bestEra=G.save.data.best.era||{};
@@ -6956,7 +6978,7 @@ const order=winOrder(t),w=order[0];if(!w)return'';
 const wShape=tokenShape(w),line=winLine(t,order),tw=readyArtSrc('land-tower'),en=(G.lastRecord?.earned||[]).length;
 const recLbl=`Trail Record${en ? ` <span class="rec-badge" aria-label="${plural(en, 'new achievement')}">+${en}</span>` : ''}`;
 const podium=order.slice(0,3).map((p,i)=>`<li class="pod p${i + 1}"><span class="place">${['1st', '2nd', '3rd'][i]}</span>${tokenIco(p, 30)}<strong>${esc(p.name)}<span class="sr-only"> (${esc(shapeLabel(p))})</span></strong>${stampPips(p)}<small>${plural(stampCount(p), 'stamp')} · ${plural(p.tickets, 'ticket')}</small></li>`).join('');
-return`<div class="page-card win-card">${saveWarn()}${tw ? `<div class="win-art"><img data-art="land-tower" src="${tw}" alt="" aria-hidden="true"></div>` : ''}<p class="eyebrow">Summit reached · round ${t.round}</p><div class="plinth" data-shape="${wShape}" aria-hidden="true"><span class="plinth-top"></span><span class="plinth-shadow"></span><span class="plinth-slot">${tokenIco(w, 96)}</span></div><div class="win-stamps" aria-hidden="true">${DISTRICTS.filter((d) => w.stamps.includes(d.cat)).map((d, i) => `<span style="--i:${i}">${stampImg(d, true, 46)}</span>`).join('')}</div><h2>${esc(w.name)} ${w.kind === 'ai' && t.players.some((x) => x.kind === 'human') ? 'reached the Mountain Tower first!' : 'conquered the Mountain Tower!'}</h2>${line ? `<p class="win-line">${esc(line)}</p>` : ''}<p>Three towers have stood on Hot Springs Mountain since 1877; today’s rises 216 feet.</p><ol class="podium">${podium}</ol><table class="standings"><thead><tr><th>Traveler</th><th>Stamps</th><th>Tickets</th><th>Right</th></tr></thead><tbody>${order.map((p) => `<tr><td>${tokenIco(p, 18)} ${esc(p.name)}<span class="sr-only"> (${esc(shapeLabel(p))})</span></td><td>${stampCount(p)}</td><td>${p.tickets}</td><td>${p.correct}/${p.answered}</td></tr>`).join('')}</tbody></table>${castHTML(t)}${winRecordHTML()}<div class="row">${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}${btn('goto', recLbl, { arg: 'record', cls: 'ghost small win-rec-btn' })}${shareScore(t)}${btn('restart', 'Play again', { cls: 'primary', auto: true })}</div></div>`;
+return`<div class="page-card win-card">${saveWarn()}${tw ? `<div class="win-art"><img data-art="land-tower" src="${tw}" alt="" ${AH}></div>` : ''}<p class="eyebrow">Summit reached · round ${t.round}</p><div class="plinth" data-shape="${wShape}" ${AH}><span class="plinth-top"></span><span class="plinth-shadow"></span><span class="plinth-slot">${tokenIco(w, 96)}</span></div><div class="win-stamps" ${AH}>${DISTRICTS.filter((d) => w.stamps.includes(d.cat)).map((d, i) => `<span style="--i:${i}">${stampImg(d, true, 46)}</span>`).join('')}</div><h2>${esc(w.name)} ${w.kind === 'ai' && t.players.some((x) => x.kind === 'human') ? 'reached the Mountain Tower first!' : 'conquered the Mountain Tower!'}</h2>${line ? `<p class="win-line">${esc(line)}</p>` : ''}<p>Three towers have stood on Hot Springs Mountain since 1877; today’s rises 216 feet.</p><ol class="podium">${podium}</ol><table class="standings"><thead><tr><th>Traveler</th><th>Stamps</th><th>Tickets</th><th>Right</th></tr></thead><tbody>${order.map((p) => `<tr><td>${tokenIco(p, 18)} ${esc(p.name)}<span class="sr-only"> (${esc(shapeLabel(p))})</span></td><td>${stampCount(p)}</td><td>${p.tickets}</td><td>${p.correct}/${p.answered}</td></tr>`).join('')}</tbody></table>${castHTML(t)}${winRecordHTML()}<div class="row">${btn('goto', 'Title', { arg: 'title', cls: 'ghost' })}${btn('goto', recLbl, { arg: 'record', cls: 'ghost small win-rec-btn' })}${shareScore(t)}${btn('restart', 'Play again', { cls: 'primary', auto: true })}</div></div>`;
 }
 const joinNames=(l)=>(l.length<3?l.join(' and '):l.slice(0,-1).join(', ')+' and '+l.at(-1));
 function winLine(t,order=winOrder(t)){
@@ -7012,7 +7034,7 @@ return`<button class="btn ${on ? 'primary' : 'ghost'}" data-act="accuracy" data-
 const qc=G.save.quizCats?G.save.quizCats():(d.quizCat||{});
 const ct=CATS.map(c=>{
 const tp=st.cat[c.id]||[0,0],qz=ui.allModes&&qc[c.id]||[0,0],a=[tp[0]+qz[0],tp[1]+qz[1]];
-return`<li><span class="cat-n">${ico(c.icon, c.color, c.ink, 22)} ${esc(c.id)}</span><span class="cat-bar" aria-hidden="true"><i style="width:${a[1] ? Math.round(100 * a[0] / a[1]) : 0}%;background:${c.color}"></i></span><span class="cat-v">${a[1] ? `${pct(a[0], a[1])} <small>${a[0]}/${a[1]}</small>` : '<small>no answers yet</small>'}</span></li>`;
+return`<li><span class="cat-n">${ico(c.icon, c.color, c.ink, 22)} ${esc(c.id)}</span><span class="cat-bar" ${AH}><i style="width:${a[1] ? Math.round(100 * a[0] / a[1]) : 0}%;background:${c.color}"></i></span><span class="cat-v">${a[1] ? `${pct(a[0], a[1])} <small>${a[0]}/${a[1]}</small>` : '<small>no answers yet</small>'}</span></li>`;
 }).join('');
 const jr=d.journal||{},op=DISTRICTS.filter(x=>jr[x.key]).length;
 const cm=ui.journalCeremony&&op===DISTRICTS.length;
@@ -7020,17 +7042,18 @@ const jf=ui.journalFacts;
 const pg=DISTRICTS.map((x,i)=>{
 const gt=!!jr[x.key],ky='land-'+x.key,sr2=gt?readyArtSrc(ky):null;
 return gt
-?`<li class="jpage got${jf[x.key] ? ' open' : ''}"${cm ? ` style="--i:${i}"` : ''}>${sr2 ? `<img data-art="${ky}" src="${sr2}" alt="" aria-hidden="true">` : ''}<span><strong>${esc(x.name)}</strong><small>${esc(x.stamp)} stamp · ${jr[x.key] === JOURNAL_BEFORE ? 'won before the journal was kept' : 'won ' + esc(jr[x.key])}</small><em>${esc(x.blurb)}</em>${factsHTML(x)}</span></li>`
+?`<li class="jpage got${jf[x.key] ? ' open' : ''}"${cm ? ` style="--i:${i}"` : ''}>${sr2 ? `<img data-art="${ky}" src="${sr2}" alt="" ${AH}>` : ''}<span><strong>${esc(x.name)}</strong><small>${esc(x.stamp)} stamp · ${jr[x.key] === JOURNAL_BEFORE ? 'won before the journal was kept' : 'won ' + esc(jr[x.key])}</small><em>${esc(x.blurb)}</em>${factsHTML(x)}</span></li>`
 :`<li class="jpage lock"><span><strong>${esc(x.name)}</strong><small>Win the ${esc(x.stamp)} stamp to open this page.</small></span></li>`;
 }).join('');
 const eb=Object.values(d.best.era||{}).filter(v=>v>0).length;
-const ac=ACHIEVEMENTS.map(a=>{const ad=d.ach[a.id];return`<li class="${ad ? 'got' : 'lock'}"><span class="ach-mark" aria-hidden="true">${ad ? '✔' : '·'}</span><span><strong>${esc(a.name)}</strong><small>${esc(a.text)}${ad ? ' · earned ' + esc(ad) : ' · not yet'}</small></span></li>`;}).join('');
+const ac=ACHIEVEMENTS.map(a=>{const ad=d.ach[a.id],u=achUnlocks(a);return`<li class="${ad ? 'got' : 'lock'}"><span class="ach-mark" ${AH}>${ad ? '✔' : '·'}</span><span><strong>${esc(a.name)}</strong><small>${esc(a.text)}${u ? ` · ${ad ? 'Unlocked' : 'Unlocks'} ${esc(u)}` : ''}${ad ? ' · earned ' + esc(ad) : ' · not yet'}</small></span></li>`;}).join('');
 const wr=(k,id,l,ok,cd,on)=>ok?wearBtn(k,id,l,on):`<span class="locked-item"><strong>${esc(l)}</strong><small>Locked: ${esc(cd)}</small></span>`;
 const tt=wr('title','','No title',true,'',!d.profile.title)+TITLES.map(x=>wr('title',x.id,x.name,!!d.ach[x.need],ACH[x.need].text,d.profile.title===x.id)).join('');
 const cv=COVERS.map(c=>coverOpt(c,wr('cover',c.id,c.name,coverUnlocked(d,c),c.need?ACH[c.need].text:'',coverOf(d).id===c.id))).join('');
 const bk=ui.recordBack==='win'&&G.state.trail?.winner!=null?'win':ui.recordBack==='results'&&G.state.quiz?.done?'results':'title';
 const ba=highScores(),jp=(id,lb)=>`<button type="button" class="btn ghost small" data-act="record-jump" data-arg="${id}" data-key="jump-${id}">${lb}</button>`;
-return`<div class="page-card record-card"><p class="eyebrow">${d.profile.title ? esc(titleName(d.profile.title)) : 'Valley of Vapors'}</p>${pageHead('Trail record', 'Back', true)}${saveWarn()}<p class="hint">Kept in this browser. Trail statistics count trips with a human traveler.</p><nav class="rec-jump" aria-label="Jump to section">${jp('rec-accuracy', 'Accuracy')}${jp('rec-journal', `Journal (${op}/${DISTRICTS.length})`)}${jp('rec-ach', `Achievements (${er.length}/${ACHIEVEMENTS.length})`)}${jp('rec-titles', 'Titles')}${jp('rec-covers', 'Covers')}</nav>${ba ? `<div class="record-scores">${ba}</div>` : ''}<ul class="rec-tiles">${tl}</ul><h3>Against the computer</h3><table class="rec-table"><thead><tr><th scope="col">Level</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th></tr></thead><tbody>${lv}</tbody></table><h3>Fastest wins</h3><ul class="rec-list">${fs}</ul><h3>Summit stars</h3><table class="rec-table stars"><thead><tr><th scope="col">Trip</th>${LEVELS.map(l => `<th scope="col">vs ${LEVEL_NAMES[l]}</th>`).join('')}</tr></thead><tbody>${ss}</tbody></table><h3 id="rec-accuracy" tabindex="-1">Accuracy by category</h3><div class="rec-scope" role="group" aria-label="Accuracy by category">${sc}</div>${ui.allModes ? '<p class="hint">Includes completed quizzes since tracking began. Practice is excluded.</p>' : ''}<ul class="rec-cats">${ct}</ul><h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><strong>${d.best.quick ? pts(d.best.quick) : '—'}</strong></li><li><span>Era Express chapters scored</span><strong>${eb} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, td)}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>${dailyCalendarHTML(dh)}<h3 id="rec-journal" tabindex="-1">Passport journal <small>${op} of ${DISTRICTS.length} pages</small></h3>${op === DISTRICTS.length ? `<p class="journal-done${cm ? ' ceremony' : ''}" role="status">All eight pages are open. Your passport journal is complete.</p>` : ''}<ul class="journal${cm ? ' ceremony' : ''}">${pg}</ul><h3 id="rec-ach" tabindex="-1">Achievements <small>${er.length} of ${ACHIEVEMENTS.length}</small></h3><ul class="ach-list">${ac}</ul><h3 id="rec-titles" tabindex="-1">Titles</h3><div class="wear-row" role="group" aria-label="Title">${tt}</div><h3 id="rec-covers" tabindex="-1">Passport covers</h3><div class="wear-row" role="group" aria-label="Passport cover">${cv}</div><div class="row">${btn('goto', 'Back', { arg: bk, cls: 'primary' })}</div></div>`;
+const qm=d.best.quick&&d.bestMeta?.quick,qo=d.bestByTimer?.off?.quick,qt=[qm&&timerWords(qm.timer),qo&&(!qm||qm.timer>0)&&`no timer ${pts(qo)}`].filter(Boolean).join(' · ');
+return`<div class="page-card record-card"><p class="eyebrow">${d.profile.title ? esc(titleName(d.profile.title)) : 'Valley of Vapors'}</p>${pageHead('Trail record', 'Back', true)}${saveWarn()}<p class="hint">Kept in this browser. Trail statistics count trips with a human traveler.</p><nav class="rec-jump" aria-label="Jump to section">${jp('rec-accuracy', 'Accuracy')}${jp('rec-journal', `Journal (${op}/${DISTRICTS.length})`)}${jp('rec-ach', `Achievements (${er.length}/${ACHIEVEMENTS.length})`)}${jp('rec-titles', 'Titles')}${jp('rec-covers', 'Covers')}</nav>${ba ? `<div class="record-scores">${ba}</div>` : ''}<ul class="rec-tiles">${tl}</ul><h3>Against the computer</h3><table class="rec-table"><thead><tr><th scope="col">Level</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th></tr></thead><tbody>${lv}</tbody></table><h3>Fastest wins</h3><ul class="rec-list">${fs}</ul><h3>Summit stars</h3><table class="rec-table stars"><thead><tr><th scope="col">Trip</th>${LEVELS.map(l => `<th scope="col">vs ${LEVEL_NAMES[l]}</th>`).join('')}</tr></thead><tbody>${ss}</tbody></table><h3 id="rec-accuracy" tabindex="-1">Accuracy by category</h3><div class="rec-scope" role="group" aria-label="Accuracy by category">${sc}</div>${ui.allModes ? '<p class="hint">Includes completed quizzes since tracking began. Practice is excluded.</p>' : ''}<ul class="rec-cats">${ct}</ul><h3>Other modes</h3><ul class="rec-list"><li><span>Best Quick 10</span><span><strong>${d.best.quick ? pts(d.best.quick) : '—'}</strong>${qt ? ` <small>${qt}</small>` : ''}</span></li><li><span>Era Express chapters scored</span><strong>${eb} of ${ERA_MODES.length}</strong></li><li><span>Daily Challenge streak</span><strong>${liveStreak(dr, td)}</strong></li><li><span>Best Daily streak</span><strong>${dh.best}</strong></li><li><span>Daily Challenges played</span><strong>${dh.played}</strong></li><li><span>Daily answers right</span><strong>${dh.total ? `${pct(dh.right, dh.total)} <small>${dh.right}/${dh.total}</small>` : '—'}</strong></li></ul>${dailyCalendarHTML(dh)}<h3 id="rec-journal" tabindex="-1">Passport journal <small>${op} of ${DISTRICTS.length} pages</small></h3>${op === DISTRICTS.length ? `<p class="journal-done${cm ? ' ceremony' : ''}" role="status">All eight pages are open. Your passport journal is complete.</p>` : ''}<ul class="journal${cm ? ' ceremony' : ''}">${pg}</ul><h3 id="rec-ach" tabindex="-1">Achievements <small>${er.length} of ${ACHIEVEMENTS.length}</small></h3><ul class="ach-list">${ac}</ul><h3 id="rec-titles" tabindex="-1">Titles</h3><div class="wear-row" role="group" aria-label="Title">${tt}</div><h3 id="rec-covers" tabindex="-1">Passport covers</h3><div class="wear-row" role="group" aria-label="Passport cover">${cv}</div><div class="row">${btn('goto', 'Back', { arg: bk, cls: 'primary' })}</div></div>`;
 }
 let toastQueue=[],toastBusy=false,toastExiting=false,toastTimer=0,toastDelayTimer=0,toastNow=null,toastShownAt=0;
 const ACH_SEEN_RETIRE_MS=1200,clrDelay=()=>{clearTimeout(toastDelayTimer);toastDelayTimer=0;},clrToast=()=>{clearTimeout(toastTimer);toastTimer=0;},isDep=(x)=>x?.kind==='departure'||x?.k==='Departure';
@@ -7269,7 +7292,7 @@ syncToast();
 }
 function helpHTML(){
 const legend=CATS.map((c)=>{const d=DISTRICTS.find((x)=>x.cat===c.id);return`<li>${ico(c.icon, c.color, c.ink, 30)}<span><strong>${esc(c.id)}</strong><small>${esc(d.name)} · stamp: ${esc(d.stamp)}</small></span></li>`;}).join('');
-const sp=[['landmark','Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'],['star','Start (Arlington Lawn): starting star and trolley stop'],['vent','Steam vent: free ride between Display Spring and Creek mouth'],['ripple','Cold spring: free ride between Bridge Street and Happy Hollow'],['wager','Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question — right pays double on a Hard question, wrong loses it; on a Grand Tour you may stake the whole hoard'],['warp','Time Warp: put three events in order, then warp to an unstamped landmark (or to the Grand Promenade trailhead once you hold your stamp target)'],['postcard','Postcard: a piece of history and 1 ticket'],['jury',`Grand Jury: miss a ${esc(Game.JURY_CAT)} question and lose a turn`],['trolley','Trolley stop: next turn, pay 2 tickets to ride to another stop'],['trailhead','Mountain trail: opens once you hold your stamp target. Your first non-steep mountain trail step (Grand Promenade, Trail fork, or Peak Trail) triggers one Summit-prep check per climb for +1 ticket. Peak Trail costs 1 movement point per space, Short Cut costs 2 (one Hard steep-grade check per climb for a +1 uphill stride from lower Short Cut or +1 ticket from upper Short Cut; both branches cost 5 from the Trail fork), and extra movement stops at the Mountain Tower']];
+const sp=[['landmark','Landmark (notched gold ring): answer correctly for the district stamp + 2 tickets'],['star','Start (Arlington Lawn): starting star and trolley stop'],['vent','Steam vent: free ride between Display Spring and Creek mouth'],['ripple','Cold spring: free ride between Bridge Street and Happy Hollow'],['wager','Post Time (Oaklawn): wager 5 tickets, or a quarter of your hoard (up to 10), on a question — right pays double on a Hard question, wrong loses it; on a Grand Tour you may stake the whole hoard'],['warp','Time Warp: put three events in order, then warp to an unstamped landmark (or to the Grand Promenade trailhead once you hold your stamp target)'],['postcard','Postcard: a piece of history and 1 ticket'],['jury',`Grand Jury: miss a ${esc(Game.JURY_CAT)} question and lose a turn; right pays +1 ticket`],['trolley','Trolley stop: next turn, pay 2 tickets to ride to another stop'],['trailhead','Mountain trail: opens once you hold your stamp target. Your first non-steep mountain trail step (Grand Promenade, Trail fork, or Peak Trail) triggers one Summit-prep check per climb for +1 ticket. Peak Trail costs 1 movement point per space, Short Cut costs 2 (one Hard steep-grade check per climb for a +1 uphill stride from lower Short Cut or +1 ticket from upper Short Cut; both branches cost 5 from the Trail fork), and extra movement stops at the Mountain Tower']];
 return`<div class="page-card help-card">${pageHead('How to play', 'Back', true)}`
 +`<p><strong>Goal:</strong> collect your stamp target (4, 6 or 8 district stamps), climb from the Grand Promenade trailhead to the Mountain Tower, and answer the Summit question.</p>`
 +`<ol class="rules"><li>Roll the steam gauge (1–6) and spend your movement along a path without doubling back — only the Mountain Tower absorbs extra movement. Highlighted spaces show where you can stop.</li>`

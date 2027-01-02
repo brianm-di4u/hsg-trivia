@@ -18,8 +18,20 @@ export const cleanBestMeta = (v) => {
   if (object(v) && object(v.era)) for (const k of Object.keys(v.era)) { const m = cleanMeta1(v.era[k]); if (m && k.length <= 20) out.era[k] = m; }
   return out;
 };
+const tKey = (t) => (t === 0 ? 'off' : t === 10 || t === 20 || t === 30 ? '' + t : '');
+export const cleanBestByTimer = (v) => {
+  const out = {};
+  if (object(v)) for (const k of ['off', '10', '20', '30']) {
+    const b = v[k]; if (!object(b)) continue;
+    const era = {};
+    if (object(b.era)) for (const id of Object.keys(b.era)) if (id.length <= 20 && int(b.era[id], 1, 1e6)) era[id] = b.era[id];
+    const quick = int(b.quick, 1, 1e6) ? b.quick : 0;
+    if (quick || Object.keys(era).length) out[k] = { quick, era };
+  }
+  return out;
+};
 const ordered = (v) => Array.isArray(v) ? v.map(ordered) : object(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, ordered(v[k])])) : v;
-const signature = (v) => JSON.stringify(ordered(v));
+const sig = (v) => JSON.stringify(ordered(v));
 const group = (data) => Object.fromEntries(['trail', 'asked', 'rng', 'trailGeneration'].filter((k) => own(data, k)).map((k) => [k, clone(data[k])]));
 // A saved trip is only adopted if the game can draw and play it: anything else is set aside rather than crash the page.
 const PHASES = new Set(['pass', 'roll', 'choose', 'moving', 'landed', 'stuck', 'skipped', 'question', 'feedback', 'vent', 'wager', 'order', 'orderResult', 'warp', 'postcard', 'jury', 'summit', 'over']);
@@ -98,7 +110,7 @@ export function restoreDecision(t, rules) {
   if (t.phase !== 'question' || !validOpenQuestion(q)) return null;
   const bank = rules.getQ(q.id);
   if (!bank || q.category !== bank.category || q.choices[q.correctIndex] !== bank.answer ||
-      signature(q.choices.slice().sort()) !== signature([bank.answer, ...bank.wrong.slice(0, 3)].sort())) return null;
+      sig(q.choices.slice().sort()) !== sig([bank.answer, ...bank.wrong.slice(0, 3)].sort())) return null;
   const extra = {};
   switch (q.purpose) {
     case 'summit':
@@ -214,9 +226,9 @@ export const isNewerSave = (raw) => {
 export function createSaveStore({ storage = () => window.localStorage, newGeneration = generation, onConflict = () => {}, onNewer = () => {} } = {}) {
   let trailBase = null, conflictNotified = false, quarantinedRaw = null;
   // newer: the stored save carries a version this build does not know (C4-01). It is never written over: this visit plays from defaults held in memory.
-  const store = { data: defaults(), ok: true, fresh: true, newer: false, trailDiscarded: false, saveQuarantined: false, pending: { reservation: null, trail: null, settings: {}, quiz: [], progress: [], profile: [] } };
+  const S = { data: defaults(), ok: true, fresh: true, newer: false, trailDiscarded: false, saveQuarantined: false, walletRecovered: false, pending: { reservation: null, trail: null, settings: {}, quiz: [], progress: [], profile: [] } };
   const cleanEvents = (list) => (Array.isArray(list) ? list.filter((it) => object(it) && it.kind === 'event').map((it) => clone(it)) : []);
-  const eventKey = (it) => (typeof it.actionId === 'string' && it.actionId ? 'id:' + it.actionId : 'sig:' + signature(it));
+  const eventKey = (it) => (typeof it.actionId === 'string' && it.actionId ? 'id:' + it.actionId : 'sig:' + sig(it));
   const mergeEvents = (prev, next) => {
     const out = cleanEvents(prev);
     const seen = new Set(out.map(eventKey));
@@ -233,32 +245,32 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
   let observed;
   function inspect() {
     const raw = storage().getItem(KEY);
-    if (!store.newer && isNewerSave(raw)) { store.newer = true; onNewer(); }
+    if (!S.newer && isNewerSave(raw)) { S.newer = true; onNewer(); }
     return raw;
   }
   function quarantine() {
     try {
-      if (!store.newer && inspect() === observed && !store.newer) storage().setItem(KEY + '.bad', observed);
+      if (!S.newer && inspect() === observed && !S.newer) storage().setItem(KEY + '.bad', observed);
     } catch { /* quarantine is best effort */ }
   }
   const read = () => {
-    if (store.newer) return clone(store.data); // the visit's own state lives in memory only
+    if (S.newer) return clone(S.data); // the visit's own state lives in memory only
     const raw = observed = inspect();
-    if (store.newer) return clone(store.data);
+    if (S.newer) return clone(S.data);
     if (raw === null) return defaults(); // External clear never falls back to an old cached object.
     let data = null;
     try { data = JSON.parse(raw); } catch { /* truncated or not JSON: handled below */ }
     if (!object(data) || data.v !== 1 || ['settings', 'best', 'daily'].some((k) => own(data, k) && !object(data[k]))) {
       // Unreadable (cut off, wrong shape, other version): keep the raw text for recovery and start from defaults, so
       // the next write replaces the key instead of every write being refused for good.
-      if (!store.saveQuarantined || quarantinedRaw !== raw) { store.saveQuarantined = true; quarantinedRaw = raw; quarantine(); }
+      if (!S.saveQuarantined || quarantinedRaw !== raw) { S.saveQuarantined = true; quarantinedRaw = raw; quarantine(); }
       return defaults();
     }
     const out = { ...defaults(), ...data };
     if (validTrail(out.trail)) {
       for (const p of out.trail.players) if (p.tickets < 0) {
         p.tickets = 0;
-        store.walletRecovered = true;
+        S.walletRecovered = true;
       }
     }
     out.settings = { ...out.settings };
@@ -267,151 +279,152 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     // Keep the original result rows for recovery. Only usable days feed statistics.
     const { results, last, started } = out.daily;
     if ((last != null && !validDay(last)) || Object.keys(results).some(d => !validDay(d) || !object(results[d]))) {
-      store.dailyRecovered = true;
+      S.dailyRecovered = true;
       refreshStreak(out.daily, completedDays(results));
     }
-    if (started && Object.keys(started).some(d => !validDay(d))) store.dailyRecovered = true;
+    if (started && Object.keys(started).some(d => !validDay(d))) S.dailyRecovered = true;
     if (own(data.daily || {}, 'started')) out.daily.started = cleanStarted(data.daily.started);
     if (own(data, 'bestMeta')) out.bestMeta = cleanBestMeta(data.bestMeta);
+    if (own(data, 'bestByTimer')) out.bestByTimer = cleanBestByTimer(data.bestByTimer);
     if (own(data, 'seen')) out.seen = cleanSeen(data.seen); // absent until the first question is asked: a save from before gains nothing else
     Object.assign(out, cleanRecord(data)); // stats, ach, profile: defaults for a save that predates them, repair for a damaged one
     return out;
   };
-  const unavailable = () => { store.ok = false; return { ok: false, reason: 'storage-unavailable' }; };
-  const conflict = (current) => {
-    store.data = clone(current); // Refresh title/record display without adopting active Trail ownership.
+  const unav = () => { S.ok = false; return { ok: false, reason: 'storage-unavailable' }; };
+  const conflict = (cur) => {
+    S.data = clone(cur); // Refresh title/record display without adopting active Trail ownership.
     if (!conflictNotified) { conflictNotified = true; onConflict(); }
     return { ok: false, reason: 'trail-conflict' };
   };
   const write = (next) => {
-    if (store.fresh) next = { ...next, settings: { ...FRESH_PROFILE_SETTINGS, ...next.settings } };
+    if (S.fresh) next = { ...next, settings: { ...FRESH_PROFILE_SETTINGS, ...next.settings } };
     try {
-      if (!store.newer) {
+      if (!S.newer) {
         const raw = inspect();
-        if (!store.newer && raw !== observed) { store.ok = false; return false; }
-        if (!store.newer) storage().setItem(KEY, JSON.stringify(next));
+        if (!S.newer && raw !== observed) { S.ok = false; return false; }
+        if (!S.newer) storage().setItem(KEY, JSON.stringify(next));
       }
-      store.data = clone(next); store.ok = true; store.fresh = false; store.saveQuarantined = false; quarantinedRaw = null; return true;
+      S.data = clone(next); S.ok = true; S.fresh = false; S.saveQuarantined = false; quarantinedRaw = null; return true;
     }
-    catch { store.ok = false; return false; }
+    catch { S.ok = false; return false; }
   };
-  const readOrNull = () => { try { return read(); } catch { store.ok = false; return null; } };
-  store.load = () => {
-    store.dailyRecovered = false; store.saveQuarantined = false; quarantinedRaw = null;
-    const current = readOrNull();
-    store.fresh = observed == null;
-    if (!current) return unavailable();
-    store.data = clone(current); trailBase = group(current); conflictNotified = false;
-    store.pending = { reservation: null, trail: null, settings: {}, quiz: [], progress: [], profile: [] };
+  const rd = () => { try { return read(); } catch { S.ok = false; return null; } };
+  S.load = () => {
+    S.dailyRecovered = false; S.saveQuarantined = false; S.walletRecovered = false; quarantinedRaw = null;
+    const cur = rd();
+    S.fresh = observed == null;
+    if (!cur) return unav();
+    S.data = clone(cur); trailBase = group(cur); conflictNotified = false;
+    S.pending = { reservation: null, trail: null, settings: {}, quiz: [], progress: [], profile: [] };
     // A trip the game could not play is not offered. Its raw text is kept under the .bad key and the live key is replaced by the next trip's first save.
-    store.trailDiscarded = !store.newer && !!current.trail && !validTrail(current.trail);
-    if (store.trailDiscarded) quarantine();
+    S.trailDiscarded = !S.newer && !!cur.trail && !validTrail(cur.trail);
+    if (S.trailDiscarded) quarantine();
     return { ok: true };
   };
-  store.updateSettings = (changes) => {
+  S.updateSettings = (changes) => {
     const intent = Object.fromEntries(Object.entries(changes).filter(([k]) => SETTINGS.has(k)));
-    Object.assign(store.pending.settings, clone(intent));
-    const current = readOrNull(); if (!current) return unavailable();
-    const next = { ...current, settings: { ...current.settings, ...store.pending.settings } };
-    if (!write(next)) return unavailable();
-    store.pending.settings = {};
+    Object.assign(S.pending.settings, clone(intent));
+    const cur = rd(); if (!cur) return unav();
+    const next = { ...cur, settings: { ...cur.settings, ...S.pending.settings } };
+    if (!write(next)) return unav();
+    S.pending.settings = {};
     return { ok: true };
   };
-  store.retryTrailReservation = () => {
+  S.retryTrailReservation = () => {
     // Retry only the original observed group/token. Never acquire a later foreign slot.
-    const pending = store.pending.reservation;
+    const pending = S.pending.reservation;
     if (!pending) return { ok: true };
-    const current = readOrNull();
-    if (!current || pending.expected === null) return unavailable();
-    if (signature(group(current)) !== signature(pending.expected)) return conflict(current);
-    const next = { ...current, trailGeneration: pending.token };
-    if (!write(next)) return unavailable();
-    trailBase = group(next); conflictNotified = false; store.pending.reservation = null;
+    const cur = rd();
+    if (!cur || pending.expected === null) return unav();
+    if (sig(group(cur)) !== sig(pending.expected)) return conflict(cur);
+    const next = { ...cur, trailGeneration: pending.token };
+    if (!write(next)) return unav();
+    trailBase = group(next); conflictNotified = false; S.pending.reservation = null;
     return { ok: true };
   };
-  store.inspectTrail = () => {
-    const current = readOrNull();
+  S.inspectTrail = () => {
+    const cur = rd();
     // A preview grants no ownership. Under denial show only the last known
     // trip and never authorize an unseen slot on a later successful retry.
-    return { expected: current ? group(current) : null, newer: store.newer,
-      trip: clone((current || store.data).trail) };
+    return { expected: cur ? group(cur) : null, newer: S.newer,
+      trip: clone((cur || S.data).trail) };
   };
-  store.reserveTrail = (offer) => {
+  S.reserveTrail = (offer) => {
     // Called only for a fresh acknowledged user New/Restart intent, not automatic retry.
-    const current = readOrNull();
-    if (offer && (offer.newer !== store.newer || (current && signature(group(current)) !== signature(offer.expected)))) {
+    const cur = rd();
+    if (offer && (offer.newer !== S.newer || (cur && sig(group(cur)) !== sig(offer.expected)))) {
       return { ok: false, reason: 'changed-trip' };
     }
-    const expected = offer ? offer.expected : current ? group(current) : trailBase && clone(trailBase);
-    store.pending.reservation = { expected, token: newGeneration() };
-    store.pending.trail = null;
-    store.pending.progress = [];
+    const expected = offer ? offer.expected : cur ? group(cur) : trailBase && clone(trailBase);
+    S.pending.reservation = { expected, token: newGeneration() };
+    S.pending.trail = null;
+    S.pending.progress = [];
     conflictNotified = false;
-    if (!current) return unavailable();
-    return store.retryTrailReservation();
+    if (!cur) return unav();
+    return S.retryTrailReservation();
   };
-  store.trailGroup = () => (trailBase ? clone(trailBase) : null);
-  store.expectedTrailGroup = () => (store.pending.reservation ? clone(store.pending.reservation.expected)
-    : store.pending.trail ? clone(store.pending.trail.expected)
+  S.trailGroup = () => (trailBase ? clone(trailBase) : null);
+  S.expectedTrailGroup = () => (S.pending.reservation ? clone(S.pending.reservation.expected)
+    : S.pending.trail ? clone(S.pending.trail.expected)
     : trailBase ? clone(trailBase) : null);
-  store.commitTrail = ({ trail, asked, rng, finish, events, expected, recovery = false }) => {
+  S.commitTrail = ({ trail, asked, rng, finish, events, expected, recovery = false }) => {
     // A second delivery of an already acknowledged finish is inert. The
     // generation/content check below also rejects other copies of that trip.
-    if (finish && !trailBase?.trail && !store.pending.reservation) return { ok: false, reason: 'no-active-trip' };
+    if (finish && !trailBase?.trail && !S.pending.reservation) return { ok: false, reason: 'no-active-trip' };
     // Recovery and retry must stay bound to their original observed group.
     const hasExpected = expected !== undefined;
     if (recovery && (!hasExpected || !expected)) return { ok: false, reason: 'uncertain-recovery' };
     const wantExpected = hasExpected ? (expected ? clone(expected) : null)
-      : store.pending.trail?.expected ? clone(store.pending.trail.expected)
+      : S.pending.trail?.expected ? clone(S.pending.trail.expected)
       : trailBase && clone(trailBase);
-    if (!wantExpected && !store.pending.reservation) return { ok: false, reason: recovery ? 'uncertain-recovery' : 'reservation-pending' };
-    const terminalToken = trail === null ? (store.pending.trail?.terminalToken || newGeneration()) : null;
+    if (!wantExpected && !S.pending.reservation) return { ok: false, reason: recovery ? 'uncertain-recovery' : 'reservation-pending' };
+    const terminalToken = trail === null ? (S.pending.trail?.terminalToken || newGeneration()) : null;
     // Carry unacknowledged events bound to the same observed checkpoint across retries and follow-up drafts.
-    const priorEvents = store.pending.trail && wantExpected && store.pending.trail.expected
-      && signature(store.pending.trail.expected) === signature(wantExpected)
-      ? store.pending.trail.payload?.events
+    const priorEvents = S.pending.trail && wantExpected && S.pending.trail.expected
+      && sig(S.pending.trail.expected) === sig(wantExpected)
+      ? S.pending.trail.payload?.events
       : null;
     const mergedEvents = mergeEvents(priorEvents, events);
     const nextPayload = clone({ trail, asked, rng, finish, ...(mergedEvents.length ? { events: mergedEvents } : {}) });
-    if (store.pending.reservation) {
-      if (hasExpected && (!store.pending.reservation.expected || signature(store.pending.reservation.expected) !== signature(expected))) {
-        if (recovery) store.pending.trail = null;
+    if (S.pending.reservation) {
+      if (hasExpected && (!S.pending.reservation.expected || sig(S.pending.reservation.expected) !== sig(expected))) {
+        if (recovery) S.pending.trail = null;
         return { ok: false, reason: 'trail-conflict' };
       }
-      store.pending.trail = { payload: nextPayload, expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
-      const reserved = store.retryTrailReservation();
+      S.pending.trail = { payload: nextPayload, expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
+      const reserved = S.retryTrailReservation();
       if (!reserved.ok) {
         if (reserved.reason !== 'storage-unavailable') {
-          if (recovery) store.pending.trail = null;
-          else if (store.pending.trail?.payload) delete store.pending.trail.payload.events;
-          store.pending.progress = [];
+          if (recovery) S.pending.trail = null;
+          else if (S.pending.trail?.payload) delete S.pending.trail.payload.events;
+          S.pending.progress = [];
         }
         return reserved;
       }
-      store.pending.trail.expected = clone(trailBase);
+      S.pending.trail.expected = clone(trailBase);
     } else {
       if (trailBase === null) return { ok: false, reason: 'reservation-pending' };
-      if (signature(wantExpected) !== signature(trailBase)) {
-        if (finish || recovery) store.pending.trail = null;
-        else if (store.pending.trail?.payload) delete store.pending.trail.payload.events;
-        store.pending.progress = [];
+      if (sig(wantExpected) !== sig(trailBase)) {
+        if (finish || recovery) S.pending.trail = null;
+        else if (S.pending.trail?.payload) delete S.pending.trail.payload.events;
+        S.pending.progress = [];
         return { ok: false, reason: 'trail-conflict' };
       }
-      store.pending.trail = { payload: nextPayload, expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
+      S.pending.trail = { payload: nextPayload, expected: wantExpected, terminalToken, ...(recovery ? { recovery: true } : {}) };
     }
-    const want = store.pending.trail.expected;
-    const current = readOrNull(); if (!current) return unavailable();
-    if (store.newer && recovery) {
-      store.pending.trail = null;
+    const want = S.pending.trail.expected;
+    const cur = rd(); if (!cur) return unav();
+    if (S.newer && recovery) {
+      S.pending.trail = null;
       return { ok: false, reason: 'newer-save' };
     }
-    if (signature(group(current)) !== signature(want)) {
-      if (finish || recovery) store.pending.trail = null;
-      else if (store.pending.trail?.payload) delete store.pending.trail.payload.events;
-      store.pending.progress = [];
-      return conflict(current);
+    if (sig(group(cur)) !== sig(want)) {
+      if (finish || recovery) S.pending.trail = null;
+      else if (S.pending.trail?.payload) delete S.pending.trail.payload.events;
+      S.pending.progress = [];
+      return conflict(cur);
     }
-    const next = { ...current, trail: clone(trail), asked: clone(asked), rng };
+    const next = { ...cur, trail: clone(trail), asked: clone(asked), rng };
     if (terminalToken) next.trailGeneration = terminalToken;
     const earned = [], best = [], journal = [];
     for (const ev of mergedEvents) {
@@ -426,41 +439,41 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
       best.push(...r.best);
       if (r.journal?.length) journal.push(...r.journal);
     }
-    if (!write(next)) return unavailable();
-    if (recovery && store.newer) {
-      store.pending.trail = null;
+    if (!write(next)) return unav();
+    if (recovery && S.newer) {
+      S.pending.trail = null;
       return { ok: false, reason: 'newer-save' };
     }
-    trailBase = group(next); store.pending.trail = null; store.trailDiscarded = false;
+    trailBase = group(next); S.pending.trail = null; S.trailDiscarded = false; S.walletRecovered = false;
     return { ok: true, earned, best, journal };
   };
-  store.discardTrail = () => {
-    if (store.newer) return false;
-    store.trailDiscarded = true;
+  S.discardTrail = () => {
+    if (S.newer) return false;
+    S.trailDiscarded = true; S.walletRecovered = false;
     quarantine();
     return true;
   };
-  store.adoptTrail = () => {
-    const wasNewer = store.newer;
-    const current = readOrNull(); if (!current) return null;
-    if (store.newer && !wasNewer) { store.data.trail = null; return null; }
-    store.data = clone(current);
-    if (!current.trail) return null;
-    trailBase = group(current); conflictNotified = false; store.pending.reservation = null; store.pending.trail = null; store.pending.progress = [];
-    return clone(group(current));
+  S.adoptTrail = () => {
+    const wasNewer = S.newer;
+    const cur = rd(); if (!cur) return null;
+    if (S.newer && !wasNewer) { S.data.trail = null; return null; }
+    S.data = clone(cur);
+    if (!cur.trail) return null;
+    trailBase = group(cur); conflictNotified = false; S.pending.reservation = null; S.pending.trail = null; S.pending.progress = [];
+    return clone(group(cur));
   };
   const claims = new Map();
   // A later successful preference write can refresh data from disk, losing
   // a local-only started mark. The visit lock outlives such refreshes.
-  store.dailyUsed = date => claims.has(date) || dailyTaken(store.data.daily, date);
-  store.commitQuiz = (intent) => {
+  S.dailyUsed = date => claims.has(date) || dailyTaken(S.data.daily, date);
+  S.commitQuiz = (intent) => {
     // Only newly completed (including failed, still pending) results, never cached record snapshots.
-    store.pending.quiz.push(clone(intent));
-    const current = readOrNull(); if (!current) return unavailable();
-    const next = clone(current);
+    S.pending.quiz.push(clone(intent));
+    const cur = rd(); if (!cur) return unav();
+    const next = clone(cur);
     const earned = [];
     let dailyConflict = false;
-    for (const q of store.pending.quiz) {
+    for (const q of S.pending.quiz) {
       if (q.kind === 'daily') {
         const claim = claims.get(q.date);
         // Preserve legacy direct score intents on unused dates. A live quiz
@@ -468,34 +481,40 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
         if (!validDay(q.date) || own(next.daily.results, q.date) ||
             (claim ? next.daily.claims?.[q.date] !== claim || !next.daily.started?.[q.date]
               : q.cats || dailyTaken(next.daily, q.date))) {
-          if (q === store.pending.quiz.at(-1)) dailyConflict = true;
+          if (q === S.pending.quiz.at(-1)) dailyConflict = true;
           continue;
         }
         next.daily.results[q.date] = { score: q.score, right: q.right, marks: q.marks };
         refreshStreak(next.daily, completedDays(next.daily.results));
       }
-      const meta = int(q.right, 0, 99) && int(q.total, 1, 99) && int(q.timer, 0, 600) ? { right: q.right, total: q.total, timer: q.timer } : null;
-      if (q.kind === 'quick') { if (q.score > (next.best.quick || 0)) { next.best.quick = q.score; if (meta) next.bestMeta = { ...cleanBestMeta(next.bestMeta), quick: meta }; } }
-      if (q.kind === 'era') { if (q.score > (next.best.era[q.era] || 0)) { next.best.era[q.era] = q.score; if (meta) { const bm = cleanBestMeta(next.bestMeta); bm.era[q.era] = meta; next.bestMeta = bm; } } }
+      const m = cleanMeta1(q), tk = tKey(q.timer), e = q.era;
+      if (q.kind === 'quick' && q.score > (next.best.quick || 0)) { next.best.quick = q.score; if (m) next.bestMeta = { ...cleanBestMeta(next.bestMeta), quick: m }; }
+      if (q.kind === 'era' && q.score > (next.best.era[e] || 0)) { next.best.era[e] = q.score; if (m) { const bm = cleanBestMeta(next.bestMeta); bm.era[e] = m; next.bestMeta = bm; } }
+      if (tk && (q.kind === 'quick' || (q.kind === 'era' && e && e.length <= 20)) && int(q.score, 1, 1e6)) {
+        const bt = cleanBestByTimer(next.bestByTimer), b = bt[tk] || (bt[tk] = { quick: 0, era: {} }), bm = next.bestMeta;
+        if (q.kind === 'quick') b.quick = Math.max(b.quick, bm?.quick && tKey(bm.quick.timer) === tk ? next.best.quick | 0 : 0, q.score);
+        else b.era[e] = Math.max(b.era[e] || 0, bm?.era?.[e] && tKey(bm.era[e].timer) === tk ? next.best.era[e] | 0 : 0, q.score);
+        next.bestByTimer = bt;
+      }
       if (q.cats) earned.push(...applyIntent(next, { kind: 'quiz', mode: q.kind, right: q.right, total: q.total,
         cats: q.cats, today: q.today, dailyStreak: next.daily.streak }).earned);
     }
-    if (dailyConflict && store.pending.quiz.length === 1) store.data.daily = current.daily;
-    else if (!write(next)) return { ...unavailable(), dailyConflict };
-    store.pending.quiz = [];
+    if (dailyConflict && S.pending.quiz.length === 1) S.data.daily = cur.daily;
+    else if (!write(next)) return { ...unav(), dailyConflict };
+    S.pending.quiz = [];
     return { ok: true, earned, dailyConflict };
   };
   // Read-only category totals for completed counted quizzes, including eligible pending runs during blocked storage.
-  store.quizCats = () => {
-    const out = cleanCategories(store.data.quizCat);
-    const results = store.data.daily?.results || {};
+  S.quizCats = () => {
+    const out = cleanCategories(S.data.quizCat);
+    const results = S.data.daily?.results || {};
     const seenDaily = new Set();
-    for (const q of store.pending.quiz) {
+    for (const q of S.pending.quiz) {
       if (!q?.cats) continue;
       if (q.kind === 'daily') {
         const claim = claims.get(q.date);
         if (!validDay(q.date) || own(results, q.date) || seenDaily.has(q.date)) continue;
-        if (claim && (store.data.daily?.claims?.[q.date] !== claim || !store.data.daily?.started?.[q.date])) continue;
+        if (claim && (S.data.daily?.claims?.[q.date] !== claim || !S.data.daily?.started?.[q.date])) continue;
         seenDaily.add(q.date);
       }
       for (const [cat, pair] of Object.entries(cleanCategories(q.cats))) {
@@ -506,85 +525,85 @@ export function createSaveStore({ storage = () => window.localStorage, newGenera
     return out;
   };
   // The first question of a counted Daily was shown: today's Daily is taken from now on, so another run is practice (S6-18).
-  store.commitDailyStart = (date) => {
+  S.commitDailyStart = (date) => {
     const practice = { ok: true, status: 'practice', reserved: false };
-    if (!validDay(date) || store.dailyUsed(date)) return practice;
-    const current = readOrNull();
-    if (current && dailyTaken(current.daily, date)) {
-      store.data.daily = current.daily;
+    if (!validDay(date) || S.dailyUsed(date)) return practice;
+    const cur = rd();
+    if (cur && dailyTaken(cur.daily, date)) {
+      S.data.daily = cur.daily;
       return practice;
     }
     const local = () => {
       // Lock this visit without acquiring a later healthy slot on retry.
       claims.set(date, null);
-      store.data.daily.started = cleanStarted({ ...store.data.daily.started, [date]: true });
-      return { ...unavailable(), status: 'visit', reserved: true };
+      S.data.daily.started = cleanStarted({ ...S.data.daily.started, [date]: true });
+      return { ...unav(), status: 'visit', reserved: true };
     };
-    if (!current) return local();
-    const next = clone(current);
+    if (!cur) return local();
+    const next = clone(cur);
     next.daily.started = cleanStarted({ ...next.daily.started, [date]: true });
     const token = newGeneration();
     next.daily.claims = Object.fromEntries(Object.keys(next.daily.started)
-      .filter(d => typeof current.daily.claims?.[d] === 'string').map(d => [d, current.daily.claims[d]]));
+      .filter(d => typeof cur.daily.claims?.[d] === 'string').map(d => [d, cur.daily.claims[d]]));
     if (next.daily.started[date]) next.daily.claims[date] = token;
     if (!write(next)) {
       // Another starter can become visible between read and write.
-      const latest = readOrNull();
+      const latest = rd();
       if (dailyTaken(latest?.daily, date)) {
-        store.data.daily = latest.daily;
+        S.data.daily = latest.daily;
         return practice;
       }
       return local();
     }
     claims.set(date, token);
-    return { ok: true, status: store.newer ? 'visit' : 'reserved', reserved: true };
+    return { ok: true, status: S.newer ? 'visit' : 'reserved', reserved: true };
   };
   // The questions asked lately (S3-06): its own key, outside the trip's conflict group, so a quiz can record it and no other tab's trip is touched.
-  store.commitSeen = (ids) => {
-    const current = readOrNull(); if (!current) return unavailable();
-    if (!write({ ...current, seen: cleanSeen(ids) })) return unavailable();
+  S.commitSeen = (ids) => {
+    const cur = rd(); if (!cur) return unav();
+    if (!write({ ...cur, seen: cleanSeen(ids) })) return unav();
     return { ok: true };
   };
   // The Trail record (S3-01 / W6-P-N02): profile cosmetics commit independently without draining Trail events;
   // direct Trail event intents require a matching observed checkpoint so stale tabs or replaced trips never double-count.
-  store.commitProgress = (intent) => {
+  S.commitProgress = (intent) => {
     if (intent?.kind === 'profile') {
-      store.pending.profile.push(clone(intent));
-      const current = readOrNull(); if (!current) return unavailable();
-      const next = clone(current); const earned = [], best = [];
-      for (const it of store.pending.profile) { const r = applyIntent(next, it); earned.push(...r.earned); best.push(...r.best); }
-      if (!write(next)) return unavailable();
-      store.pending.profile = [];
+      S.pending.profile.push(clone(intent));
+      const cur = rd(); if (!cur) return unav();
+      const next = clone(cur); const earned = [], best = [];
+      for (const it of S.pending.profile) { const r = applyIntent(next, it); earned.push(...r.earned); best.push(...r.best); }
+      if (!write(next)) return unav();
+      S.pending.profile = [];
       return { ok: true, earned, best };
     }
     const { expected, ...rest } = intent || {};
-    const wantExpected = expected !== undefined ? (expected ? clone(expected) : null) : store.expectedTrailGroup();
+    const wantExpected = expected !== undefined ? (expected ? clone(expected) : null) : S.expectedTrailGroup();
     if (!wantExpected) return { ok: false, reason: 'reservation-pending' };
-    const wantSig = signature(wantExpected);
+    const wantSig = sig(wantExpected);
     const entry = { intent: clone(rest), expected: wantExpected };
-    if (!entry.intent.actionId || !store.pending.progress.some((e) => e.intent?.actionId === entry.intent.actionId && signature(e.expected) === wantSig)) {
-      store.pending.progress.push(entry);
+    if (!entry.intent.actionId || !S.pending.progress.some((e) => e.intent?.actionId === entry.intent.actionId && sig(e.expected) === wantSig)) {
+      S.pending.progress.push(entry);
     }
-    const current = readOrNull(); if (!current) return unavailable();
-    const curSig = signature(group(current));
+    const cur = rd(); if (!cur) return unav();
+    const curSig = sig(group(cur));
     if (curSig !== wantSig) {
-      store.pending.progress = store.pending.progress.filter((e) => signature(e.expected) === curSig);
-      return conflict(current);
+      S.pending.progress = S.pending.progress.filter((e) => sig(e.expected) === curSig);
+      return conflict(cur);
     }
-    store.pending.progress = store.pending.progress.filter((e) => signature(e.expected) === curSig);
-    const next = clone(current); const earned = [], best = [];
-    for (const e of store.pending.progress) { const r = applyIntent(next, e.intent); earned.push(...r.earned); best.push(...r.best); }
-    if (!write(next)) return unavailable();
-    store.pending.progress = [];
+    S.pending.progress = S.pending.progress.filter((e) => sig(e.expected) === curSig);
+    const next = clone(cur); const earned = [], best = [];
+    for (const e of S.pending.progress) { const r = applyIntent(next, e.intent); earned.push(...r.earned); best.push(...r.best); }
+    if (!write(next)) return unav();
+    S.pending.progress = [];
     return { ok: true, earned, best };
   };
   // On load (C4-08, C4-04): a save that shows an eight-stamp win opens its shut journal pages, and a full journal holds its achievement. Written only when something changed.
-  store.settleJournal = (today) => {
-    const current = readOrNull(); if (!current) return unavailable();
-    const next = clone(current);
+  S.settleJournal = (today) => {
+    const cur = rd(); if (!cur) return unav();
+    const next = clone(cur);
     if (!settleJournal(next, today)) return { ok: true, changed: false };
-    if (!write(next)) return unavailable();
+    if (!write(next)) return unav();
     return { ok: true, changed: true };
   };
-  return store;
+  return S;
 }
