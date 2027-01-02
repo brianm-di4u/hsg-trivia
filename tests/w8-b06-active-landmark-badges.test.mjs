@@ -37,12 +37,12 @@ function plateHits(geo, marks) {
 }
 
 async function sampleTicketCornerGold(page, tk) {
-  return page.evaluate(({ x, y }) => {
+  return page.evaluate(({ x, y, sx, sy }) => {
     const c = document.querySelector('#board');
     const r = c.getBoundingClientRect();
     const dpr = c.width / r.width;
-    const cx = Math.round((x + 7.2) * dpr);
-    const cy = Math.round((y - 7.2) * dpr);
+    const cx = Math.round((sx ?? x + 7.2) * dpr);
+    const cy = Math.round((sy ?? y - 7.2) * dpr);
     const rad = Math.max(3, Math.round(4.5 * dpr));
     const x0 = Math.max(0, cx - rad), y0 = Math.max(0, cy - rad);
     const w = Math.min(c.width - x0, rad * 2 + 1), h = Math.min(c.height - y0, rad * 2 + 1);

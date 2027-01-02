@@ -3,7 +3,7 @@
 // photographs). Spaces and plates are drawn crisply on top into a cache once per size/theme; each frame adds
 // highlights, steam, tokens and effects. A camera fits the board or follows the active token. Without the art
 // (?art=0, or a failed load) the same layers sit on a plain parchment board, so the game is never blank.
-import { THEMES, TOKEN_SHAPES, TOKEN_COLORS, drawIcon, drawLandmarkRim, roundRect, SPECIAL_ICON, drawToken as drawVectorToken } from './art.js';
+import { THEMES, TOKEN_SHAPES, TOKEN_COLORS, drawIcon, drawLandmarkRim, roundRect, SPECIAL_ICON, drawToken as drawVectorToken, shade } from './art.js';
 import { NODES, ADJ, TOWER, TRAILHEAD, SPUR_ENTRY, VENT_PAIRS, THERMAL_VENTS, COLD_SPRING_PAIR, isColdSpring, START, LANDMARK, BOARD_W, BOARD_H, BOARD_SQUASH, GEO_META, DISTRICT, distinctStamps, stampCount } from './board.js';
 import { CAT } from './data.js';
 import { easeInOut, lerp, makeRng } from './util.js';
@@ -1512,7 +1512,8 @@ function drawTravelMarks(c, tr, ac, s) {
   }
   if (!ids.length && !er.length && !uc.length && !bc.length) return;
   const bd = boardBounds(PRINT_INSET), ps = cl(s / 0.65, 0.55, 1), ms = (n, rx, sz, st) => markSlot(...ws(n), rx, sz, bx, n.id, st, bd);
-  const bx = tokenLayout(tr).map(it => { const [x, y] = ws(it), k = s * it.scale; return { l: x - 20 * k, r: x + 20 * k, t: y - 34 * k, b: y + 14 * k, weight: 15 }; });
+  const bx = tokenLayout(tr).map(it => { const [x, y] = ws(it), k = s * it.scale; return { l: x - 20 * k, r: x + 20 * k, t: y - 34 * k, b: y + (it.act ? 24 : 14) * k, weight: 15 }; });
+  const g = v.trailGate; if (g) { const [x, y] = ws(g), r = (g.open ? 12 : 9.5) * s; bx.push({ l: x - r, r: x + r, t: y - r, b: y + r, weight: 30 }); }
   if (v.zoomBox) bx.push(v.zoomBox);
   for (const q of v.stackCues || []) bx.push({ l: q.x - 2, r: q.x + q.w + 2, t: q.y - 2, b: q.y + q.h + 2, weight: 25 });
   for (const p of v.plateBoxes || []) { const [l, r, t, b] = plateRect(p); bx.push({ l, r, t, b, weight: 25, plate: true }); }
@@ -1612,7 +1613,8 @@ export function tokenLayout(tr) {
 }
 
 function drawTokens(c, tr, T) {
-  const ls = tokenLayout(tr), cues = [], v = view, M = Math, CI = CHOICE_INK, CP = CHOICE_PAPER;
+  const ls = tokenLayout(tr), cues = [], v = view, M = Math, CI = CHOICE_INK, CP = CHOICE_PAPER, dk = v.theme === 'dark';
+  const st = (w, k) => { c.lineWidth = w; c.strokeStyle = k; c.stroke(); };
   v.stackCues = [];
   for (const it of ls) {
     const act = it.act, fi = it.seat % TOKEN_SHAPES.length;
@@ -1630,20 +1632,20 @@ function drawTokens(c, tr, T) {
     const spr = Assets.img('token-' + sh0);
     c.save();
     if (act) {
-      // Two-tone grayscale-safe active base halo + front brass-ivory turn chevron, drawn above companions and beneath the active piece.
+      // Three-stroke active base halo (dark ink / warm-paper separation ring / player hue, lifted in dark theme) + front turn chevron (W6-S4-01, CD-WF6-56).
       const rr = TOK.r * it.scale + 4.5, cy = it.y + rr * SQ + 1.2;
       c.globalAlpha = v.reduced ? 0.92 : 0.72 + 0.28 * M.sin(v.time * 4);
-      c.lineWidth = 4.2; c.strokeStyle = CI; ell(c, it.x, it.y, rr); c.stroke();
-      c.lineWidth = 2.2; c.strokeStyle = co === '#F4F1EA' ? '#FFFFFF' : co; ell(c, it.x, it.y, rr); c.stroke();
+      ell(c, it.x, it.y, rr);
+      st(5.4, CI); st(3.4, CP); st(1.8, co === '#F4F1EA' ? '#fff' : dk ? shade(co, .25) : co);
       // Distinct non-color front turn chevron below the active base.
       c.beginPath(); c.moveTo(it.x - 4.6, cy - 0.6); c.lineTo(it.x + 4.6, cy - 0.6); c.lineTo(it.x, cy + 4.4); c.closePath();
-      c.fillStyle = CP; c.fill(); c.lineWidth = 1.4; c.strokeStyle = CI; c.stroke();
+      c.fillStyle = CP; c.fill(); st(1.4, CI);
       if (it.groupSize >= 4) cues.push(it);
     } else {
       // Subtle dark-ink/parchment base plinth collar so inactive pieces (especially green pine) separate cleanly from Day foliage (W6-S4-03).
       const rm = (spr ? TOK.r * bs + 1.2 : 11.2) * it.scale * ws;
-      c.lineWidth = 3; c.strokeStyle = 'rgba(20,15,28,0.74)'; ell(c, it.x, it.y, rm); c.stroke();
-      c.lineWidth = 1.6; c.strokeStyle = v.theme === 'dark' ? 'rgba(226,210,170,0.74)' : 'rgba(246,232,196,0.9)'; ell(c, it.x, it.y, rm); c.stroke();
+      ell(c, it.x, it.y, rm);
+      st(3, 'rgba(20,15,28,0.74)'); st(1.6, dk ? 'rgba(226,210,170,0.74)' : 'rgba(246,232,196,0.9)');
     }
     c.restore();
     const sx = 1 + it.sq * 0.12, sy = 1 - it.sq * 0.14;
