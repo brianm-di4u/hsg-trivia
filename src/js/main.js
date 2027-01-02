@@ -262,7 +262,10 @@ function scene(name, opts = {}) {
     scores.finish(G.state.trail, { lastRecord: G.lastRecord, allowRetry: !!(turnSnap?.finish && G.save.pending.trail) });
   }
   const detour = name === 'settings' || name === 'help';
-  if (detour && G.state && !['help', 'settings'].includes(G.state.scene)) prevScene = G.state.scene;
+  if (detour && G.state && !['help', 'settings'].includes(G.state.scene)) {
+    prevScene = G.state.scene;
+    detourCam = prevScene === 'game' ? { mode: R.view.mode, manual: R.view.manual } : null;
+  } else if (!detour) detourCam = null;
   if (activeResultCadence()?.scene !== name) cancelResultCadence();
   if (name !== 'win' && name !== 'results' && !detour) { deferredFinishEarned = []; UI.clearFinishToasts(); }
   if (name !== 'game' && !detour) {
@@ -275,7 +278,7 @@ function scene(name, opts = {}) {
   const backdrop = name !== 'game';
   R.view.backdrop = backdrop;
   if (backdrop) { R.view.mode = 'fit'; const tw = R.towerTop(); R.view.backdropFocus = name === 'win' ? { x: tw.x - 40, y: tw.y + 20, at: 0.72 } : null; }
-  else { R.view.mode = R.view.w < 700 ? 'follow' : 'fit'; R.view.manual = false; }
+  else { R.view.mode = opts.cam?.mode || (R.view.w < 700 ? 'follow' : 'fit'); R.view.manual = !!opts.cam?.manual; }
   if (name === 'setup' && !ui.setup) ui.setup = null;
   UI.showScene(name);
   syncPause();
@@ -290,7 +293,7 @@ function scene(name, opts = {}) {
   if (name === 'game' && !opts.noResume) Game.resume();
   if (!opts.prepare && BG.armed && !backGuardLive()) disarmBackGuard(); // the title, the results and the winner's page leave the history as it was
 }
-let prevScene = 'title', detourReturn = null;
+let prevScene = 'title', detourReturn = null, detourCam = null;
 const underlyingScene = () => ['help', 'settings'].includes(G.state.scene) ? prevScene : G.state.scene;
 const sceneEl = (name) => $('#scene-' + name);
 const recordCaller = () => (ui.recordBack === 'win' && G.state.trail?.winner != null ? 'win' : ui.recordBack === 'results' && G.state.quiz?.done ? 'results' : 'title');
@@ -554,7 +557,7 @@ const ACTIONS = {
     const target = G.state.trail && prevScene === 'game' ? 'game' : prevScene === 'game' ? 'title' : prevScene || 'title';
     const ret = detourReturn && detourReturn.scene === target ? detourReturn : null;
     detourReturn = null;
-    scene(target);
+    scene(target, target === 'game' && detourCam ? { cam: detourCam } : {});
     sfx('click');
     if (ret && target !== 'game' && target !== 'quiz') restoreReturn(ret);
   },
@@ -688,6 +691,7 @@ const ACTIONS = {
       (ph === 'feedback' && q?.purpose !== 'summit' && t.players.length === 1)
       || (ph === 'orderResult' && t.pending?.ok)
       || (['postcard', 'stuck', 'skipped', 'orderResult'].includes(ph) && t.players.length === 1)
+      || ((ph === 'jury' || ph === 'summit') && Game.cur()?.kind === 'ai')
     );
     const res = Game.proceed();
     if (res !== false && silentReturn) sfx('click');
@@ -1145,7 +1149,7 @@ function onKey(e) {
   if (lower === 'p') { if (!UI.passportLocked()) act('passport'); return done(); }
   if (lower === 'z') { if (canZoom()) act('zoom'); return done(); }
   const t = st.trail; const p = Game.cur(); if (!t || p.kind !== 'human') {
-    if (isConfirm && ['feedback', 'postcard', 'orderResult'].includes(t && t.phase)) return go('proceed');
+    if (isConfirm && ['feedback', 'postcard', 'orderResult', 'jury', 'summit'].includes(t?.phase)) return go('proceed');
     if (t && !/^(Shift|Control|Alt|Meta|CapsLock|Tab|Escape)$/.test(k) && Game.skipBeat()) return done(); // any other key skips the AI's next beat
     return;
   }
@@ -1220,7 +1224,7 @@ function padPress(i) {
   document.body.classList.add('pad-focus');
   const st = G.state, q = st.question;
   const over = ui.modal || ui.menuOpen || ui.confirm || ui.saveConflict || ui.crash;
-  const asking = !over && q && q.chosen === null && (st.scene === 'quiz' || (st.scene === 'game' && st.trail && st.trail.phase === 'question'));
+  const asking = !over && q && q.chosen === null && (st.scene === 'quiz' || (st.scene === 'game' && st.trail?.phase === 'question' && Game.cur()?.kind === 'human'));
   if (!asking || padSteppedQ !== q) padSteppedQ = null;
   const qRoot = asking ? (!$m().hidden ? $m() : $('#scene-quiz')) : null;
   const ae = document.activeElement;
