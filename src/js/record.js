@@ -36,7 +36,7 @@ export const COVERS = [
   { id: 'indigo', name: 'Indigo', from: '#2c3a73', to: '#1f2a55', ink: '#e9ecff', need: 'grand-tour' },
   { id: 'crimson', name: 'Crimson', from: '#8e2a36', to: '#671d27', ink: '#ffe9e4', need: 'hard-win' },
   { id: 'emerald', name: 'Emerald', from: '#1f6b4f', to: '#14503a', ink: '#e0fbe9', need: 'daily-7' },
-  { id: 'gilt', name: 'Gilt', from: '#8c6d1f', to: '#6a5214', ink: '#fff6d6', need: 'old-hand' },
+  { id: 'gilt', name: 'Gilt', from: '#6e5414', to: '#513d0d', ink: '#fff8de', need: 'old-hand' },
 ];
 export const TITLES = ACHIEVEMENTS.filter((a) => a.title).map((a) => ({ id: a.id, name: a.title, need: a.id }));
 

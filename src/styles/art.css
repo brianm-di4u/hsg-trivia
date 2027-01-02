@@ -60,9 +60,9 @@ body[data-theme="dark"] .ans.right .key { background: #0c2416; color: #5FD38A; }
   color: #2c2418; border-color: #b99a62; overflow: clip; }
 body[data-theme="dark"] .mcard.passport { background: repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 4px), #2a2433; color: #e8dfcc; border-color: #6b5a3a; }
 .pp-cover { display: grid; grid-template-columns: 44px 1fr; align-items: center; column-gap: 10px; margin: -20px -20px 12px; padding: 14px 20px; background: linear-gradient(180deg, var(--cv-from, #23433a), var(--cv-to, #1b342d)); color: var(--cv-ink, #f1e2b8); border-bottom: 3px solid #c9a14a; }
-.pp-cover h2 { color: #f6e9c4; }
+.pp-cover h2 { color: var(--cv-ink, #f6e9c4); }
 .pp-seal { grid-row: span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 2px solid #c9a14a; } .pp-seal .mark { width: 28px; height: 28px; }
-.pp-sub { font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; color: #d9c58f; }
+.pp-sub { font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cv-ink, #f6e9c4); }
 .passport .stamps { position: relative; column-gap: 28px; row-gap: 12px; }
 .passport .stamps::before { content: ""; position: absolute; left: 50%; top: -6px; bottom: -6px; border-left: 2px dashed rgba(140,100,50,0.45); }
 .stampimg { display: block; flex: 0 0 auto; transform: rotate(var(--rot)); }
@@ -231,7 +231,7 @@ body[data-theme="dark"] .daily-cal li.started { background: repeating-linear-gra
 .daily-cal li i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--color-success); }
 .journal { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; align-items: start; }
 .jpage { display: grid; gap: 4px; padding: 8px; border-radius: var(--radius-md); border: 1px solid var(--color-border); align-content: start; }
-.jpage.got { background: var(--color-bg); border-color: var(--color-success); } .jpage.lock { opacity: 0.75; border-style: dashed; }
+.jpage.got { background: var(--color-bg); border-color: var(--color-success); } .jpage.lock { border-style: dashed; }
 .jpage img { width: 100%; height: 92px; object-fit: cover; border-radius: var(--radius-md); display: block; }
 .jpage small, .jpage em { display: block; color: var(--color-muted); font-style: normal; } .jpage em { font-size: 0.85rem; }
 .jpage.open { grid-column: 1 / -1; }
@@ -245,7 +245,7 @@ body.reduced .journal-done.ceremony::before, body.reduced .journal.ceremony .jpa
 body.reduced .journal-done.ceremony::before { content: none; }
 .ach-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ach-list li { display: grid; grid-template-columns: 24px 1fr; gap: 8px; padding: 6px 8px; border-radius: var(--radius-md); border: 1px solid var(--color-border); }
-.ach-list li.got { background: var(--color-bg); border-color: var(--color-success); } .ach-list li.lock { opacity: 0.75; }
+.ach-list li.got { background: var(--color-bg); border-color: var(--color-success); } .ach-list li.lock { border-style: dashed; }
 .ach-list small { display: block; color: var(--color-muted); } .ach-mark { color: var(--color-success); font-weight: 800; text-align: center; }
 .wear-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .wear-row .btn.worn { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); }

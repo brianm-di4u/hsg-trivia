@@ -196,7 +196,6 @@ body.scene-game #modal.dock { inset-inline: auto 0; width: var(--panel-w); backg
   #modal.dock .qbanner { display: none; } /* the painting gives its room to the answers; the board above is the picture now */
   #modal.dock .qcard.has-art { padding-top: 0; }
   #modal.dock .qcard.has-art .qhead { margin-top: 0; }
-  #modal.dock .qcard.has-art .qhead .ico { margin-top: 0; width: 40px !important; height: 40px !important; box-shadow: none; }
 }
 
 /* S1-08: a missed answer shakes the whole card for a moment (the wrong pick's own shake is in art.css). */
