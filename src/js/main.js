@@ -216,11 +216,13 @@ function applySettings() {
     scores.tripTimer(G.state.trail, s.timer);
   }
   setAudio({ on: s.sound, volume: s.volume, effects: s.effects, music: s.music, ambience: s.ambience, softSteam: s.softSteam });
-  const dark = s.theme === 'dark' || (s.theme === 'auto' && mq('(prefers-color-scheme: dark)'));
-  document.body.dataset.theme = dark ? 'dark' : 'light';
+  const b = document.body, ds = b.dataset, cl = b.classList;
+  const th = (s.theme === 'dark' || (s.theme === 'auto' && mq('(prefers-color-scheme: dark)'))) ? 'dark' : 'light';
+  ds.theme = th;
+  ds.textScale = String(s.textScale);
   if (R.view.duskOn !== (s.theme === 'dusk')) { R.setDusk(s.theme === 'dusk'); R.requestArt(); }
   // setTheme throws the board cache away, so only call it when the resolved theme really changes (not on volume or mute).
-  if (appliedTheme !== (dark ? 'dark' : 'light')) { appliedTheme = dark ? 'dark' : 'light'; R.setTheme(appliedTheme); R.requestArt(); UI.repaintIcons(); }
+  if (appliedTheme !== th) { appliedTheme = th; R.setTheme(th); R.requestArt(); UI.repaintIcons(); }
   const reduced = s.motion === 'reduced' || (s.motion === 'auto' && mq('(prefers-reduced-motion: reduce)'));
   if (reduced && !R.view.reduced && (pulsing || stampPending)) {
     if (typeof navigator.vibrate === 'function') try { navigator.vibrate(0); } catch (e) { /* a device may refuse cancellation */ }
@@ -229,9 +231,9 @@ function applySettings() {
   }
   R.setReduced(reduced);
   if (reduced) UI.settleGauge();
-  document.body.classList.toggle('motion-full', s.motion === 'full');
-  document.body.classList.toggle('reduced', reduced);
-  const fs = (16 * s.textScale) + 'px', rs = document.documentElement.style;
+  cl.toggle('motion-full', s.motion === 'full');
+  cl.toggle('reduced', reduced);
+  const fs = 16 * s.textScale + 'px', rs = document.documentElement.style;
   if (rs.fontSize !== fs) { rs.fontSize = fs; if ($('.qcard .answers')) UI.fitChoices(); }
   if (G.state && !ui.crash) syncSoundscape();
 }

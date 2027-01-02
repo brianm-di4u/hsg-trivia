@@ -466,23 +466,29 @@ body[data-theme="dark"] :is(.mcard:not(.passport, .trolley-list), .page-card:not
 
 /* Keep the actor and a full first route together at the shortest sizes. */
 @media (max-width: 430px), (max-height: 520px) {
-  #panel:has(.rolled) .turn { line-height: 1.08; gap: 4px; padding: 2px 6px; }
-  #panel:has(.rolled) .turn img.tok.pawn { height: 34px; width: auto; margin: -2px 0; }
-  #panel:has(.rolled) .turn canvas.tok { width: 34px !important; height: 34px !important; }
-  #panel:has(.rolled) .tname { font-size: .92rem; }
-  #panel:has(.rolled) .tsub { font-size: .74rem; }
-  #panel:has(.rolled) .lastline { font-size: .78rem; line-height: 1.15; margin: -2px 2px; }
-  #panel:has(.rolled) .action { gap: 4px; }
-  #panel:has(.rolled) .dest { line-height: 1.1; min-height: max(46px, var(--dest-min, 0px)); padding: 4px 8px; }
-  #panel:has(.rolled) .dest .dname { font-size: .92rem; }
-  #panel:has(.rolled) .dest .dsub { font-size: .72rem; }
-  #panel .rolled strong { display: none; } /* the turn header already names the traveler */
-  #panel .rolled > span::first-letter { text-transform: uppercase; }
-  #panel .rolled .gauge { width: 34px; height: 34px; }
-  #panel .rolled { font-size: .82rem; line-height: 1.12; }
-  .summit .mhead { gap: 5px; }
-  .summit .mhead h2 { font-size: 1.1rem; }
-  .summit p { margin-block: 6px; line-height: 1.2; }
+  #panel:has(.rolled) {
+    & .turn { line-height: 1.08; gap: 4px; padding: 2px 6px; }
+    & .turn img.tok.pawn { height: 34px; width: auto; margin: -2px 0; }
+    & .turn canvas.tok { width: 34px !important; height: 34px !important; }
+    & .tname { font-size: .92rem; }
+    & .tsub { font-size: .74rem; }
+    & .lastline { font-size: .78rem; line-height: 1.15; margin: -2px 2px; }
+    & .action { gap: 4px; }
+    & .dest { line-height: 1.1; min-height: max(46px, var(--dest-min, 0px)); padding: 4px 8px; }
+    & .dest .dname { font-size: .92rem; }
+    & .dest .dsub { font-size: .72rem; }
+  }
+  #panel .rolled {
+    font-size: .82rem; line-height: 1.12;
+    & strong { display: none; } /* the turn header already names the traveler */
+    & > span::first-letter { text-transform: uppercase; }
+    & .gauge { width: 34px; height: 34px; }
+  }
+  .summit {
+    & .mhead { gap: 5px; }
+    & .mhead h2 { font-size: 1.1rem; }
+    & p { margin-block: 6px; line-height: 1.2; }
+  }
 }
 
 /* Put both actions below the scroll area; concise lead above the spun category
@@ -497,50 +503,51 @@ body[data-theme="dark"] :is(.mcard:not(.passport, .trolley-list), .page-card:not
 .summit .mfoot .btn { padding: 5px 8px; flex: 1 1 155px; line-height: 1.15; }
 @media (max-height: 640px) {
   .title-card { --px: 14px; }
-  .summit .mbanner { height: 76px; }
-  .summit .mhead, .summit .vane { margin: 0 0 5px; }
-  .summit .vane-lead { margin: 2px 0 4px; }
-  .summit .vane { font-size: 1rem; }
-  .summit .ico { width: 32px !important; height: 32px !important; }
-  #modal.dock .qcard.has-art .qhead { padding-top: 0; }
-  #modal.dock .qcard.has-art .qhead .ico { width: 26px !important; height: 26px !important; }
-  #modal.dock .qtext { margin-block: 5px; }
+  .summit {
+    & .mbanner { height: 76px; }
+    & .mhead, & .vane { margin: 0 0 5px; }
+    & .vane-lead { margin: 2px 0 4px; }
+    & .vane { font-size: 1rem; }
+    & .ico { width: 32px !important; height: 32px !important; }
+  }
+  #modal.dock { & .qcard.has-art .qhead { padding-top: 0; } & .qtext { margin-block: 5px; } }
 }
 @media (max-width: 760px) and (max-height: 640px) {
   .mcard.summit { padding: 10px 12px; }
-  .summit .mhead, .summit .vane { margin: 0 0 3px; }
-  .summit p { margin-block: 3px; font-size: .88rem; line-height: 1.15; }
-  .summit .vane-lead { margin: 2px 0 3px; }
-  .summit .mbanner { margin-top: 4px; height: 70px; }
-  .summit .mfoot { margin-top: 6px; gap: 6px; }
+  .summit {
+    & .mhead, & .vane { margin: 0 0 3px; }
+    & p { margin-block: 3px; font-size: .88rem; line-height: 1.15; }
+    & .vane-lead { margin: 2px 0 3px; }
+    & .mbanner { margin-top: 4px; height: 70px; }
+    & .mfoot { margin-top: 6px; gap: 6px; }
+  }
 }
 @media (max-width: 760px) and (max-height: 680px) {
   body.scene-game #modal.dock { padding-block: 3px calc(3px + var(--sab)); }
-  #modal.dock .sheet:has(> .qcard.has-more:last-child)::after { height: 18px; }
-  #modal.dock .qcard { border-top-width: 4px; padding: 0 10px 4px; }
-  #modal.dock .qcard:has(.timer) { --clock-height: calc(1rem + 4px); }
-  #modal.dock .qcard .timer { font-size: .86rem; }
-  #modal.dock .qcard .qhead { padding-top: 1px; gap: 2px 6px; }
-  #modal.dock :is(.qcard .timer + .qhead, .qcard.has-art .qhead) { padding-top: 0; }
-  #modal.dock .qcard:is(.has-art, .qcard) .qhead .ico { width: 20px !important; height: 20px !important; }
-  #modal.dock .qcard .qcat { font-size: .9rem; line-height: 1.08; }
-  #modal.dock .qbal { font-size: .74rem; padding: 2px 6px; }
-  #modal.dock .qcard .purpose { margin-top: 1px; padding: 1px 6px; font-size: .74rem; line-height: 1.06; }
-  #modal.dock .qtext { margin-block: 1px; font-size: .92rem; line-height: 1.08; }
-  #modal.dock .qcard .answers { gap: 3px; }
-  #modal.dock .qcard .ans { padding: 4px 6px; font-size: .92rem; line-height: 1.14; }
-  #modal.dock .qcard .qtools { margin-top: 2px; }
-  #modal.dock .qcard .qtools .btn { padding: 4px 8px; font-size: .86rem; }
-  #modal.dock .qcard .qmeta { margin-top: 2px; font-size: .72rem; line-height: 1.1; }
+  #modal.dock {
+    & .sheet:has(> .qcard.has-more:last-child)::after { height: 18px; }
+    & .qbal { font-size: .74rem; padding: 2px 6px; }
+    & .qtext { margin-block: 1px; font-size: .92rem; line-height: 1.08; }
+    & .qcard {
+      border-top-width: 4px; padding: 0 10px 4px;
+      &:has(.timer) { --clock-height: calc(1rem + 4px); }
+      & .timer { font-size: .86rem; }
+      & .qhead { padding-top: 1px; gap: 2px 6px; }
+      & .timer + .qhead, &.has-art .qhead { padding-top: 0; }
+      & .qhead .ico { width: 20px !important; height: 20px !important; }
+      & .qcat { font-size: .9rem; line-height: 1.08; }
+      & .purpose { margin-top: 1px; padding: 1px 6px; font-size: .74rem; line-height: 1.06; }
+      & .answers { gap: 3px; }
+      & .ans { padding: 4px 6px; font-size: .92rem; line-height: 1.14; }
+      & .qtools { margin-top: 2px; }
+      & .qtools .btn { padding: 4px 8px; font-size: .86rem; }
+      & .qmeta { margin-top: 2px; font-size: .72rem; line-height: 1.1; }
+    }
+  }
 }
 @media (max-width: 760px) and (min-height: 740px) {
-  #modal.dock .qcard { padding-bottom: 6px; }
-  #modal.dock .qcard .qhead { padding-top: 3px; }
-  #modal.dock .qtext { margin: 4px 0; font-size: 1.04rem; line-height: 1.16; }
-  .dock .purpose { margin-top: 3px; padding: 2px 6px; }
-  .dock .answers { gap: 5px; }
-  .dock .ans { padding: 4px 6px; line-height: 1.15; }
-  .dock :is(.qtools, .coach, .qmeta) { margin-top: 4px; }
+  #modal.dock { & .qcard { padding-bottom: 6px; } & .qcard .qhead { padding-top: 3px; } & .qtext { margin: 4px 0; font-size: 1.04rem; line-height: 1.16; } }
+  .dock { & .purpose { margin-top: 3px; padding: 2px 6px; } & .answers { gap: 5px; } & .ans { padding: 4px 6px; line-height: 1.15; } & :is(.qtools, .coach, .qmeta) { margin-top: 4px; } }
 }
 
 /* Reserve top-rail space (--toast-h) above full pages and non-game centered sheets,
@@ -576,80 +583,89 @@ body.scene-game #toast .toast-i > :is(strong, span:not(.toast-k)) { flex: 0 1 au
 @media (min-width: 761px) and (min-height: 521px) {
   body.scene-game #modal:not(.dock):not(.blocking) { padding-right: calc(var(--panel-w) + 16px + var(--sar)); }
   body.scene-game #panel { gap: 8px; padding-top: 10px; }
-  #panel .action { gap: 6px; }
-  #panel .action .btn.big { padding: 10px 16px; }
-  #panel .coach { padding: 6px 8px; gap: 4px 8px; }
-  #panel .hint.nearest { margin-top: 2px; }
-  #panel .tools .btn.small { padding: 6px 8px; font-size: .86rem; gap: 4px; }
+  #panel {
+    & .action { gap: 6px; }
+    & .action .btn.big { padding: 10px 16px; }
+    & .coach { padding: 6px 8px; gap: 4px 8px; }
+    & .hint.nearest { margin-top: 2px; }
+    & .tools .btn.small { padding: 6px 8px; font-size: .86rem; gap: 4px; }
+  }
 }
 @media (max-width: 760px) {
   :root { --toast-lane: 32px; }
   body.scene-game::before { right: var(--sar); }
   body.scene-game #stage { height: calc(100dvh - var(--top) - var(--toast-lane) - var(--panel-h)); }
   body.scene-game #modal:not(.dock):not(.blocking) { padding-top: calc(8px + var(--toast-lane)); }
-  body.scene-game #toast {
-    left: 50%;
-    width: calc(100% - 2 * max(10px, var(--sal), var(--sar), var(--edge-guard)));
-  }
-  body.scene-game #toast .toast-i { padding: 2px 10px; }
+  body.scene-game #toast { left: 50%; width: calc(100% - 2 * max(10px, var(--sal), var(--sar), var(--edge-guard))); & .toast-i { padding: 2px 10px; } }
 }
 @media (max-width: 540px) and (min-height: 460px) {
   :root { --toast-lane: 44px; }
   body.scene-game #toast {
     width: calc(100% - 2 * max(6px, var(--sal), var(--sar), var(--edge-guard)));
-  }
-  body.scene-game #toast .toast-i {
-    position: relative;
-    flex-direction: column; align-items: center; justify-content: center;
-    gap: 1px; padding: 2px 6px;
-  }
-  body.scene-game #toast .toast-i > :is(strong, .toast-body) {
-    flex: none; max-width: 100%;
-  }
-  body.scene-game #toast .toast-i > strong {
-    font-size: clamp(11px, .76rem, 12px); line-height: 1.15;
-  }
-  body.scene-game #toast .toast-i > .toast-body {
-    font-size: clamp(10.25px, .7rem, 11.25px); line-height: 1.15;
-  }
-  body.scene-game #toast :is(.toast-i:has(> .toast-body) > .toast-k, .toast-i .toast-desc) {
-    position: absolute; left: 0; top: 0; width: auto; max-width: none; height: 1px;
-    white-space: nowrap; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none;
+    & .toast-i {
+      position: relative; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px 6px;
+      & > :is(strong, .toast-body) { flex: none; max-width: 100%; }
+      & > strong { font-size: clamp(11px, .76rem, 12px); line-height: 1.15; }
+      & > .toast-body { font-size: clamp(10.25px, .7rem, 11.25px); line-height: 1.15; }
+    }
+    & :is(.toast-i:has(> .toast-body) > .toast-k, .toast-i .toast-desc) {
+      position: absolute; left: 0; top: 0; width: auto; max-width: none; height: 1px;
+      white-space: nowrap; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none;
+    }
   }
 }
 @media (max-width: 360px) and (min-height: 460px) {
-  body.scene-game #toast .toast-i > strong { font-size: clamp(10.75px, .74rem, 11.5px); }
-  body.scene-game #toast .toast-i > .toast-body { font-size: clamp(9.75px, .66rem, 10.5px); }
+  body.scene-game #toast .toast-i { & > strong { font-size: clamp(10.75px, .74rem, 11.5px); } & > .toast-body { font-size: clamp(9.75px, .66rem, 10.5px); } }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   :root { --toast-lane: 28px; }
   body.scene-game #panel { bottom: var(--sab); padding-bottom: 6px; --ppb: 6px; }
-  .panel-fold { display: contents; max-height: none; }
-  .panel-fold > .action, .panel-fold .dests { flex: none; min-height: auto; }
-  .panel-fold .dests { overflow-y: visible; max-height: none; margin-block: 0; }
+  .panel-fold {
+    display: contents; max-height: none;
+    & > .action, & .dests { flex: none; min-height: auto; }
+    & .dests { overflow-y: visible; max-height: none; margin-block: 0; }
+  }
   .dests.has-more + .dests-cue { display: none; }
   #board-tools, html.android #board-tools { top: 6px; right: 6px; bottom: auto; left: auto; }
   html.android body.scene-game #modal.dock { padding-left: 8px; }
   .dest { grid-template-columns: 22px 24px minmax(0,1fr); padding: 6px; }
   #panel.has-more::after { height: 22px; padding-bottom: 0; }
-  .qcard .fb { padding-block: 2px; }
-  .qcard .fb :is(.verdict, .ansline) { font-size: .9rem; margin: 2px 0; }
-  .qcard .fb .outcome { font-size: .88rem; }
-  #modal.dock .sheet:has(> .qcard) > .mfoot { padding-block: 4px; }
-  #modal.dock .sheet:has(> .qcard) > .mfoot .btn { line-height: 1.1; }
+  .qcard .fb { padding-block: 2px; & :is(.verdict, .ansline) { font-size: .9rem; margin: 2px 0; } & .outcome { font-size: .88rem; } }
+  #modal.dock .sheet:has(> .qcard) > .mfoot { padding-block: 4px; & .btn { line-height: 1.1; } }
   body.scene-game::before { right: var(--panel-w); }
   body.scene-game #stage { right: var(--panel-w); top: calc(var(--top) + var(--toast-lane)); height: auto; bottom: var(--sab); }
   body.scene-game #toast {
     top: calc(var(--top) + 2px);
     width: min(560px, calc(100vw - var(--panel-w) - max(var(--sal), var(--edge-guard)) - 16px));
     left: calc((100vw - var(--panel-w) + max(var(--sal), var(--edge-guard))) / 2);
-  }
-  body.scene-game #toast .toast-i {
-    padding: 2px 8px; max-height: calc(var(--toast-lane) - 4px); font-size: clamp(10.5px, .72rem, 12px);
+    & .toast-i { padding: 2px 8px; max-height: calc(var(--toast-lane) - 4px); font-size: clamp(10.5px, .72rem, 12px); }
   }
 }
 body:has(#modal:not([hidden]) .summit) #toast:has(.toast-k),
 body.scene-quiz #toast:has(.toast-k) { visibility: hidden; }
+
+/* W6-S5-03 / CD-WF6-68: enlarged text (115%/130%) on compact viewports (<= 600px height) compacts solo-quiz chrome above .answers so A-D clear sticky .mfoot while keeping default 1.0x .qbanner >= 112px (CD-WF6-62). */
+@media (max-height: 600px) {
+  body:is([data-text-scale="1.15"], [data-text-scale="1.3"]) #scene-quiz.page {
+    padding-block: 2px;
+    & .quiz-top { margin-bottom: 2px; padding: 1px 8px; gap: 2px 8px; font-size: .78rem; line-height: 1.1; }
+    & .quiz-wrap > .mfoot { padding-block: 2px; }
+    & .qcard {
+      border-top-width: 4px; padding-bottom: 4px;
+      &:has(.timer) { --clock-height: calc(1rem + 4px); }
+      & .timer { font-size: .82rem; }
+      & > .dots { margin: 2px auto; padding: 2px 6px; & span { width: 13px; height: 13px; font-size: 11px; } }
+      & > .practice { margin: 2px 0; padding: 1px 8px; font-size: .76rem; line-height: 1.1; }
+      & .qhead { padding-top: 0; gap: 2px 6px; & .ico { width: 20px !important; height: 20px !important; } }
+      & .qcat { font-size: .86rem; line-height: 1.08; }
+      & .qtext { margin: 2px 0 3px; font-size: .96rem; line-height: 1.12; }
+      & .answers { gap: 3px; }
+      & .ans { padding: 4px 6px; line-height: 1.14; }
+      & .qmeta { margin-top: 3px; font-size: .74rem; line-height: 1.1; }
+      & .qbanner { display: none; }
+    }
+  }
+}
 
 /* W6-S6-01: compact landscape (<= 360px height, e.g. 863x256) keeps timed question stem + A-B answers visible above fold with >= 44px targets. */
 @media (orientation: landscape) and (max-height: 360px) {
@@ -658,38 +674,44 @@ body.scene-quiz #toast:has(.toast-k) { visibility: hidden; }
   body.scene-game #modal.dock { padding-block: 2px calc(2px + var(--sab)); }
   body.scene-game #modal:not(.dock):not(.blocking) { padding-block: calc(4px + var(--toast-lane)) calc(4px + var(--sab)); }
   .quiz-wrap > .quiz-top { margin-bottom: 2px; padding: 1px 10px; font-size: .82rem; line-height: 1.1; }
-  :is(.quiz-wrap, #modal.dock .sheet:has(> .qcard)) > .mfoot { padding-block: 1px; }
-  :is(.quiz-wrap, #modal.dock .sheet:has(> .qcard)) > .mfoot .btn { padding-block: 4px; line-height: 1.1; }
-  #modal.dock .sheet:has(> .qcard.has-more:last-child)::after { height: 16px; }
-  :is(#modal.dock, .quiz-wrap) .qcard { border-top-width: 4px; padding: 0 14px 4px; }
-  :is(#modal.dock, .quiz-wrap) .qcard:has(.timer) { --clock-height: 18px; }
-  :is(#modal.dock, .quiz-wrap) .qcard .timer { font-size: .8rem; line-height: 1; }
-  .qcard .timer .track { height: 6px; }
-  :is(#modal.dock, .quiz-wrap) .qcard .qhead { flex-wrap: nowrap; padding-top: 0; gap: 2px 6px; }
-  :is(#modal.dock, .quiz-wrap) .qcard:is(.has-art, .qcard) .qhead .ico { width: 18px !important; height: 18px !important; }
-  :is(#modal.dock, .quiz-wrap) .qcard .qcat { font-size: .84rem; line-height: 1.05; }
-  .qcard .badge-btn { padding: 2px 8px; font-size: .72rem; }
-  #modal.dock .qbal { font-size: .72rem; padding: 1px 6px; }
-  #modal.dock .chip-pay { padding: 0 6px; font-size: .72rem; }
-  #modal.dock .qcard .purpose { margin-top: 1px; padding: 1px 6px; font-size: .74rem; line-height: 1.06; }
-  :is(#modal.dock, .quiz-wrap) .qtext { margin: 2px 0 3px; font-size: .9rem; line-height: 1.1; }
-  :is(#modal.dock, .quiz-wrap) .qcard .answers { gap: 3px 6px; }
-  :is(#modal.dock, .quiz-wrap) .qcard .ans { padding: 3px 6px; font-size: .84rem; line-height: 1.1; gap: 5px; grid-template-columns: 22px minmax(0,1fr); }
-  .qcard .ans:has(.mark) { grid-template-columns: 22px minmax(0,1fr) auto; }
-  .qcard .ans .key { width: 22px; height: 22px; font-size: .78rem; }
-  .qcard .qtools { margin-top: 2px; }
-  .qcard .qtools .btn { padding: 4px 8px; font-size: .86rem; }
+  :is(.quiz-wrap, #modal.dock .sheet:has(> .qcard)) > .mfoot { padding-block: 1px; & .btn { padding-block: 4px; line-height: 1.1; } }
+  #modal.dock {
+    & .sheet:has(> .qcard.has-more:last-child)::after { height: 16px; }
+    & .qbal { font-size: .72rem; padding: 1px 6px; }
+    & .chip-pay { padding: 0 6px; font-size: .72rem; }
+    & .qcard .purpose { margin-top: 1px; padding: 1px 6px; font-size: .74rem; line-height: 1.06; }
+    & .sheet:has(.trolley-list) { scroll-padding-bottom: 50px; }
+  }
+  :is(#modal.dock, .quiz-wrap) {
+    & .qtext { margin: 2px 0 3px; font-size: .9rem; line-height: 1.1; }
+    & .qcard {
+      border-top-width: 4px; padding: 0 14px 4px;
+      &:has(.timer) { --clock-height: 18px; }
+      & .timer { font-size: .8rem; line-height: 1; & .track { height: 6px; } }
+      & .qhead { flex-wrap: nowrap; padding-top: 0; gap: 2px 6px; & .ico { width: 18px !important; height: 18px !important; } }
+      & .qcat { font-size: .84rem; line-height: 1.05; }
+      & .answers { gap: 3px 6px; }
+      & .ans { padding: 3px 6px; font-size: .84rem; line-height: 1.1; gap: 5px; grid-template-columns: 22px minmax(0,1fr); }
+      & .qbanner { display: none; }
+    }
+  }
+  .qcard {
+    & .badge-btn { padding: 2px 8px; font-size: .72rem; }
+    & .ans:has(.mark) { grid-template-columns: 22px minmax(0,1fr) auto; }
+    & .ans .key { width: 22px; height: 22px; font-size: .78rem; }
+    & .qtools { margin-top: 2px; & .btn { padding: 4px 8px; font-size: .86rem; } }
+    & .qmeta { margin-top: 2px; font-size: .72rem; line-height: 1.1; }
+  }
   .quiz-wrap .qcard > .practice { margin: 1px 0; padding: 1px 8px; font-size: .74rem; line-height: 1.1; }
-  .qcard .qmeta { margin-top: 2px; font-size: .72rem; line-height: 1.1; }
-  :is(#modal.dock, .quiz-wrap) .qcard .qbanner, .quiz-wrap .qcard .dots, .summit .mbanner { display: none; }
+  #scene-quiz.page .qcard > .dots, .summit .mbanner { display: none; }
   #modal.dock .mcard, .mcard { padding-top: 6px; }
-  .mcard p { margin: 2px 0; font-size: .82rem; line-height: 1.14; }
-  .mcard .mhead { gap: 6px; margin-bottom: 3px; }
-  .mcard .mhead .ico { width: 22px !important; height: 22px !important; }
-  .mcard h2 { font-size: 1.04rem; line-height: 1.12; }
+  .mcard {
+    & p { margin: 2px 0; font-size: .82rem; line-height: 1.14; }
+    & .mhead { gap: 6px; margin-bottom: 3px; & .ico { width: 22px !important; height: 22px !important; } }
+    & h2 { font-size: 1.04rem; line-height: 1.12; }
+    &.trolley-list .mfoot { margin-top: 4px; padding: 2px 14px; }
+  }
   .events { gap: 4px; margin: 4px 0; }
   .ev { padding: 4px 10px; }
-  #modal.dock .sheet:has(.trolley-list) { scroll-padding-bottom: 50px; }
   .travel-row .btn.listb { padding-block: 3px; line-height: 1.12; }
-  .mcard.trolley-list .mfoot { margin-top: 4px; padding: 2px 14px; }
 }
