@@ -230,8 +230,14 @@ explanation:q.explanation,source:q.source,sourceUrl:q.sourceUrl,confidence:q.con
 const EVENTS=TIMELINE.events;
 const ORDER_MIN_GAP=5;
 const hasOrderYear=(ev)=>/\b(?:1[5-9]\d{2}|20\d{2})s?\b|'\d{2}s\b|\b\d{4}[–-]\d{2,4}\b/i.test(typeof ev==='string'?ev:ev?.e||'');
-const STUB_EV_RE=/^(?:Expedition |Hunter |Population |Census:|Photo of |Larger Victorian|Two minor|Camp at |Six bathhouses|Claims rejected|Rector |(?:Story|Hammond) sells |Court of Claims |Attorney general |Congress (?:voids|ends) )|(?:Rector|Belding) claim|land for Rector|no claimant|\b\d{2}-\d{2}\b|\b\d{4}-(?:0[1-9]|1[0-2])\b|;.*;|>\s*\d|~\d+[–-]\d+|Superior Bathhouse Brewery|First Running of the Tubs|electric cave|Arkansas Activities Association|shot clock/i;
-const isStandaloneTimelineEvent=(ev)=>!STUB_EV_RE.test(typeof ev==='string'?ev:ev?.e||'');
+const STUB_EV_RE=/^(?:Expedition |Hunter |Population |Census:|Photo of |Larger Victorian|Two minor|Camp at |Six bathhouses|Claims rejected|Rector |(?:Story|Hammond) sells |Court of Claims |Attorney general |Congress (?:voids|ends) )|(?:Rector|Belding) claim|land for Rector|no claimant|\b\d{2}-\d{2}\b|\b\d{4}-(?:0[1-9]|1[0-2])\b|;.*;|>\s*\d|~\d+[–-]\d+|Superior Bathhouse Brewery|First Running of the Tubs|electric cave|Arkansas Activities Association|shot clock|;\s*(?:last V|pop|circuit|gambling)/i;
+const isStandaloneTimelineEvent=(ev)=>{
+const s=typeof ev==='string'?ev:ev?.e||'';
+if(STUB_EV_RE.test(s))return false;
+if(!/;\s*[A-Z]/.test(s)||/;\s*(?:Pres\.|Oaklawn J|Ray |Whittington|Bathers|American P)/.test(s))return true;
+const[a,b]=s.toLowerCase().split(';');
+return(a.match(/[a-z]{6,}/g)||[]).some((w)=>w!=='springs'&&w!=='arkansas'&&b.includes(w));
+};
 const dupY=(l)=>{const m=new Map(),d=new Set();for(const e of l)m.has(e.e)?m.get(e.e)!==e.y&&d.add(e.e):m.set(e.e,e.y);return d;};
 const DUP_EV=dupY(EVENTS);
 function spacedSubset(pool,n,rng){
@@ -6013,7 +6019,7 @@ const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov',
 const dayWords=(iso)=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m&&MONTHS[+m[2]-1]?`${MONTHS[+m[2] - 1]} ${+m[3]}`:String(iso||'');};
 const DIFF_LABEL={easy:'Easy',medium:'Medium',hard:'Hard'};
 const eraName=(id)=>(ERA[id]?ERA[id].name:'Any era');
-const eraTag=(id)=>(ERA[id]?ERA[id].name+(ERA[id].start>0?` ${ERA[id].start}–${ERA[id].end}`:''):'');
+const eraTag=(id,t)=>{const e=ERA[id],y=e?.start>0&&t?.match(/\b(?:1[4-9]\d{2}|20[012]\d)\b/g);return!e?'':!(e.start>0)||y?.every((n)=>+n<e.start||+n>e.end)?e.name:`${e.name} ${e.start}–${e.end}`;};
 const DIST_OF=Object.fromEntries(DISTRICTS.map((d)=>[d.cat,d]));
 const SUBJECT_ART=[
 [/arlington|central avenue|ohio club|southern club|medical arts|majestic hotel|gangster museum/i,'central'],[/mountain tower|hot springs mountain/i,'tower','Hot Springs Mountain'],
@@ -6024,8 +6030,8 @@ const SUBJECT_ART=[
 ];
 function cardArt(q){
 const text=q.text;
-const hit=(k,name)=>{const key='land-'+k,src=readyArtSrc(key);return src?{key,src,name}:null;};
-for(const[re,key,name]of SUBJECT_ART)if(re.test(text)){const a=hit(key,name||DISTRICT[key].name);if(a)return a;}
+const hit=(k,n)=>{const key='land-'+k,src=readyArtSrc(key);return src?{key,src,name:n}:null;};
+for(const[re,k,n]of SUBJECT_ART)if((k!=='lakes'||q.category!=='Sports')&&re.test(text)){const a=hit(k,n||DISTRICT[k].name);if(a)return a;}
 const d=DIST_OF[q.category];return d?hit(d.key,d.name):null;
 }
 const formatTimelineText=(s)=>String(s||'').replace(/~(?=[$\d])/g,'about ');
@@ -6747,7 +6753,7 @@ const tx=plural(tk,'ticket'),us=q.removed.length>0,cs=Game.lifelineCost(q);
 const bl=!an&&al?`<span class="qbal" aria-label="${tx} available">${TICKET}${tx}</span>`:'';
 const ll=(q.purpose==='summit'?'Summit hint':us?'50/50':'Ask the bellhop · 50/50')+(us?` used · ${tx} left`:` · ${plural(cs, 'ticket')}`);
 const tm=q.timeMax&&!an?`<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" ${AH}>${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>`:'';
-const pr=sp?`<span class="qperiod">Question period: ${esc(eraTag(q.era) || eraName(q.era))}</span>`:'Period shown after answer';
+const pr=sp?`<span class="qperiod">Question period: ${esc(eraTag(q.era, q.text) || eraName(q.era))}</span>`:'Period shown after answer';
 return`<div tabindex="0" role="region" aria-labelledby="${px}mtitle" class="qcard${bsrc ? ' has-art' : ''}${fr ? ' reveal' : ''}${sl ? ' slammed' : ''}${an && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">${fb}${tm}${intro}<div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${px}mtitle">${esc(q.category)}</div></div>${bl}${an ? '' : bg}</div>${an ? '' : bn}${pl ? `<p class="purpose">${pl}</p>` : ''}<h2 class="qtext" id="${px}qtext">${esc(q.text)}</h2><div class="answers">${ans}</div>${!an && al ? `<div class="qtools">${btn('lifeline', ll, { cls: 'ghost small', hint: us ? '' : 'F', dis: us || tk < cs })}</div>` : ''}${rs}${notes}<div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${pr}</div>${bsrc ? `<div class="qbanner"><img class="qart" data-art="${a.key}" src="${bsrc}" alt="" ${AH}><span class="qcap">Illustration · ${esc(a.name)}</span></div>` : ''}</div>`;
 }
 function modalHTML(){
@@ -7346,7 +7352,7 @@ if(num){const words=left+' s';if(num.textContent!==words)num.textContent=words;n
 bar.style.width=(100*Math.max(0,q.timeLeft)/q.timeMax).toFixed(1)+'%';bar.classList.toggle('low',q.timeLeft<5);}
 }
 
-return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, formatTimelineText, hasDateChoice, isUndatedPresidentPrompt, repaintIcons, resetGauge, settleGauge, announceStorageFailure, announceNewerSave, spaceLabel, quizTier, DEPARTURE_MS, coachTexts, objective, hasEraAnachronism, bannerSpoilsAnswer, preAnswerMetadataGuard, markDestination, previewTravelStop, announce, showScene, blockingSheet, passportLocked, update, revealControl, syncScrollCue, fitChoices, leaderOf, confidenceBadgeHTML, confidenceNoteHTML, reviewRowHTML, questionCardHTML, showCrash, winOrder, winLine, syncToastHeight, toastAchievements, clearFinishToasts, notice, syncToast, departure, coachTick, coachAction, syncLifecycle, updateTimerBar };
+return { ui, NEWER_SAVE_NOTE, AI_SPEED_LABEL, dayWords, formatTimelineText, hasDateChoice, isUndatedPresidentPrompt, repaintIcons, resetGauge, settleGauge, announceStorageFailure, announceNewerSave, spaceLabel, quizTier, DEPARTURE_MS, coachTexts, objective, cardArt, hasEraAnachronism, bannerSpoilsAnswer, preAnswerMetadataGuard, markDestination, previewTravelStop, announce, showScene, blockingSheet, passportLocked, update, revealControl, syncScrollCue, fitChoices, leaderOf, confidenceBadgeHTML, confidenceNoteHTML, reviewRowHTML, questionCardHTML, showCrash, winOrder, winLine, syncToastHeight, toastAchievements, clearFinishToasts, notice, syncToast, departure, coachTick, coachAction, syncLifecycle, updateTimerBar };
 })();
 
 // ── js/main.js

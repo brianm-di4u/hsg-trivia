@@ -68,7 +68,7 @@ export const dayWords = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(is
 const DIFF_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const eraName = (id) => (ERA[id] ? ERA[id].name : 'Any era');
 // The period lettered on a question's painting (S4-04): the era and its years, from the timeline data; a question of no one era has none.
-const eraTag = (id) => (ERA[id] ? ERA[id].name + (ERA[id].start > 0 ? ` ${ERA[id].start}–${ERA[id].end}` : '') : '');
+const eraTag = (id, t) => { const e = ERA[id], y = e?.start > 0 && t?.match(/\b(?:1[4-9]\d{2}|20[012]\d)\b/g); return !e ? '' : !(e.start > 0) || y?.every((n) => +n < e.start || +n > e.end) ? e.name : `${e.name} ${e.start}–${e.end}`; };
 const DIST_OF = Object.fromEntries(DISTRICTS.map((d) => [d.cat, d]));
 const SUBJECT_ART = [
   [/arlington|central avenue|ohio club|southern club|medical arts|majestic hotel|gangster museum/i, 'central'], [/mountain tower|hot springs mountain/i, 'tower', 'Hot Springs Mountain'],
@@ -77,10 +77,10 @@ const SUBJECT_ART = [
   [/whittington|ballpark|spring training|baseball|majestic park|fogel|ban johnson/i, 'ballfields'],
   [/happy hollow|mcleod/i, 'hollow'], [/park avenue|motor court|motel|velda rose/i, 'park'], [/bridge street|parade|malco|malvern avenue|reserve street/i, 'bridge'],
 ];
-function cardArt(q) {
+export function cardArt(q) {
   const text = q.text; // never the answer: the picture is shown before the player has chosen
-  const hit = (k, name) => { const key = 'land-' + k, src = readyArtSrc(key); return src ? { key, src, name } : null; };
-  for (const [re, key, name] of SUBJECT_ART) if (re.test(text)) { const a = hit(key, name || DISTRICT[key].name); if (a) return a; }
+  const hit = (k, n) => { const key = 'land-' + k, src = readyArtSrc(key); return src ? { key, src, name: n } : null; };
+  for (const [re, k, n] of SUBJECT_ART) if ((k !== 'lakes' || q.category !== 'Sports') && re.test(text)) { const a = hit(k, n || DISTRICT[k].name); if (a) return a; }
   const d = DIST_OF[q.category]; return d ? hit(d.key, d.name) : null;
 }
 export const formatTimelineText = (s) => String(s || '').replace(/~(?=[$\d])/g, 'about ');
@@ -865,7 +865,7 @@ export function questionCardHTML(q, { purposeLine: pl = '', intro = '', notes = 
   const bl = !an && al ? `<span class="qbal" aria-label="${tx} available">${TICKET}${tx}</span>` : '';
   const ll = (q.purpose === 'summit' ? 'Summit hint' : us ? '50/50' : 'Ask the bellhop · 50/50') + (us ? ` used · ${tx} left` : ` · ${plural(cs, 'ticket')}`);
   const tm = q.timeMax && !an ? `<div class="timer" role="timer" aria-label="Time left: ${Math.ceil(q.timeLeft)} seconds"><div class="track"><div class="bar${q.timeLeft < 5 ? ' low' : ''}" style="width:${(100 * q.timeLeft / q.timeMax).toFixed(1)}%"></div></div><span class="tnum${q.timeLeft < 5 ? ' low' : ''}" ${AH}>${Math.ceil(Math.max(0, q.timeLeft))} s</span></div>` : '';
-  const pr = sp ? `<span class="qperiod">Question period: ${esc(eraTag(q.era) || eraName(q.era))}</span>` : 'Period shown after answer';
+  const pr = sp ? `<span class="qperiod">Question period: ${esc(eraTag(q.era, q.text) || eraName(q.era))}</span>` : 'Period shown after answer';
   return `<div tabindex="0" role="region" aria-labelledby="${px}mtitle" class="qcard${bsrc ? ' has-art' : ''}${fr ? ' reveal' : ''}${sl ? ' slammed' : ''}${an && !q.correct ? ' missed' : ''}" style="--cat:${c.color};--catink:${c.ink}">${fb}${tm}${intro}<div class="qhead">${ico(c.icon, c.color, c.ink, 40)}<div class="qh"><div class="qcat" id="${px}mtitle">${esc(q.category)}</div></div>${bl}${an ? '' : bg}</div>${an ? '' : bn}${pl ? `<p class="purpose">${pl}</p>` : ''}<h2 class="qtext" id="${px}qtext">${esc(q.text)}</h2><div class="answers">${ans}</div>${!an && al ? `<div class="qtools">${btn('lifeline', ll, { cls: 'ghost small', hint: us ? '' : 'F', dis: us || tk < cs })}</div>` : ''}${rs}${notes}<div class="qmeta">${DIFF_LABEL[q.difficulty]} · ${pr}</div>${bsrc ? `<div class="qbanner"><img class="qart" data-art="${a.key}" src="${bsrc}" alt="" ${AH}><span class="qcap">Illustration · ${esc(a.name)}</span></div>` : ''}</div>`;
 }
 

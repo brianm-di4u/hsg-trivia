@@ -151,8 +151,14 @@ export const ORDER_MIN_GAP = 5;
 // W1-S5-06: exclude event descriptions that disclose an explicit year before the player orders them.
 export const hasOrderYear = (ev) => /\b(?:1[5-9]\d{2}|20\d{2})s?\b|'\d{2}s\b|\b\d{4}[–-]\d{2,4}\b/i.test(typeof ev === 'string' ? ev : ev?.e || '');
 // W6-S1-01: exclude dangling research-table stubs from Time Warp and Postcards without editing TIMELINE.
-const STUB_EV_RE = /^(?:Expedition |Hunter |Population |Census:|Photo of |Larger Victorian|Two minor|Camp at |Six bathhouses|Claims rejected|Rector |(?:Story|Hammond) sells |Court of Claims |Attorney general |Congress (?:voids|ends) )|(?:Rector|Belding) claim|land for Rector|no claimant|\b\d{2}-\d{2}\b|\b\d{4}-(?:0[1-9]|1[0-2])\b|;.*;|>\s*\d|~\d+[–-]\d+|Superior Bathhouse Brewery|First Running of the Tubs|electric cave|Arkansas Activities Association|shot clock/i;
-export const isStandaloneTimelineEvent = (ev) => !STUB_EV_RE.test(typeof ev === 'string' ? ev : ev?.e || '');
+const STUB_EV_RE = /^(?:Expedition |Hunter |Population |Census:|Photo of |Larger Victorian|Two minor|Camp at |Six bathhouses|Claims rejected|Rector |(?:Story|Hammond) sells |Court of Claims |Attorney general |Congress (?:voids|ends) )|(?:Rector|Belding) claim|land for Rector|no claimant|\b\d{2}-\d{2}\b|\b\d{4}-(?:0[1-9]|1[0-2])\b|;.*;|>\s*\d|~\d+[–-]\d+|Superior Bathhouse Brewery|First Running of the Tubs|electric cave|Arkansas Activities Association|shot clock|;\s*(?:last V|pop|circuit|gambling)/i;
+export const isStandaloneTimelineEvent = (ev) => {
+  const s = typeof ev === 'string' ? ev : ev?.e || '';
+  if (STUB_EV_RE.test(s)) return false;
+  if (!/;\s*[A-Z]/.test(s) || /;\s*(?:Pres\.|Oaklawn J|Ray |Whittington|Bathers|American P)/.test(s)) return true;
+  const [a, b] = s.toLowerCase().split(';');
+  return (a.match(/[a-z]{6,}/g) || []).some((w) => w !== 'springs' && w !== 'arkansas' && b.includes(w));
+};
 const dupY = (l) => { const m = new Map(), d = new Set(); for (const e of l) m.has(e.e) ? m.get(e.e) !== e.y && d.add(e.e) : m.set(e.e, e.y); return d; };
 const DUP_EV = dupY(EVENTS);
 function spacedSubset(pool, n, rng) {
