@@ -101,8 +101,10 @@ export const tests = [
             await t.game('act', 'ui', 'zoom');
             await waitFor(t, (s) => s.ui.camera === 'fit', 3000, `${tag} fit cam`);
           }
+          await t.waitFrames(2);
           await t.game('act', 'finishAnim');
-          await waitFor(t, (s) => Math.abs((s.ui.motion?.cam?.z ?? 1) - 1) < 0.003, 4000, `${tag} fit settled`);
+          await waitFor(t, (s) => Math.abs((s.ui.motion?.cam?.z ?? 1) - 1) < 0.0005, 4000, `${tag} fit settled`);
+          await t.game('act', 'finishAnim');
           await t.waitFrames(4);
 
           // 1. Check rest-state fit board (all 8 uncollected landmarks)
