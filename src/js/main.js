@@ -59,6 +59,10 @@ function noted(result) {
 
 // The last turn-start snapshot handed to the save store, kept so a failed write can be retried when the page is hidden.
 let turnSnap = null;
+const liveTrail = (t = G.state?.trail) => !!(t && t.phase !== 'over' && t.winner == null);
+const pendingSave = () => !!(G.save.pending.trail || G.save.pending.reservation);
+const pendingFin = () => !!(turnSnap?.finish && pendingSave());
+const trailRec = () => liveTrail() || pendingFin();
 let deferredFinishEarned = [];
 const RECOVERY_NOTES = {
   'trail-conflict': 'Recovery could not save your trip because another tab changed the saved trip.',
@@ -172,14 +176,14 @@ function saveOnLeave() {
   const live = inGame && Game.cur().kind === 'human';
   if (live && t.phase === 'question' && q && q.chosen === null) saveTrail({ inQuestion: true });
   else if (live && ['choose', 'stuck', 'summit', 'wager', 'jury', 'vent', 'order', 'warp'].includes(t.phase)) saveTrail({ decision: true });
-  else if (inGame && t.phase !== 'over' && t.winner === null && t.timerMixed && !turnSnap?.trail?.timerMixed) {
+  else if (inGame && liveTrail(t) && t.timerMixed && !turnSnap?.trail?.timerMixed) {
     if (turnSnap?.trail) { turnSnap.trail.timerMixed = true; delete turnSnap.toastDelayMs; commitSnapshot(); }
     else if (live) saveTrail();
   }
   else retryUnsavedTrail();
 }
 function retryUnsavedTrail() {
-  if (turnSnap && (G.save.pending.trail || G.save.pending.reservation)) {
+  if (turnSnap && pendingSave()) {
     delete turnSnap.toastDelayMs;
     return commitSnapshot();
   }
@@ -211,7 +215,7 @@ const mq = (q) => (window.matchMedia ? window.matchMedia(q).matches : false);
 let appliedTheme = null;
 function applySettings() {
   const s = G.state.settings;
-  if (G.state.trail && G.state.trail.phase !== 'over' && G.state.trail.winner === null) {
+  if (liveTrail()) {
     Game.noteTrailTimer(G.state.trail, s.timer);
     scores.tripTimer(G.state.trail, s.timer);
   }
@@ -341,14 +345,12 @@ function goto(name, { force = false } = {}) {
     const t = G.state.trail;
     if (!force) {
       saveOnLeave();
-      if (t && t.phase !== 'over' && t.winner == null && (!G.save.ok || G.save.newer || G.save.pending.trail || G.save.pending.reservation || ui.saveConflict)) {
+      if (liveTrail(t) && (!G.save.ok || G.save.newer || pendingSave() || ui.saveConflict)) {
         if (!ui.saveConflict) askConfirm({ kind: 'quit-trail', round: t.round, newer: G.save.newer });
         return;
       }
     }
-    G.state.trail = null;
-    G.state.question = null;
-    G.state.mode = null;
+    G.state.trail = G.state.question = G.state.mode = null;
   }
   if (name === 'title' && from === 'quiz') return leaveQuiz();
   let ret = null;
@@ -373,6 +375,7 @@ function goto(name, { force = false } = {}) {
     detourReturn = null;
   }
   if (name === 'title') {
+    if (!pendingFin()) turnSnap = null;
     ui.recordBack = 'title';
     ui.recordReturn = null;
     ui.setupBack = 'title';
@@ -391,7 +394,7 @@ function goto(name, { force = false } = {}) {
 }
 function flushTimerMixed() {
   const t = G.state.trail;
-  if (underlyingScene() === 'game' && t && t.phase !== 'over' && t.winner === null && t.timerMixed && (!turnSnap?.trail?.timerMixed || G.save.pending.trail) && !ui.saveConflict) saveOnLeave();
+  if (underlyingScene() === 'game' && liveTrail(t) && t.timerMixed && (!turnSnap?.trail?.timerMixed || G.save.pending.trail) && !ui.saveConflict) saveOnLeave();
 }
 
 // ---------- game hooks used by the rules engine ----------
@@ -411,6 +414,7 @@ G.hooks.focusDest = () => { R.clearManual(); R.markDirty(); };
 G.hooks.setTravelOffer = (o, pan = false) => R.setTravelOffer(o, pan);
 G.hooks.announce = (m) => UI.announce(m);
 G.hooks.save = saveTrail;
+G.hooks.trailRec = trailRec;
 G.hooks.finish = () => R.finishAnims();
 G.hooks.say = (p, text) => R.say(p, text);
 G.hooks.saveQuiz = saveQuiz;
@@ -513,7 +517,7 @@ function newState() {
 function requestTrail(opts, kind, changed = false) {
   if (turnSnap?.finish) retryUnsavedTrail();
   const offer = G.save.inspectTrail();
-  const trip = validTrail(offer.trip) && offer.trip.phase !== 'over' && offer.trip.winner == null ? offer.trip : null;
+  const trip = validTrail(offer.trip) && liveTrail(offer.trip) ? offer.trip : null;
   const current = kind === 'restart' && Game.T()?.phase !== 'over' ? Game.T() : null;
   if (trip || current || changed) {
     const player = trip?.players[trip.turn];
@@ -544,7 +548,7 @@ function askConfirm(c) {
   ui.confirm = { ...c, caller: c.caller || document.activeElement?.dataset.key };
   UI.update();
 }
-function startQuiz(kind, opts) { cancelResultCadence(); cancelCues(); G.state.quiz = null; G.state.question = null; scene('quiz', { prepare: true }); ui.focusNext = 'scene'; Quiz.newQuiz(kind, opts); }
+function startQuiz(kind, opts) { if (!pendingFin()) turnSnap = null; cancelResultCadence(); cancelCues(); G.state.trail = G.state.quiz = G.state.question = null; scene('quiz', { prepare: true }); ui.focusNext = 'scene'; Quiz.newQuiz(kind, opts); }
 
 const panelBlocked = () => !!(ui.menuOpen || ui.modal === 'passport' || ui.modal === 'trolley' || ui.modal === 'routes' || G.state.trail?.phase === 'warp' || UI.blockingSheet());
 const ACTIONS = {
@@ -573,7 +577,7 @@ const ACTIONS = {
     ui.recoveryNote = null;
     const saved = G.save.adoptTrail();
     noted({ ok: G.save.ok });
-    if (saved && (!validTrail(saved.trail) || saved.trail.phase === 'over' || saved.trail.winner != null || saved.trail.players.some(p => NODES[p.node].spur && stampCount(p) < saved.trail.target))) {
+    if (saved && (!validTrail(saved.trail) || !liveTrail(saved.trail) || saved.trail.players.some(p => NODES[p.node].spur && stampCount(p) < saved.trail.target))) {
       G.save.discardTrail(); syncSavedSettings(); UI.update(); UI.notice('A saved trip could not be read, so it was set aside.'); return;
     } // never adopt a trip the game cannot draw
     if (!saved) { syncSavedSettings(); UI.update(); return; }
@@ -648,23 +652,19 @@ const ACTIONS = {
   'crash-reload': () => window.location.reload(),
   'crash-quit': () => {
     // The live state may be what broke, so store the last good turn-start snapshot rather than the current state.
-    let saved;
-    try {
-      if (turnSnap?.finish) {
-        saved = (G.save.pending.trail || G.save.pending.reservation) ? commitSnapshot({ recovery: true }) : { ok: true };
-      } else if (turnSnap?.trail) {
-        saved = commitSnapshot({ recovery: true });
-      } else {
-        saved = { ok: false, reason: 'uncertain-recovery' };
-      }
-    } catch (e) { saved = { ok: false, reason: 'storage-unavailable' }; }
-    const failed = !saved?.ok;
-    if (failed && saved.reason === 'storage-unavailable' && turnSnap) {
-      turnSnap = { ...turnSnap, recovery: true };
-    } else {
-      turnSnap = null;
+    ui.saveConflict = false;
+    let saved = { ok: true };
+    if (trailRec()) {
+      try {
+        saved = pendingFin() || (!turnSnap?.finish && turnSnap?.trail) ? commitSnapshot({ recovery: true })
+          : turnSnap?.finish ? saved
+          : { ok: false, reason: 'uncertain-recovery' };
+      } catch (e) { saved = { ok: false, reason: 'storage-unavailable' }; }
     }
-    G.state.trail = null; G.state.question = null; G.state.mode = null; // drop the broken live state so the title can draw
+    const failed = !saved?.ok;
+    if (failed && saved.reason === 'storage-unavailable' && turnSnap) turnSnap = { ...turnSnap, recovery: true };
+    else turnSnap = null;
+    G.state.trail = G.state.quiz = G.state.question = G.state.mode = null; // drop the broken live state so the title can draw
     ui.crash = false; scene('title');
     if (failed) reportRecoveryFailure(saved.reason);
   },

@@ -1023,13 +1023,15 @@ function trolleyHTML() {
 export function showCrash() {
   if (ui.crash) return;
   ui.crash = true; last.modal = ''; G.hooks.syncPause?.(); isolateSheet();
-  const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet enter" role="dialog" aria-modal="true" aria-labelledby="mtitle">${crashHTML()}</div>`;
-  modal.hidden = false; document.body.classList.add('modal-open');
-  focusFirst(modal);
+  const m = $('#modal');
+  m.classList.remove('dock');
+  m.innerHTML = `<div class="sheet enter" role="dialog" aria-modal="true" aria-labelledby="mtitle">${crashHTML()}</div>`;
+  m.hidden = false; document.body.classList.add('modal-open');
+  focusFirst(m);
 }
 function crashHTML() {
-  return '<div class="mcard center"><h2 id="mtitle">Something went wrong</h2><p>The game hit an unexpected error. You can reload the page, or save your trip and go back to the title.</p><div class="menu">' + btn('crash-reload', 'Reload', { cls: 'primary', auto: true }) + btn('crash-quit', 'Save &amp; quit to title') + '</div></div>';
+  const tr = !!G.hooks.trailRec?.();
+  return `<div class="mcard center"><h2 id="mtitle">Something went wrong</h2><p>The game hit an unexpected error. You can reload the page, or ${tr ? 'save your trip and ' : ''}go back to the title.</p><div class="menu">${btn('crash-reload', 'Reload', { cls: 'primary', auto: true })}${btn('crash-quit', tr ? 'Save &amp; quit to title' : 'Back to title')}</div></div>`;
 }
 
 function saveConflictHTML() {
