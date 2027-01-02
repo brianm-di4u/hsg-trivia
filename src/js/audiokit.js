@@ -361,7 +361,7 @@ export function makeAudioKit(ctx, out, opt = {}) {
   //     spots: [{ make: 'drip' | 'bird' | 'hiss' | 'bell' | 'swell' | (ctx, dest, t, rnd) => {},
   //               every: [4, 10] (seconds between), gain, pan: [-0.6, 0.6], param: 'night' }] }
   // Beds are continuous; spots are sparse one-shots at random gaps so the place never loops audibly.
-  const spotEnv = (e, t, p, d, a = 0.0025) => { e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(p, t + a); e.gain.exponentialRampToValueAtTime(0.0001, t + d); };
+  const spotEnv = (e, t, p, d, a = 0.002) => { e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(p, t + a); e.gain.exponentialRampToValueAtTime(0.0001, t + d); };
   const SPOT = {
     drip: (dst, t, v) => { const f = rr(1100, 2300), o = ctx.createOscillator(), e = gain(0.0001, dst); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.55, t + 0.03); o.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.09); spotEnv(e, t, v, 0.12); o.connect(e); o.start(t); o.stop(t + 0.14); },
     bird: (dst, t, v) => { const n = 2 + ((rnd() * 3) | 0), base = rr(2600, 4200); for (let i = 0; i < n; i++) { const s = t + i * rr(0.09, 0.16), o = ctx.createOscillator(), e = gain(0.0001, dst); o.frequency.setValueAtTime(base * rr(0.9, 1.1), s); o.frequency.exponentialRampToValueAtTime(base * rr(1.15, 1.5), s + 0.06); spotEnv(e, s, v * 0.7, 0.08, 0.015); o.connect(e); o.start(s); o.stop(s + 0.1); } },
